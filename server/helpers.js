@@ -33,10 +33,24 @@ function num(value, fallback = 0) {
 
 const bool = (value) => (value ? 1 : 0);
 
+const MAX_MAP_BORDER = 600;
+
+/**
+ * A forest or water map picture runs past the park's own pixel space by a
+ * border on every side, so its pins need no moving. The picture's address
+ * carries that border (`...published.webp?v=123&border=160`), which keeps it
+ * with every copy of the address: the park, each season, and new seasons made
+ * from it. No border in the address means the picture is the park, edge to edge.
+ */
+function mapBorder(url) {
+  const found = /[?&]border=(\d{1,4})(?:&|$)/.exec(String(url || ''));
+  return found ? Math.min(MAX_MAP_BORDER, Number(found[1])) : 0;
+}
+
 function clean(value, max = 4000) {
   if (value === undefined || value === null) return null;
   const s = String(value).trim();
   return s ? s.slice(0, max) : null;
 }
 
-module.exports = { uuid, shortCode, slugify, now, num, bool, clean };
+module.exports = { uuid, shortCode, slugify, now, num, bool, clean, mapBorder, MAX_MAP_BORDER };

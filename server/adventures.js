@@ -1,6 +1,6 @@
 const db = require('./db');
 const { publishedFor } = require('./parkMap');
-const { uuid, now, clean, num, bool, slugify, shortCode } = require('./helpers');
+const { uuid, now, clean, num, bool, slugify, shortCode, mapBorder } = require('./helpers');
 const { ensureQuestStations } = require('./questStations');
 
 const {
@@ -147,6 +147,8 @@ function mapFromAdventure(row) {
     imageUrl: row.map_image_url || '/assets/park-map.webp',
     width: Number(row.map_width) || 2000,
     height: Number(row.map_height) || 1400,
+    // How far the picture runs past that width and height on every side.
+    border: mapBorder(row.map_image_url),
     gridCell: Number(row.grid_cell) || 100,
   };
 }

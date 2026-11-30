@@ -5,13 +5,13 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('./db');
-const { now, num } = require('./helpers');
+const { now, num, MAX_MAP_BORDER } = require('./helpers');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const MAPS_DIR = path.join(DATA_DIR, 'maps');
 
-const STAMPS = new Set(['fir1', 'fir2', 'fir3', 'hut', 'lamp', 'tower', 'tower2', 'turret', 'keep', 'wall']);
-const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall']);
+const STAMPS = new Set(['fir1', 'fir2', 'fir3', 'hut', 'lamp', 'tower', 'tower2', 'turret', 'keep', 'wall', 'sleigh', 'firepit']);
+const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall', 'tubing']);
 // How the Skin tab paints a hut stamp. Left off, the skin chooses.
 const HUT_LOOKS = new Set(['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt']);
 const REF_EXTS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
@@ -270,7 +270,8 @@ async function publishedFor(locationId) {
   return row;
 }
 
-async function publishMap(locationId, buffer, mime) {
+/** `border` is how far the picture runs past the drawing on every side, in drawing pixels. */
+async function publishMap(locationId, buffer, mime, border = 0) {
   const current = await getParkMap(locationId);
   if (!current) return null;
   if (!Buffer.isBuffer(buffer) || buffer.length < 32) return null;
@@ -285,7 +286,8 @@ async function publishMap(locationId, buffer, mime) {
     }
   }
   fs.writeFileSync(path.join(dir, `published${ext}`), buffer);
-  const publishedUrl = `/maps/${locationId}/published${ext}?v=${Date.now()}`;
+  const edge = clamp(Math.round(num(border, 0)), 0, MAX_MAP_BORDER);
+  const publishedUrl = `/maps/${locationId}/published${ext}?v=${Date.now()}${edge ? `&border=${edge}` : ''}`;
   const saved = await writeRow(locationId, current.document, publishedUrl);
   const result = await db.run(
     `UPDATE adventures SET map_image_url=?, map_width=?, map_height=?, updated_at=? WHERE location_id=?`,
@@ -295,6 +297,7 @@ async function publishMap(locationId, buffer, mime) {
     published_url: publishedUrl,
     width: saved.document.width,
     height: saved.document.height,
+    border: edge,
     adventures: result.changes || 0,
   };
 }

@@ -56,8 +56,15 @@ const ParkMap = (() => {
     });
 
     bounds = L.latLngBounds(toLatLng(0, dims.height), toLatLng(dims.width, 0));
-    L.imageOverlay(mapConfig.imageUrl, bounds, { interactive: false }).addTo(map);
-    map.setMaxBounds(bounds.pad(0.12));
+    // A forest or water picture runs past the park by a border on every side.
+    // Pins live in the park's own pixels, so the picture is laid wider and the
+    // park stays exactly where it was.
+    const border = Math.max(0, Number(mapConfig.border) || 0);
+    const picture = border
+      ? L.latLngBounds(toLatLng(-border, dims.height + border), toLatLng(dims.width + border, -border))
+      : bounds;
+    L.imageOverlay(mapConfig.imageUrl, picture, { interactive: false }).addTo(map);
+    map.setMaxBounds(border ? picture.pad(0.02) : bounds.pad(0.12));
     fit();
 
     // Labels only appear once you're zoomed in enough for them not to collide.

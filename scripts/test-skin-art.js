@@ -12,6 +12,7 @@ const drawing = require('../server/bundled-maps/nh/document.json');
 const STAMP_SIZE = {
   fir1: [71.6, 88], fir2: [74.3, 72], fir3: [41.4, 52], hut: [100, 97.9], lamp: [62.2, 78],
   tower: [62.8, 110], tower2: [51.9, 110], turret: [96, 83.3], keep: [168, 150], wall: [110, 68.9],
+  sleigh: [120, 70], firepit: [60, 56],
 };
 
 // Stand-ins for the Draw tab's geometry, which only loads in a browser.
@@ -31,6 +32,8 @@ const geo = {
   },
 };
 
+geo.pointInPoly = (x, y, points) => inside(x, y, points);
+
 function inside(x, y, points) {
   let hit = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
@@ -41,13 +44,28 @@ function inside(x, y, points) {
   return hit;
 }
 
-function scene(doc) {
-  const islands = doc.features.filter((f) => f.type === 'path' && f.style === 'ground').map((f) => ({ pts: f.points }));
+// The Skin tab's scene plan, near enough: the snow, and for a forest or water
+// picture the frame it is painted out to.
+function scene(doc, skin = {}) {
+  const islands = doc.features.filter((f) => f.type === 'path' && f.style === 'ground').map((f, i) => {
+    const px = f.points.map((p) => p.x);
+    const py = f.points.map((p) => p.y);
+    return {
+      id: `skIsland${i}`,
+      pts: f.points,
+      norms: f.points.map(() => ({ x: 0, y: 1 })),
+      box: { x0: Math.min(...px), y0: Math.min(...py), x1: Math.max(...px), y1: Math.max(...py) },
+    };
+  });
   const xs = islands.flatMap((island) => island.pts.map((p) => p.x));
   const ys = islands.flatMap((island) => island.pts.map((p) => p.y));
+  const setting = skin.setting || 'island';
+  const border = setting === 'island' ? 0 : skin.border;
   return {
     W: doc.width,
     H: doc.height,
+    setting,
+    frame: { x0: -border, y0: -border, x1: doc.width + border, y1: doc.height + border },
     islands,
     box: { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) },
     area: (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) * 0.6,
@@ -62,12 +80,13 @@ const SKIN = {
   trail: '#f3e3c3', glow: '#7ef3ff', lamp: '#ffc56b', ink: '#2c241f',
   trailStyle: 'lantern', castleLights: 'aurora',
   castleHeight: 1, castleRagged: 0.6, forestFill: 0.6, treeSize: 1.3, variety: 0.7,
+  resort: 0.5, setting: 'island', border: 160, edgeMist: 0.6, treeline: 0.5, floes: 0.5,
   smooth: 0.55, wobble: 0.35, outline: 4, drifts: 0.45, trailScale: 1.5, trailLights: 0.45,
   castleGlow: 0.55, lampGlow: 0.6, shadows: 0.6, seed: 1,
 };
 
-const LAYERS = ['defs', 'ground', 'floor', 'flat', 'shadows', 'scene'];
-const paint = (doc, skin) => art.paint(doc, skin, scene(doc), kit);
+const LAYERS = ['defs', 'under', 'light', 'ground', 'floor', 'flat', 'shadows', 'scene', 'haze'];
+const paint = (doc, skin) => art.paint(doc, skin, scene(doc, skin), kit);
 const count = (text, piece) => text.split(piece).length - 1;
 
 function sound(layers, label) {
@@ -97,13 +116,37 @@ assert.ok(first.shadows.length > bare.shadows.length, 'forest fill adds trees');
 
 // Every setting at each end of its range still paints a sound picture.
 [
-  { castleHeight: 0.5, castleRagged: 0, forestFill: 0, treeSize: 0.6, variety: 0, outline: 0, shadows: 0, drifts: 0, trailLights: 0, castleGlow: 0, lampGlow: 0 },
-  { castleHeight: 2.2, castleRagged: 1, forestFill: 1, treeSize: 2.4, variety: 1, outline: 10, shadows: 1, drifts: 1, trailLights: 1, castleGlow: 1, lampGlow: 1 },
+  { castleHeight: 0.5, castleRagged: 0, forestFill: 0, treeSize: 0.6, variety: 0, outline: 0, shadows: 0, drifts: 0, trailLights: 0, castleGlow: 0, lampGlow: 0, resort: 0 },
+  { castleHeight: 2.2, castleRagged: 1, forestFill: 1, treeSize: 2.4, variety: 1, outline: 10, shadows: 1, drifts: 1, trailLights: 1, castleGlow: 1, lampGlow: 1, resort: 1 },
+  { setting: 'forest', resort: 0, border: 0, treeline: 0, edgeMist: 0 },
+  { setting: 'forest', resort: 1, border: 400, treeline: 1, edgeMist: 1 },
+  { setting: 'water', resort: 0, border: 0, floes: 0 },
+  { setting: 'water', resort: 1, border: 400, floes: 1, edgeMist: 1 },
   { castleLights: 'off', trailStyle: 'trodden' },
   { castleLights: 'rainbow', trailStyle: 'aurora' },
   { castleLights: 'warm' },
   { castleLights: 'ice' },
 ].forEach((change, i) => sound(paint(drawing, { ...SKIN, ...change }), `extremes ${i}`));
+
+// The park's setting. A cliff island is painted only as far as the drawing; forest and water run past it.
+assert.strictEqual(first.under, '', 'a cliff island sits on nothing');
+assert.strictEqual(first.mask, '', 'a cliff island has no misty edge');
+assert.strictEqual(first.clip, '', 'a cliff island has no skyline');
+const woodland = paint(drawing, { ...SKIN, setting: 'forest' });
+sound(woodland, 'deep forest');
+assert.ok(count(woodland.under, '<use href="#skWood') > 1000, 'a deep forest surrounds the park');
+assert.ok(woodland.mask && woodland.clip, 'a forest picture fades at its edges and ends at a skyline');
+const afloat = paint(drawing, { ...SKIN, setting: 'water' });
+sound(afloat, 'open water');
+assert.ok(afloat.under.includes('url(#skWater)'), 'open water surrounds the park');
+assert.ok(!afloat.scene.includes('skWood'), 'no forest grows in the water');
+LAYERS.forEach((name) => assert.strictEqual(paint(drawing, { ...SKIN, setting: 'forest' })[name], woodland[name], `forest ${name} repeats exactly`));
+// The surroundings never move what is drawn inside the park.
+assert.strictEqual(afloat.flat, first.flat, 'trails are the same in any setting');
+// With no border there is nowhere for a skyline, and a plain map has none either.
+assert.strictEqual(paint(drawing, { ...SKIN, setting: 'forest', border: 0 }).clip, '', 'no border, no skyline');
+assert.strictEqual(paint(drawing, { ...SKIN, setting: 'forest', resort: 0 }).clip, '', 'no resort feel, no skyline');
+assert.strictEqual(paint(drawing, { ...SKIN, resort: 0 }).haze, '', 'no resort feel, no haze');
 
 // Pieces the New Hampshire drawing does not use, and shapes too small to paint.
 const odd = {
@@ -117,12 +160,21 @@ const odd = {
     { id: 'b', type: 'path', style: 'bridge', width: 200, points: [{ x: 100, y: 500 }, { x: 400, y: 520 }] },
     { id: 't', type: 'path', style: 'wall', width: 30, tunnels: [60], points: [{ x: 100, y: 150 }, { x: 400, y: 160 }] },
     { id: 'z', type: 'path', style: 'wall', width: 4, points: [{ x: 700, y: 100 }, { x: 700, y: 100 }] },
+    { id: 'u', type: 'path', style: 'tubing', width: 90, points: [{ x: 450, y: 300 }, { x: 600, y: 380 }, { x: 760, y: 470 }] },
+    { id: 'u2', type: 'path', style: 'tubing', width: 4, points: [{ x: 800, y: 300 }, { x: 805, y: 302 }] },
+    { id: 'u3', type: 'path', style: 'tubing', width: 200, points: [{ x: 100, y: 250 }, { x: 300, y: 250 }] },
+    { id: 'sl', type: 'stamp', kind: 'sleigh', x: 200, y: 400, rotation: 0, scale: 0.4 },
+    { id: 'sl2', type: 'stamp', kind: 'sleigh', x: 260, y: 400, rotation: 180, scale: 2 },
+    { id: 'fp', type: 'stamp', kind: 'firepit', x: 320, y: 420, rotation: 0, scale: 0.36 },
     { id: 's', type: 'path', style: 'snow', width: 4, points: [{ x: 600, y: 600 }, { x: 600, y: 600 }, { x: 760, y: 610 }] },
     ...[0.2, 0.5, 0.9, 1.4, 3].map((scale, i) => ({ id: `h${i}`, type: 'stamp', kind: 'hut', x: 150 + i * 150, y: 620, rotation: 0, scale })),
   ],
 };
-sound(paint(odd, SKIN), 'odd pieces');
-sound(paint({ width: 800, height: 600, features: [] }, SKIN), 'empty drawing');
+const oddPainted = paint(odd, SKIN);
+sound(oddPainted, 'odd pieces');
+assert.ok(oddPainted.scene.includes('scale(-1 1)'), 'a sleigh turned half round faces left');
+['forest', 'water'].forEach((setting) => sound(paint(odd, { ...SKIN, setting }), `odd pieces in ${setting}`));
+['island', 'forest', 'water'].forEach((setting) => sound(paint({ width: 800, height: 600, features: [] }, { ...SKIN, setting }), `empty drawing in ${setting}`));
 
 // A hut pinned to a look in the Draw tab is painted as that look, whatever the scatter number.
 const LOOKS = ['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt'];
@@ -169,6 +221,21 @@ const saved = normalizeDocument({
   ],
 }, 'test-location');
 assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', undefined, undefined, undefined], 'only a hut keeps a known look');
+
+// The server keeps the newer pieces: tubing hills, sleighs and fire pits.
+const attractions = normalizeDocument({ features: odd.features }, 'test-location').features;
+['u', 'u3', 'sl', 'sl2', 'fp'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+
+// A picture's border travels in its address.
+const { mapBorder } = require('../server/helpers');
+assert.strictEqual(mapBorder('/maps/abc/published.webp?v=1796060601076&border=160'), 160);
+assert.strictEqual(mapBorder('/maps/abc/published.webp?border=40&v=1'), 40);
+assert.strictEqual(mapBorder('/maps/abc/published.webp?v=1796060601076'), 0, 'no border in the address means none');
+assert.strictEqual(mapBorder('/assets/park-map.webp'), 0);
+assert.strictEqual(mapBorder(null), 0);
+assert.strictEqual(mapBorder('/maps/abc/published.webp?v=1&border=99999'), 0, 'an absurd border is ignored');
+assert.strictEqual(mapBorder('/maps/abc/published.webp?v=1&border=900'), 600, 'a border is capped');
+assert.strictEqual(mapBorder('/maps/abc/published.webp?v=1&xborder=50'), 0);
 LOOKS.forEach((look) => {
   const kept = normalizeDocument({ features: [{ id: 'h', type: 'stamp', kind: 'hut', x: 0, y: 0, look }] }, 'test-location');
   assert.strictEqual(kept.features[0].look, look, `the server keeps the ${look} look`);
