@@ -52,6 +52,7 @@ const ParkSkin = (() => {
     floes: 0.5,
     castleHeight: 1,
     castleRagged: 0.6,
+    turrets: 0.5,
     forestFill: 0.6,
     treeSize: 1.3,
     variety: 0.7,
@@ -116,7 +117,8 @@ const ParkSkin = (() => {
     { key: 'resort', section: 'art', needs: painted, type: 'range', label: 'Resort-map feel', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'variety', section: 'art', needs: painted, type: 'range', label: 'Variety', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'castleHeight', section: 'art', needs: painted, type: 'range', label: 'Castle height', min: 0.5, max: 2.2, step: 0.05, show: (v) => `${v.toFixed(2)}×` },
-    { key: 'castleRagged', section: 'art', needs: painted, type: 'range', label: 'Ragged ice', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'turrets', section: 'art', needs: painted, type: 'range', label: 'Turrets', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'castleRagged', section: 'art', needs: painted, type: 'range', label: 'Lumpy ice', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'forestFill', section: 'art', needs: painted, type: 'range', label: 'Forest fill', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'treeSize', section: 'art', needs: painted, type: 'range', label: 'Tree size', min: 0.6, max: 2.4, step: 0.05, show: (v) => `${v.toFixed(2)}×` },
 
@@ -155,7 +157,7 @@ const ParkSkin = (() => {
 
   const HINTS = {
     look: 'A preset fills in every colour. Change any swatch after that.',
-    art: 'Hand-painted draws every wall, tree and building from scratch, so no two look alike. Resort-map feel adds long blue shadows, sunlit snow, haze, mountains, flags and snowmen. Fir stamps grow into woods; Forest fill sets how far. Shuffle, under Scenery, repaints them all.',
+    art: 'Hand-painted draws every wall, tree and building from scratch, so no two look alike. Castle walls are fused round ice with turrets: Turrets sets how many rise along a wall, Lumpy ice how uneven it stands. Resort-map feel adds long blue shadows, sunlit snow, haze, mountains, flags and snowmen. Fir stamps grow into woods; Forest fill sets how far. Shuffle, under Scenery, repaints them all.',
     island: 'Deep forest and Open water paint past the edge of the drawing by the Border, so the park never ends in a hard line. No pin moves. Cliff island floats the park on the page. In water, Cliff height is the ice bank at the shore.',
     snow: 'Texture adds wind ripples and soft hollows. Drifts are the hummocks and wind marks; hand-painted art adds rocks and animal tracks.',
     trails: 'Packed-snow paths use this style. Boardwalks and bridges stay wooden.',
@@ -386,7 +388,7 @@ const ParkSkin = (() => {
     drawing.features.forEach((f) => {
       if (f.type === 'stamp') {
         dots.push({ x: f.x, y: f.y, r: (draw().STAMP_R[f.kind] || 30) * f.scale });
-      } else if (f.type === 'path' && f.style !== 'ground') {
+      } else if (f.type === 'path' && f.style !== 'ground' && f.style !== 'parking') {
         const r = f.style === 'wall' ? f.width * 1.3 + 8 : (f.width * s.trailScale) / 2 + 4;
         for (let i = 1; i < f.points.length; i += 1) segs.push({ a: f.points[i - 1], b: f.points[i], r });
       }
@@ -880,7 +882,8 @@ const ParkSkin = (() => {
         return draw().wallMarkup(f, wallPaint(s, glow));
       }
       if (f.style === 'boardwalk' || f.style === 'bridge') return woodMarkup(f, ctx);
-      if (f.style === 'tubing') return draw().tubingMarkup(f);
+      // Kinds of path the stamps look has no art for stay as the Draw tab shows them.
+      if (f.style === 'tubing' || f.style === 'slide' || f.style === 'parking') return draw().plainPath(f);
       return trailMarkup(f, ctx);
     }).join('');
   }
