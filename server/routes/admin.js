@@ -931,7 +931,7 @@ router.post(
   express.raw({ type: ['image/webp', 'image/png'], limit: '12mb' }),
   async (req, res) => {
     const mime = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    const published = await publishMap(req.params.id, req.body, mime);
+    const published = await publishMap(req.params.id, req.body, mime, req.query.border);
     if (!published) return res.status(400).json({ error: 'bad_publish' });
     res.json(published);
   }

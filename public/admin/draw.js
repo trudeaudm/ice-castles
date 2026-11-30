@@ -15,7 +15,14 @@ const ParkDraw = (() => {
     ['hut', 'Hut'],
     ['lamp', 'Lamp'],
     ['wall', 'Wall'],
+    ['sleigh', 'Sleigh'],
+    ['firepit', 'Fire pit'],
   ];
+  // What to know about a stamp that is more than a picture.
+  const STAMP_TIP = {
+    sleigh: 'A horse and sleigh. Rotation 180 turns it to face left. Put a Hut beside it for the station.',
+    firepit: 'A fire pit with log benches. It glows in the Skin tab.',
+  };
   const STAMP_LABEL = Object.fromEntries(STAMPS);
   STAMP_LABEL.keep = 'Castle';
   // How the Skin tab's hand-painted art paints a hut. '' leaves the choice to the skin.
@@ -29,8 +36,8 @@ const ParkDraw = (() => {
     ['yurt', 'Yurt'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
-  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall' };
-  const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55 };
+  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill' };
+  const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55, sleigh: 58, firepit: 30 };
   const STAMP_SIZE = {
     fir1: [71.6, 88],
     fir2: [74.3, 72],
@@ -42,6 +49,8 @@ const ParkDraw = (() => {
     turret: [96, 83.3],
     keep: [168, 150],
     wall: [110, 68.9],
+    sleigh: [120, 70],
+    firepit: [60, 56],
   };
   const WALL_PAINT = {
     ink: '#2c241f',
@@ -56,6 +65,7 @@ const ParkDraw = (() => {
   };
   const PATH_WIDTH = 6;
   const WALL_WIDTH = 11;
+  const TUBING_WIDTH = 90;
   const ISLAND_CURVES = [
     { c: [520, 140], e: [820, 170] },
     { c: [1030, 192], e: [1220, 156] },
@@ -105,6 +115,20 @@ const ParkDraw = (() => {
       <use href="#tower" xlink:href="#tower" transform="translate(56 16) scale(0.4)"/>
     </g>
     <g id="wall">${stampImage('wall')}</g>
+    <g id="sleigh" stroke="#2c241f" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-54 29H-6Q6 29 5 17" fill="none" stroke-width="7"/>
+      <path d="M-54 29H-6Q6 29 5 17" fill="none" stroke="#c9a04a" stroke-width="3.5"/>
+      <path d="M-4 15L15 8" fill="none" stroke-width="3"/>
+      <path d="M-50 23Q-55 3 -41 1L-37 13L-14 13Q-7 11 -4 -1L1 1Q-1 18 -9 23Z" fill="#b3342c" stroke-width="3"/>
+      <path d="M18 15L15 29M23 16L25 29M37 16L34 29M42 15L45 29" fill="none" stroke-width="5"/>
+      <path d="M13 0Q27 -5 40 0L47 -14Q52 -20 57 -16L61 -9Q58 -5 53 -8L46 6Q45 17 40 16Q27 20 15 16Q10 9 13 0Z" fill="#7a4b2e" stroke-width="3"/>
+    </g>
+    <g id="firepit" stroke="#2c241f" stroke-width="2.5" stroke-linejoin="round">
+      <ellipse cx="0" cy="13" rx="25" ry="13" fill="#7d8494"/>
+      <ellipse cx="0" cy="11" rx="16" ry="7.5" fill="#3a2a22"/>
+      <path d="M-10 11Q-14 -8 2 -25Q15 -6 10 11Z" fill="#f0732e"/>
+      <path d="M-4 11Q-7 -1 2 -10Q9 1 5 11Z" fill="#ffc94d" stroke="none"/>
+    </g>
   `;
 
   const HINTS = {
@@ -115,6 +139,7 @@ const ParkDraw = (() => {
     path: 'Click to add points. Double-click or Finish path when the line is done.',
     ground: 'Click around the snow. Double-click to close the shape. Opacity fades this base layer.',
     wall: 'Click along the wall. The pale band is the top of the ice, and the blue face hangs toward the bottom of the map. Double-click to finish.',
+    tubing: 'Click at the top of the hill, then down the slope to the bottom. The arrows point downhill. Width is the whole hill from side to side. Double-click to finish.',
     stamp: 'Click the map to place the chosen stamp. Drag it with Select.',
     reference: 'Drag the photo until it lines up, then lock it. Publish leaves it out.',
   };
@@ -539,11 +564,30 @@ const ParkDraw = (() => {
     </g>`;
   }
 
+  /** A tubing hill in the drawing: a pale slope with arrows pointing down it. */
+  function tubingMarkup(feature) {
+    const d = pathD(feature.points);
+    const w = feature.width;
+    const total = polyLength(feature.points);
+    const a = clamp(w * 0.16, 5, 14);
+    let arrows = '';
+    for (let dist = Math.max(18, a * 2); dist < total - a; dist += Math.max(36, w * 0.5)) {
+      const at = pointAlong(feature.points, dist);
+      arrows += `M${r1(at.x - at.tx * a + at.nx * a)} ${r1(at.y - at.ty * a + at.ny * a)}L${r1(at.x + at.tx * a)} ${r1(at.y + at.ty * a)}L${r1(at.x - at.tx * a - at.nx * a)} ${r1(at.y - at.ty * a - at.ny * a)}`;
+    }
+    return `<g>
+      <path d="${d}" fill="none" stroke="#2f5fae" stroke-width="${w + 8}" stroke-linejoin="round"/>
+      <path d="${d}" fill="none" stroke="#eaf5ff" stroke-width="${w}" stroke-linejoin="round"/>
+      <path d="${arrows}" fill="none" stroke="#2f5fae" stroke-width="${r1(Math.max(2, a * 0.3))}" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>`;
+  }
+
   function pathMarkup(feature) {
     const d = pathD(feature.points);
     const w = feature.width;
     if (feature.style === 'ground') return groundShape(feature);
     if (feature.style === 'wall') return wallMarkup(feature);
+    if (feature.style === 'tubing') return tubingMarkup(feature);
     if (feature.style === 'bridge') {
       return `<g>
         <path d="${d}" fill="none" stroke="#1c3348" stroke-width="${w + 16}" stroke-linecap="round" stroke-linejoin="round"/>
@@ -705,7 +749,10 @@ const ParkDraw = (() => {
     const showStamp = tool === 'stamp' || selected?.type === 'stamp';
     $('drawPathOptions').hidden = !showPath;
     $('drawStampOptions').hidden = !showStamp;
-    $('drawStampLookRow').hidden = !(selected?.type === 'stamp' ? selected.kind === 'hut' : stampKind === 'hut');
+    const kindShown = selected?.type === 'stamp' ? selected.kind : stampKind;
+    $('drawStampLookRow').hidden = kindShown !== 'hut';
+    $('drawStampTip').hidden = !STAMP_TIP[kindShown];
+    $('drawStampTip').textContent = STAMP_TIP[kindShown] || '';
     $('drawRefOptions').hidden = tool !== 'reference';
     const style = selected?.type === 'path' ? selected.style : $('drawPathStyle').value;
     const ground = showPath && style === 'ground';
@@ -721,7 +768,7 @@ const ParkDraw = (() => {
     if (hint) {
       let hintKey = tool;
       if (tool === 'select' && selected?.type === 'path') hintKey = selected.style === 'wall' ? 'wallOpen' : 'points';
-      else if (tool === 'path' && (style === 'wall' || style === 'ground')) hintKey = style;
+      else if (tool === 'path' && (style === 'wall' || style === 'ground' || style === 'tubing')) hintKey = style;
       hint.innerHTML = `<strong>${tool === 'reference' ? 'Line up the photo.' : 'Draw what the photo can’t show.'}</strong>${HINTS[hintKey] || ''}`;
     }
 
@@ -1117,7 +1164,9 @@ const ParkDraw = (() => {
       const skinned = Boolean(drawing.skin?.active && window.ParkSkin);
       const image = skinned ? await window.ParkSkin.bake(drawing, drawing.skin) : await plainImage(drawing);
       const type = image.type === 'image/png' ? 'image/png' : 'image/webp';
-      await postBinary(`/locations/${id}/map/publish`, image, type);
+      // A forest or water skin paints past the drawing; the server has to know by how much.
+      const border = skinned ? window.ParkSkin.border(drawing.skin) : 0;
+      await postBinary(`/locations/${id}/map/publish${border ? `?border=${border}` : ''}`, image, type);
       if (skinned) await window.ParkSkin.recordBake(id, drawing).catch(() => {});
       await deps.onPublished?.();
       deps.toast(skinned ? 'Published with the skin. Guests at this park now see this map.' : 'Published. Guests at this park now see this map.');
@@ -1436,8 +1485,12 @@ const ParkDraw = (() => {
         });
         return;
       }
+      // Each kind of path starts at a width that suits it, unless one was typed in.
+      const width = Number($('drawPathWidth').value);
+      const stock = width === WALL_WIDTH || width === PATH_WIDTH || width === TUBING_WIDTH;
       if (style === 'wall') $('drawPathWidth').value = String(WALL_WIDTH);
-      else if (Number($('drawPathWidth').value) === WALL_WIDTH) $('drawPathWidth').value = String(PATH_WIDTH);
+      else if (style === 'tubing') $('drawPathWidth').value = String(stock ? TUBING_WIDTH : Math.max(width, 24));
+      else if (stock) $('drawPathWidth').value = String(PATH_WIDTH);
       render();
       updateChrome();
     });
@@ -1541,6 +1594,7 @@ const ParkDraw = (() => {
     inlineArt: inlineStampArt,
     postBinary,
     wallMarkup,
+    tubingMarkup,
     defs: () => DEFS,
     STAMP_R,
     STAMP_SIZE,

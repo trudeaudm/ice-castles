@@ -267,6 +267,14 @@ const ParkSkinArt = (() => {
       out.push(`<path d="${runs}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.05, 0.6, 1.6))}" stroke-linecap="round" opacity="0.5"/>`);
     }
     if (piece.snow > 0.05) out.push(`<path d="${iceCap(piece)}" fill="${env.capSnow}"/>`);
+    if (piece.flag) {
+      const tip = { x: iceMid(piece, 1), y: base - h };
+      const pole = 7 + piece.flag.size * 4;
+      const fly = (5 + piece.flag.size * 4) * piece.flag.side;
+      const ink = env.s.outline > 0 ? env.s.ink : env.iceEdge;
+      out.push(`<path d="M${P(tip.x, tip.y + 1)}V${r1(tip.y - pole)}" stroke="${ink}" stroke-width="1" stroke-linecap="round"/>
+        <path d="M${P(tip.x, tip.y - pole)}Q${P(tip.x + fly * 0.5, tip.y - pole - 1.4)} ${P(tip.x + fly, tip.y - pole + 2.2)}Q${P(tip.x + fly * 0.5, tip.y - pole + 3)} ${P(tip.x, tip.y - pole + 4.6)}Z" fill="${piece.flag.color}" stroke="${ink}" stroke-width="0.7" stroke-linejoin="round"/>`);
+    }
     if (!piece.lift) {
       out.push(`<ellipse cx="${r1(piece.x + w * piece.bank)}" cy="${r1(base + w * 0.2)}" rx="${r1(w * (0.5 + piece.drip * 0.14))}" ry="${r1(w * (0.15 + piece.drip * 0.05))}" fill="${env.bankSnow}"/>`);
     }
@@ -538,6 +546,23 @@ const ParkSkinArt = (() => {
     return pieces;
   }
 
+  const PENNANTS = ['#e2483d', '#f2c14e', '#3d7fd6', '#e86aa6'];
+
+  /** Pennants on the castle's tallest spires: a resort-map touch. */
+  function flagSpires(pieces, env) {
+    const want = Math.round(env.resort * 9);
+    if (want <= 0) return;
+    const rand = rng(env.s.seed * 31 + 59);
+    const tall = pieces.filter((p) => p.type === 'ice' && p.kind === 'spire' && !p.lift && p.h > 20).sort((a, b) => b.h - a.h);
+    const flagged = [];
+    for (const piece of tall) {
+      if (flagged.length >= want) break;
+      if (flagged.some((q) => Math.hypot(q.x - piece.x, q.y - piece.y) < 62)) continue;
+      piece.flag = { color: pick(rand, PENNANTS), size: rand(), side: rand() < 0.5 ? -1 : 1 };
+      flagged.push(piece);
+    }
+  }
+
   function pieceMarkup(piece, env) {
     if (piece.type === 'ice') return iceMarkup(piece, env);
     if (piece.type === 'shard') return shardMarkup(piece, env);
@@ -559,16 +584,21 @@ const ParkSkinArt = (() => {
         const thick = Math.max(4, f.width);
         const d = env.geo.pathD(env.geo.roundCorners(f.points, Math.max(8, thick)));
         const tall = (thick * 1.55 + 5) * s.castleHeight;
-        shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(thick * 1.5)}" transform="translate(${r1(thick * 0.4 + tall * 0.2)} ${r1(thick * 0.5 + tall * 0.12)})"/>`);
+        const throwX = thick * 0.4 + tall * (0.2 + env.resort * 0.42);
+        const throwY = thick * 0.5 + tall * (0.12 + env.resort * 0.26);
+        shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(thick * 1.5)}" transform="translate(${r1(throwX)} ${r1(throwY)})"/>`);
         const mid = f.points[Math.floor(f.points.length / 2)];
         glow.push({ d, width: thick * 3 + 42, color: env.light.colors[env.light.index(mid.x, mid.y)] });
       } else if (f.type === 'stamp' && CASTLE_STAMPS.has(f.kind)) {
         pieces.push(...towerPieces(f, env));
         const [sw, sh] = env.STAMP_SIZE[f.kind].map((v) => v * f.scale);
-        shade.push(`<ellipse cx="${r1(f.x + sw * 0.16)}" cy="${r1(f.y + sh * 0.48)}" rx="${r1(sw * 0.56)}" ry="${r1(Math.max(2, sw * 0.2))}"/>`);
+        shade.push(env.resort > 0
+          ? cast(env, f.x, f.y + sh * 0.46, sw * 0.9, sh * 0.9)
+          : `<ellipse cx="${r1(f.x + sw * 0.16)}" cy="${r1(f.y + sh * 0.48)}" rx="${r1(sw * 0.56)}" ry="${r1(Math.max(2, sw * 0.2))}"/>`);
       }
     });
     pieces.push(...crystalPieces(ctx, env));
+    flagSpires(pieces, env);
     pieces.forEach((piece) => {
       if (!piece.d) piece.d = iceOutline(piece);
     });
@@ -606,9 +636,10 @@ const ParkSkinArt = (() => {
    * Blurs sized to the whole picture. A blur sized to its own piece gets cut
    * off square when that piece is small or thin, like one lantern or a short bridge.
    */
-  function blurDefs(ctx) {
-    const whole = `filterUnits="userSpaceOnUse" x="0" y="0" width="${ctx.W}" height="${ctx.H}"`;
-    return [['skArtSoft', 2.4], ['skArtGlowSoft', 5], ['skArtEdge', 13], ['skArtGlow', 14]]
+  function blurDefs(env) {
+    const f = env.frame;
+    const whole = `filterUnits="userSpaceOnUse" x="${f.x0}" y="${f.y0}" width="${f.x1 - f.x0}" height="${f.y1 - f.y0}"`;
+    return [['skArtHush', 0.9], ['skArtSoft', 2.4], ['skArtGlowSoft', 5], ['skArtEdge', 13], ['skArtGlow', 14], ['skArtRelief', 22]]
       .map(([id, blur]) => `<filter id="${id}" ${whole}><feGaussianBlur stdDeviation="${blur}"/></filter>`).join('');
   }
 
@@ -649,13 +680,16 @@ const ParkSkinArt = (() => {
     return SPECIES[0];
   }
 
-  function treeColors(rand, env) {
-    const green = hsl(span(rand, 128, 166), span(rand, 0.36, 0.56), span(rand, 0.26, 0.38));
+  /** Tone 0 is a tree in the open; 1 and 2 stand deeper in the woods, darker and bluer. */
+  function treeColors(rand, env, tone = 0) {
+    const base = hsl(span(rand, 128, 166), span(rand, 0.36, 0.56), span(rand, 0.26, 0.38));
+    const green = tone ? mix(base, '#0d2c3a', tone * 0.24) : base;
     return {
       green,
       dark: mix(green, '#0b2630', 0.45),
       bark: mix('#6b4a34', '#3d2c22', rand() * 0.6),
-      snow: env.capSnow,
+      // Snow in the deep woods sits in shade, so it never competes with the sunlit clearing.
+      snow: tone ? mix(env.capSnow, mix(env.s.shade, env.floor, 0.45), tone * 0.36) : env.capSnow,
       snowShade: mix(env.s.snow, env.s.shade, 0.75),
     };
   }
@@ -663,7 +697,7 @@ const ParkSkinArt = (() => {
   /** Stacked skirts of branches. Soft and rounded, or pointed, by species. */
   function conifer(tree, env) {
     const { x, y, w, h, rand } = tree;
-    const c = treeColors(rand, env);
+    const c = treeColors(rand, env, tree.tone);
     const jagged = tree.species === 'jagged';
     const broad = tree.species === 'fir';
     const tiers = broad ? 2 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 2) + (h > 34 ? 1 : 0);
@@ -725,6 +759,14 @@ const ParkSkinArt = (() => {
       }
       shapes.push({ body, snow });
     }
+    if (tree.mass) {
+      // Deep in the woods a tree is one dark shape with snow on its upper boughs: cheap to set out by the thousand.
+      const snowed = shapes.slice(0, Math.max(1, tiers - (tree.tone || 0)));
+      return {
+        plain: true,
+        body: `<path d="${shapes.slice().reverse().map((sh) => sh.body).join('')}" fill="${c.green}" stroke="${c.dark}" stroke-width="0.9" stroke-linejoin="round"/><path d="${snowed.map((sh) => sh.snow).join('')}" fill="${c.snow}"/>`,
+      };
+    }
     const tw = Math.max(1.3, w * 0.13);
     const trunkD = `M${P(x - tw / 2, y - trunk - 1)}H${r1(x + tw / 2)}V${r1(y)}H${r1(x - tw / 2)}Z`;
     const ink = `${trunkD}${shapes.map((sh) => sh.body).join('')}`;
@@ -737,7 +779,7 @@ const ParkSkinArt = (() => {
   /** A bare trunk with a round, snow-topped crown. */
   function pine(tree, env) {
     const { x, y, w, h, rand } = tree;
-    const c = treeColors(rand, env);
+    const c = treeColors(rand, env, tree.tone);
     const R = w * 0.5;
     const cy = y - h + R * 0.95;
     const tw = Math.max(1.3, w * 0.14);
@@ -801,7 +843,7 @@ const ParkSkinArt = (() => {
   function buried(tree, env) {
     const { x, y, w, rand } = tree;
     const h = tree.h * 0.7;
-    const c = treeColors(rand, env);
+    const c = treeColors(rand, env, tree.tone);
     const half = w * 0.5;
     const skirt = poly([
       { x: x - half, y: y - h * 0.04 },
@@ -839,7 +881,7 @@ const ParkSkinArt = (() => {
     const o = env.s.outline;
     const weight = r1(clamp(tree.w * 0.09, 0.7, Math.max(0.7, o * 0.5)));
     let ink = '';
-    if (o > 0) {
+    if (o > 0 && !made.plain) {
       ink = made.inkStroke
         ? `<path d="${made.inkStroke.d}" fill="none" stroke="${env.s.ink}" stroke-width="${r1(made.inkStroke.width + Math.min(weight, 1) * 1.2)}" stroke-linecap="round"/>`
         : `<path d="${made.ink}" fill="${env.s.ink}" stroke="${env.s.ink}" stroke-width="${weight}" stroke-linejoin="round"/>`;
@@ -860,13 +902,14 @@ const ParkSkinArt = (() => {
     const dots = [];
     drawing.features.forEach((f) => {
       if (f.type === 'stamp') {
-        if (STAMP_SPECIES[f.kind]) return;
-        const [sw, sh] = env.STAMP_SIZE[f.kind].map((v) => v * f.scale);
+        const size = env.STAMP_SIZE[f.kind];
+        if (STAMP_SPECIES[f.kind] || !size) return;
+        const [sw, sh] = size.map((v) => v * f.scale);
         dots.push({ x: f.x, y: f.y + sh * 0.15, r: Math.max(sw, sh) * 0.62 });
       } else if (f.type === 'path' && f.style !== 'ground') {
-        const r = f.style === 'wall'
-          ? f.width * 0.9 + (f.width * 1.5 + 6) * s.castleHeight * 0.7
-          : (f.width * s.trailScale) / 2 + 5;
+        let r = (f.width * s.trailScale) / 2 + 5;
+        if (f.style === 'wall') r = f.width * 0.9 + (f.width * 1.5 + 6) * s.castleHeight * 0.7;
+        else if (f.style === 'tubing') r = f.width / 2 + 10;
         for (let i = 1; i < f.points.length; i += 1) segs.push({ a: f.points[i - 1], b: f.points[i], r });
       }
     });
@@ -1742,14 +1785,702 @@ const ParkSkinArt = (() => {
       ${rocks.join('')}`;
   }
 
+
+  /* ----------------------------- light and shade -------------------------- */
+
+  /** Shadow of something upright, thrown down and to the right of it. */
+  function cast(env, x, y, w, h) {
+    const reach = h * (0.3 + env.resort * 0.9);
+    const tx = x + env.sun.x * reach;
+    const ty = y + env.sun.y * reach;
+    return `<path d="M${P(x - w * 0.34, y - w * 0.03)}Q${P(lerp(x, tx, 0.5) - w * 0.08, lerp(y, ty, 0.5) - w * 0.2)} ${P(tx, ty)}Q${P(lerp(x, tx, 0.45) + w * 0.28, lerp(y, ty, 0.45) + w * 0.22)} ${P(x + w * 0.32, y + w * 0.14)}Z"/>`;
+  }
+
+  /** Shadow of a building: its footprint slid along the light. */
+  function castBox(env, x, y, w, h) {
+    const reach = h * (0.3 + env.resort * 0.9);
+    const dx = env.sun.x * reach;
+    const dy = env.sun.y * reach;
+    return `<path d="${poly([pt(x - w * 0.5, y - w * 0.06), pt(x + w * 0.62, y - w * 0.16), pt(x + w * 0.62 + dx, y - w * 0.16 + dy), pt(x - w * 0.3 + dx, y + dy), pt(x - w * 0.5, y + w * 0.06)])}"/>`;
+  }
+
+  /**
+   * Resort trail maps model the snow: warm where the low sun reaches it, blue
+   * where it falls away. Broad soft shapes, no edges.
+   */
+  function snowLight(ctx, env) {
+    const { s, resort } = env;
+    if (resort <= 0 || !ctx.islands.length) return '';
+    const { x0, y0, x1, y1 } = ctx.box;
+    const rand = rng(s.seed * 31 + 53);
+    const count = Math.max(3, Math.round(ctx.area / 56000));
+    const shade = [];
+    const light = [];
+    for (let i = 0; i < count; i += 1) {
+      const cx = x0 + rand() * (x1 - x0);
+      const cy = y0 + rand() * (y1 - y0);
+      const rx = 70 + rand() * 180;
+      const ry = rx * (0.2 + rand() * 0.16);
+      const tilt = -26 + rand() * 18;
+      shade.push(`<ellipse cx="${r1(cx)}" cy="${r1(cy)}" rx="${r1(rx)}" ry="${r1(ry)}" transform="rotate(${r1(tilt)} ${P(cx, cy)})" opacity="${r2(0.45 + rand() * 0.55)}"/>`);
+      light.push(`<ellipse cx="${r1(cx - ry * 0.9)}" cy="${r1(cy - ry * 1.7)}" rx="${r1(rx * 0.8)}" ry="${r1(ry * 0.7)}" transform="rotate(${r1(tilt)} ${P(cx, cy)})"/>`);
+    }
+    return `<rect x="${r1(x0 - 40)}" y="${r1(y0 - 40)}" width="${r1(x1 - x0 + 80)}" height="${r1(y1 - y0 + 80)}" fill="url(#skSun)" opacity="${r2(resort)}"/>
+      <g fill="${mix(s.shade, s.cliffDeep, 0.3)}" opacity="${r2(0.4 * resort)}" filter="url(#skArtRelief)">${shade.join('')}</g>
+      <g fill="#fffdf4" opacity="${r2(0.55 * resort)}" filter="url(#skArtRelief)">${light.join('')}</g>`;
+  }
+
+  /** Distance pales toward the top of the picture, as it does on a painted panorama. */
+  function hazeLayer(env) {
+    if (env.resort <= 0) return '';
+    const f = env.frame;
+    return `<rect x="${f.x0}" y="${f.y0}" width="${f.x1 - f.x0}" height="${r1((f.y1 - f.y0) * 0.5)}" fill="url(#skHaze)" opacity="${r2(env.resort)}"/>`;
+  }
+
+  function lightDefs(ctx, env) {
+    const { s } = env;
+    const f = env.frame;
+    const box = ctx.islands.length ? ctx.box : { x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1 };
+    const haze = mix('#eef6fd', s.shade, 0.3);
+    return `<linearGradient id="skSun" gradientUnits="userSpaceOnUse" x1="${r1(box.x0)}" y1="${r1(box.y0)}" x2="${r1(box.x1)}" y2="${r1(box.y1)}">
+        <stop offset="0" stop-color="#ffefcf" stop-opacity="0.34"/>
+        <stop offset="0.45" stop-color="#ffffff" stop-opacity="0"/>
+        <stop offset="1" stop-color="${mix(s.cliff, '#5f7fe0', 0.5)}" stop-opacity="0.3"/>
+      </linearGradient>
+      <linearGradient id="skHaze" gradientUnits="userSpaceOnUse" x1="0" y1="${f.y0}" x2="0" y2="${r1(f.y0 + (f.y1 - f.y0) * 0.5)}">
+        <stop offset="0" stop-color="${haze}" stop-opacity="0.6"/>
+        <stop offset="1" stop-color="${haze}" stop-opacity="0"/>
+      </linearGradient>`;
+  }
+
+  /* ------------------------------ surroundings ---------------------------- */
+
+  const WOOD_KINDS = ['spruce', 'spruce', 'spruce', 'fir', 'fir', 'jagged', 'jagged', 'pine'];
+  const WOOD_SHAPES = 26;
+  const WOOD_TONES = 3;
+
+  /**
+   * The trees of the surrounding forest are drawn once each as a handful of
+   * shapes, then set out thousands of times at their own size and facing.
+   */
+  function woodDefs(env) {
+    const rand = rng(env.s.seed * 31 + 97);
+    const out = [];
+    for (let tone = 0; tone < WOOD_TONES; tone += 1) {
+      for (let k = 0; k < WOOD_SHAPES; k += 1) {
+        const own = rng(Math.floor(rand() * 4294967296));
+        let species = env.s.variety > 0 ? pick(own, WOOD_KINDS) : 'spruce';
+        if (tone && species === 'pine') species = 'fir';
+        const h = species === 'fir' ? 25 : species === 'pine' ? 29 : 31 + own() * 7;
+        out.push(`<g id="skWood${tone}_${k}">${treeMarkup({ x: 0, y: 0, w: 24, h, species, rand: own, tone, mass: tone > 0 }, env)}</g>`);
+      }
+    }
+    return out.join('');
+  }
+
+  /** How far a point is from the edge of the snow, near enough. */
+  function shoreDistance(ctx) {
+    const ring = [];
+    ctx.islands.forEach((island) => {
+      island.pts.forEach((q, i) => {
+        if (i % 2 === 0) ring.push(q);
+      });
+    });
+    return (x, y) => {
+      let best = Infinity;
+      for (let i = 0; i < ring.length; i += 1) {
+        const dx = ring[i].x - x;
+        const dy = ring[i].y - y;
+        const d = dx * dx + dy * dy;
+        if (d < best) best = d;
+      }
+      return Math.sqrt(best);
+    };
+  }
+
+  const onGround = (ctx, env, x, y) => ctx.islands.some((island) => (
+    x >= island.box.x0 && x <= island.box.x1 && y >= island.box.y0 && y <= island.box.y1 && env.geo.pointInPoly(x, y, island.pts)
+  ));
+
+  /** Mountains and far shores only appear on resort-style maps with room for them. */
+  const hasSkyline = (env) => env.resort > 0 && env.setting !== 'island' && -env.frame.y0 >= 60;
+
+  /** Where the forest stops climbing the mountains behind it. */
+  function treeLine(env) {
+    const f = env.frame;
+    const border = -f.y0;
+    if (!hasSkyline(env)) return () => -Infinity;
+    const wave = noise1(env.s.seed * 7 + 71);
+    return (x) => f.y0 + border * (0.76 + wave(x / 90) * 0.14);
+  }
+
+  /** A deep forest on every side of the snow, creeping a little way onto it. */
+  function woods(ctx, env, block) {
+    const { s } = env;
+    const f = env.frame;
+    const size = 20 * s.treeSize;
+    const dx = size * 0.74;
+    const dy = size * 0.5;
+    const rand = rng(s.seed * 31 + 101);
+    const clump = noise2(s.seed * 7 + 31);
+    const creep = s.treeline * 80;
+    const shore = shoreDistance(ctx);
+    const top = treeLine(env);
+    const busy = block.segs.length + block.dots.length > 0;
+    const trees = [];
+    let row = 0;
+    for (let gy = f.y0 + dy * 0.4; gy < f.y1 + size * 0.6; gy += dy) {
+      row += 1;
+      for (let gx = f.x0 + (row % 2 ? dx * 0.5 : 0); gx < f.x1 + dx; gx += dx) {
+        const x = gx + (rand() - 0.5) * dx * 0.85;
+        const y = gy + (rand() - 0.5) * dy * 0.85;
+        const roll = rand();
+        const shape = Math.floor(rand() * WOOD_SHAPES);
+        const wide = rand();
+        const high = rand();
+        const thin = rand();
+        const turned = rand() < 0.5 ? -1 : 1;
+        const limit = top(x);
+        if (y < limit && roll > Math.max(0, 1 - (limit - y) / 26)) continue;
+        const inside = onGround(ctx, env, x, y);
+        const edge = ctx.islands.length ? shore(x, y) : 400;
+        if (inside) {
+          if (edge > creep || roll > Math.pow(1 - edge / Math.max(creep, 1), 0.8)) continue;
+          if (blocked(block, x, y - size * 0.3, size * 0.5, env)) continue;
+        } else if (busy && blocked(block, x, y - size * 0.3, size * 0.3, env)) {
+          continue;
+        }
+        const far = inside ? 0 : edge;
+        const deep = Math.min(0.6, far / 300);
+        if (thin > 1 / Math.pow(1 + deep, 1.8)) continue;
+        // Stands of big old trees, stretches of younger ones, and the odd glade keep the woods from reading as a pattern.
+        const stand = clump(x / 190 + 40, y / 190 + 40);
+        if (far > 50 && clump(x / 95 + 80, y / 95 + 80) > 0.74 && roll < 0.8) continue;
+        const tone = clamp(Math.round(far / 62 + (roll - 0.5) * 0.7 + (stand - 0.5) * 0.8), 0, WOOD_TONES - 1);
+        const grow = (0.72 + wide * 0.36 + stand * 0.62) * (1 + deep) * (size / 24);
+        trees.push({
+          type: 'wood',
+          x,
+          y,
+          w: 24 * grow,
+          h: 32 * grow,
+          deep: tone > 0,
+          lit: inside || edge < size * 0.7,
+          use: `<use href="#skWood${tone}_${shape}" transform="translate(${P(x, y)}) scale(${r2(turned * grow * (0.9 + high * 0.2))} ${r2(grow)})"/>`,
+        });
+      }
+    }
+    return trees;
+  }
+
+  /** One line of peaks across the top of the picture. */
+  function ridgeLine(env, seed, baseY, height, step) {
+    const f = env.frame;
+    const big = noise1(seed);
+    const mid = noise1(seed + 3);
+    const fine = noise1(seed + 5);
+    const crest = noise1(seed + 9);
+    const pts = [];
+    for (let x = f.x0 - step; x <= f.x1 + step; x += step) {
+      const rolling = big(x / 190) * 0.55 + mid(x / 64) * 0.32 + fine(x / 23) * 0.13;
+      const sharp = 1 - Math.abs(2 * crest(x / 150) - 1);
+      pts.push({ x, y: baseY - height * (0.22 + 0.78 * (rolling * 0.5 + sharp * 0.5)) });
+    }
+    const peaks = [];
+    for (let i = 2; i < pts.length - 2; i += 1) {
+      const q = pts[i];
+      if (q.y < pts[i - 1].y && q.y <= pts[i + 1].y && q.y < pts[i - 2].y && q.y < pts[i + 2].y && baseY - q.y > height * 0.55) peaks.push(q);
+    }
+    return { pts, peaks };
+  }
+
+  /** The two ranges across the top of a forest picture, far and near. */
+  function ranges(env) {
+    if (env.ranges !== undefined) return env.ranges;
+    env.ranges = null;
+    if (hasSkyline(env) && env.setting === 'forest') {
+      const f = env.frame;
+      const border = -f.y0;
+      const seed = env.s.seed * 7 + 211;
+      const farBase = f.y0 + border * 0.62;
+      const nearBase = f.y0 + border * 0.9;
+      env.ranges = {
+        farBase,
+        nearBase,
+        far: ridgeLine(env, seed, farBase, border * 0.58, 14),
+        near: ridgeLine(env, seed + 40, nearBase, border * 0.76, 11),
+      };
+    }
+    return env.ranges;
+  }
+
+  /** The low hills of the far bank across the top of a water picture. */
+  function bank(env) {
+    if (env.bank !== undefined) return env.bank;
+    env.bank = null;
+    if (hasSkyline(env) && env.setting === 'water') {
+      const f = env.frame;
+      const border = -f.y0;
+      const base = f.y0 + border * 0.5;
+      env.bank = { base, hills: ridgeLine(env, env.s.seed * 7 + 301, base, border * 0.4, 12) };
+    }
+    return env.bank;
+  }
+
+  /** The shape of everything from a ridge line down to `floor`. */
+  const below = (env, ridge, floor) => `M${P(env.frame.x0 - 20, floor)}${ridge.pts.map((q) => `L${P(q.x, q.y)}`).join('')}L${P(env.frame.x1 + 20, floor)}Z`;
+
+  /** Snowy peaks standing beyond the forest, pale with distance. */
+  function mountains(env) {
+    const { s } = env;
+    const made = ranges(env);
+    if (!made) return '';
+    const { far, near, nearBase } = made;
+    const rand = rng(s.seed * 7 + 211);
+    const faces = near.peaks.map((peak) => {
+      const drop = nearBase - peak.y;
+      const reach = drop * (0.7 + rand() * 0.5);
+      return `M${P(peak.x, peak.y)}L${P(peak.x + reach * 0.55, peak.y + drop * 0.62)}L${P(peak.x + reach * 0.7, nearBase + 8)}L${P(peak.x + reach * 0.1, nearBase + 8)}L${P(peak.x + reach * 0.16, peak.y + drop * 0.55)}L${P(peak.x - reach * 0.03, peak.y + drop * 0.3)}Z`;
+    }).join('');
+    const farFaces = far.peaks.map((peak) => {
+      const drop = made.farBase - peak.y;
+      return `M${P(peak.x, peak.y)}L${P(peak.x + drop * 0.6, peak.y + drop * 0.8)}L${P(peak.x + drop * 0.1, peak.y + drop * 0.9)}L${P(peak.x + drop * 0.05, peak.y + drop * 0.4)}Z`;
+    }).join('');
+    const spurs = near.peaks.map((peak) => {
+      const drop = nearBase - peak.y;
+      return `M${P(peak.x, peak.y)}L${P(peak.x - drop * 0.22, peak.y + drop * 0.34)}L${P(peak.x - drop * 0.3, peak.y + drop * 0.7)}`;
+    }).join('');
+    const ridge = (range) => `M${range.pts.map((q) => P(q.x, q.y)).join('L')}`;
+    const line = mix(s.cliffDeep, s.cliff, 0.3);
+    return `<path d="${below(env, far, nearBase)}" fill="${mix(s.shade, s.snow, 0.45)}"/>
+      <path d="${farFaces}" fill="${mix(s.shade, s.cliff, 0.5)}" opacity="0.55"/>
+      <path d="${ridge(far)}" fill="none" stroke="${line}" stroke-width="1.2" stroke-linejoin="round" opacity="0.45"/>
+      <path d="${below(env, near, nearBase + 70)}" fill="url(#skPeak)"/>
+      <path d="${faces}" fill="${mix(s.cliff, s.cliffDeep, 0.5)}" opacity="0.5"/>
+      <path d="${spurs}" fill="none" stroke="${mix(s.shade, s.cliff, 0.5)}" stroke-width="1.4" stroke-linejoin="round" opacity="0.8"/>
+      <path d="${ridge(near)}" fill="none" stroke="${line}" stroke-width="1.6" stroke-linejoin="round" opacity="0.8"/>`;
+  }
+
+  /** The dark floor of the forest, paler where it meets the clearing. */
+  function forestGround(ctx, env) {
+    const { s } = env;
+    const f = env.frame;
+    const rand = rng(s.seed * 31 + 103);
+    const floor = env.floor;
+    const patches = [];
+    const count = Math.round(((f.x1 - f.x0) * (f.y1 - f.y0)) / 70000);
+    for (let i = 0; i < count; i += 1) {
+      const rx = 40 + rand() * 110;
+      patches.push(`<ellipse cx="${r1(f.x0 + rand() * (f.x1 - f.x0))}" cy="${r1(f.y0 + rand() * (f.y1 - f.y0))}" rx="${r1(rx)}" ry="${r1(rx * (0.35 + rand() * 0.3))}" opacity="${r2(0.3 + rand() * 0.7)}"/>`);
+    }
+    const shore = ctx.islands.map((island) => `<use href="#${island.id}"/>`).join('');
+    return `<rect x="${f.x0}" y="${f.y0}" width="${f.x1 - f.x0}" height="${f.y1 - f.y0}" fill="${floor}"/>
+      <g fill="${mix(floor, s.shade, 0.3)}" opacity="0.55" filter="url(#skArtRelief)">${patches.join('')}</g>
+      ${mountains(env)}
+      <g fill="none" stroke="${mix(s.snow, s.shade, 0.55)}" stroke-width="86" stroke-linejoin="round" opacity="0.55" filter="url(#skArtGlow)">${shore}</g>`;
+  }
+
+  /** Low wooded hills on the far bank, for a park that sits in water. */
+  function farShore(env) {
+    const { s } = env;
+    const made = bank(env);
+    if (!made) return '';
+    const f = env.frame;
+    const { base, hills } = made;
+    const top = `M${hills.pts.map((q) => P(q.x, q.y)).join('L')}`;
+    const wooded = mix(mix(s.cliffDeep, '#1f4b4f', 0.5), s.shade, 0.35);
+    return `<path d="${below(env, hills, base + 2)}" fill="${wooded}"/>
+      <path d="${top}" fill="none" stroke="${mix(s.snow, s.shade, 0.25)}" stroke-width="4" stroke-linejoin="round" opacity="0.85"/>
+      <path d="${top}" fill="none" stroke="${mix(wooded, s.ink, 0.3)}" stroke-width="1.2" stroke-linejoin="round" opacity="0.6" transform="translate(0 -2)"/>
+      <path d="M${P(f.x0 - 20, base + 1)}H${f.x1 + 20}" stroke="${mix(s.snow, s.shade, 0.2)}" stroke-width="3" opacity="0.85"/>`;
+  }
+
+  /** Cold open water with broken ice drifting along the shore. */
+  function waterGround(ctx, env) {
+    const { s } = env;
+    const f = env.frame;
+    const rand = rng(s.seed * 31 + 107);
+    const W = f.x1 - f.x0;
+    const H = f.y1 - f.y0;
+    const shore = ctx.islands.map((island) => `<use href="#${island.id}"/>`).join('');
+    const deep = [];
+    for (let i = 0; i < Math.round((W * H) / 90000); i += 1) {
+      const rx = 60 + rand() * 150;
+      deep.push(`<ellipse cx="${r1(f.x0 + rand() * W)}" cy="${r1(f.y0 + rand() * H)}" rx="${r1(rx)}" ry="${r1(rx * (0.25 + rand() * 0.25))}" opacity="${r2(0.3 + rand() * 0.7)}"/>`);
+    }
+    let waves = '';
+    let glints = '';
+    for (let i = 0; i < Math.round((W * H) / 2600); i += 1) {
+      const x = f.x0 + rand() * W;
+      const y = f.y0 + rand() * H;
+      const len = 5 + rand() * 13;
+      const lift = 1.2 + rand() * 2.2;
+      const mark = `M${P(x - len, y)}q${r1(len * 0.5)} ${r1(-lift)} ${r1(len)} 0t${r1(len)} 0`;
+      if (rand() < 0.62) waves += mark;
+      else glints += mark;
+    }
+    // Floes gather where the ice shelf breaks off the shore and thin out toward open water.
+    let rims = '';
+    let tops = '';
+    const floe = (x, y, r) => {
+      const sides = 6 + Math.floor(rand() * 3);
+      const turn = rand() * Math.PI * 2;
+      const ring = Array.from({ length: sides }, (_, k) => {
+        const a = turn + (k / sides) * Math.PI * 2;
+        const rr = r * (0.7 + rand() * 0.45);
+        return { x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.6 };
+      });
+      tops += blob(ring);
+      rims += blob(ring.map((q) => ({ x: q.x + 0.6, y: q.y + 1.6 + r * 0.09 })));
+    };
+    if (s.floes > 0) {
+      ctx.islands.forEach((island) => {
+        island.pts.forEach((q, i) => {
+          const roll = rand();
+          const out = rand();
+          const size = rand();
+          if (roll > s.floes * 0.34) return;
+          const n = island.norms[i];
+          const off = 5 + out * out * (40 + s.floes * 110);
+          floe(q.x + n.x * off + (rand() - 0.5) * 14, q.y + n.y * off + (rand() - 0.5) * 14, (4 + size * size * 20) * (1 - out * 0.5));
+        });
+      });
+      for (let i = 0; i < Math.round(((W * H) / 60000) * s.floes); i += 1) floe(f.x0 + rand() * W, f.y0 + rand() * H, 3 + rand() * 9);
+    }
+    return `<rect x="${f.x0}" y="${f.y0}" width="${W}" height="${H}" fill="url(#skWater)"/>
+      <g fill="${mix(env.water, '#081d38', 0.5)}" opacity="0.4" filter="url(#skArtRelief)">${deep.join('')}</g>
+      ${farShore(env)}
+      <g fill="none" stroke-linejoin="round" filter="url(#skArtGlow)">
+        <g stroke="${mix(env.water, s.glow, 0.4)}" stroke-width="150" opacity="0.5">${shore}</g>
+        <g stroke="${mix(s.cliff, s.glow, 0.45)}" stroke-width="54" opacity="0.6">${shore}</g>
+      </g>
+      <path d="${waves}" fill="none" stroke="${mix(env.water, '#ffffff', 0.5)}" stroke-width="1.2" stroke-linecap="round" opacity="0.5"/>
+      <path d="${glints}" fill="none" stroke="${mix(env.water, '#061a33', 0.45)}" stroke-width="1.2" stroke-linecap="round" opacity="0.45"/>
+      <path d="${rims}" fill="${mix(s.ice, env.water, 0.3)}" stroke="${mix(env.water, s.ink, 0.35)}" stroke-width="0.8" stroke-linejoin="round"/>
+      <path d="${tops}" fill="${mix(s.snow, '#ffffff', 0.5)}"/>`;
+  }
+
+  /**
+   * The picture fades out at its edges like mist. The edge of the frame is a
+   * soft, uneven line, never a ruled rectangle.
+   */
+  function mistDefs(env) {
+    const f = env.frame;
+    const border = -f.x0;
+    const m = border * (0.14 + env.s.edgeMist * 0.3);
+    if (m < 2) return { defs: '', mask: '' };
+    const whole = `x="${f.x0}" y="${f.y0}" width="${f.x1 - f.x0}" height="${f.y1 - f.y0}"`;
+    // A skyline is the picture's top edge, so nothing fades there.
+    const top = hasSkyline(env) ? f.y0 - m * 4 : f.y0 + m;
+    return {
+      mask: 'url(#skMist)',
+      defs: `<filter id="skMistEdge" filterUnits="userSpaceOnUse" ${whole}>
+          <feTurbulence type="fractalNoise" baseFrequency="0.007" numOctaves="2" seed="${env.s.seed}" result="n"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="${r1(m * 0.6)}" xChannelSelector="R" yChannelSelector="G"/>
+          <feGaussianBlur stdDeviation="${r1(m * 0.42)}"/>
+        </filter>
+        <mask id="skMist" maskUnits="userSpaceOnUse" ${whole}>
+          <rect x="${r1(f.x0 + m)}" y="${r1(top)}" width="${r1(f.x1 - f.x0 - m * 2)}" height="${r1(f.y1 - m - top)}" rx="${r1(m)}" fill="#ffffff" filter="url(#skMistEdge)"/>
+        </mask>`,
+    };
+  }
+
+  /** Everything below the skyline. Above it the page's own sky shows through. */
+  function landDefs(env) {
+    const f = env.frame;
+    const peaks = ranges(env);
+    const hills = bank(env);
+    let d = '';
+    if (peaks) d = `${below(env, peaks.far, f.y1 + 20)}${below(env, peaks.near, f.y1 + 20)}`;
+    else if (hills) d = below(env, hills.hills, f.y1 + 20);
+    return d ? { clip: 'url(#skLand)', defs: `<clipPath id="skLand"><path d="${d}"/></clipPath>` } : { clip: '', defs: '' };
+  }
+
+  function settingDefs(env) {
+    const { s } = env;
+    const f = env.frame;
+    if (env.setting === 'forest') {
+      const border = -f.y0;
+      return `${woodDefs(env)}<linearGradient id="skPeak" gradientUnits="userSpaceOnUse" x1="0" y1="${r1(f.y0 + border * 0.14)}" x2="0" y2="${r1(f.y0 + border * 1.05)}">
+          <stop offset="0" stop-color="${mix(s.snow, '#ffffff', 0.5)}"/>
+          <stop offset="0.45" stop-color="${mix(s.snow, s.shade, 0.6)}"/>
+          <stop offset="0.8" stop-color="${mix(s.shade, env.floor, 0.5)}"/>
+          <stop offset="1" stop-color="${env.floor}"/>
+        </linearGradient>`;
+    }
+    if (env.setting === 'water') {
+      return `<linearGradient id="skWater" gradientUnits="userSpaceOnUse" x1="0" y1="${f.y0}" x2="${r1((f.x1 - f.x0) * 0.2)}" y2="${f.y1}">
+          <stop offset="0" stop-color="${mix(env.water, s.shade, 0.3)}"/>
+          <stop offset="0.4" stop-color="${env.water}"/>
+          <stop offset="1" stop-color="${mix(env.water, '#07182f', 0.45)}"/>
+        </linearGradient>`;
+    }
+    return '';
+  }
+
+  /* ---------------------------- park attractions -------------------------- */
+
+  const TUBES = ['#2f7fd8', '#e2483d', '#f2a73b', '#3aa66a', '#8a5ad6', '#22b3c4'];
+
+  /**
+   * A tubing hill, drawn as one line from the top of the slope to the bottom.
+   * Lanes are carved down it, fenced along both sides, with a start gate and
+   * hay bales at the run-out.
+   */
+  function tubingHill(feature, env, out) {
+    const { s, geo } = env;
+    const id = hashStr(feature.id);
+    const rand = rng(id ^ Math.imul(s.seed, 40503));
+    const w = Math.max(24, feature.width);
+    const points = geo.roundCorners(feature.points, 30);
+    const { samples, total } = resample(points, 8);
+    if (total < 24 || samples.length < 3) return;
+    const lanes = clamp(Math.round(w / 15), 2, 10);
+    const lane = w / lanes;
+    const hill = ribbon(samples, w / 2, id, 0.18);
+    const side = (off) => samples.map((at) => ({ x: at.x + at.nx * off, y: at.y + at.ny * off }));
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
+    const groove = mix(s.shade, s.cliff, 0.5);
+    const flat = [];
+
+    if (s.shadows > 0) out.shade.push(`<path d="${hill.d}" opacity="${r2(0.4 + s.shadows * 0.4)}" transform="translate(3 5)"/>`);
+    // The run-out fans wide at the bottom.
+    const fan = { x: last.x + last.tx * w * 0.2, y: last.y + last.ty * w * 0.2 };
+    const turn = (Math.atan2(last.ty, last.tx) * 180) / Math.PI;
+    const runout = `<ellipse cx="${r1(fan.x)}" cy="${r1(fan.y)}" rx="${r1(w * 0.5)}" ry="${r1(w * 0.66)}" transform="rotate(${r1(turn)} ${P(fan.x, fan.y)})"/>`;
+    flat.push(`<g fill="${mix(s.shade, s.cliff, 0.35)}" stroke="${mix(s.shade, s.cliff, 0.35)}" stroke-width="7" stroke-linejoin="round"><path d="${hill.d}"/>${runout}</g>`);
+    flat.push(`<g fill="${mix(s.snow, '#ffffff', 0.7)}"><path d="${hill.d}"/>${runout}</g>`);
+    // Each lane is a shallow chute: shaded down one side, bright berm between.
+    for (let k = 0; k < lanes; k += 1) {
+      const centre = (k + 0.5 - lanes / 2) * lane;
+      flat.push(`<path d="${line(side(centre - lane * 0.16))}" fill="none" stroke="${groove}" stroke-width="${r1(lane * 0.5)}" stroke-linecap="round" opacity="0.3"/>`);
+    }
+    for (let k = 1; k < lanes; k += 1) {
+      const off = (k - lanes / 2) * lane;
+      flat.push(`<path d="${line(side(off))}" fill="none" stroke="${groove}" stroke-width="${r1(clamp(lane * 0.16, 1.4, 3))}" stroke-linecap="round"/>`);
+      flat.push(`<path d="${line(side(off - 1.1))}" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.9"/>`);
+    }
+    // Safety fence down both sides.
+    [-1, 1].forEach((sign) => {
+      const rail = side(sign * (w / 2 + 5));
+      const posts = rail.filter((_, i) => i % 3 === 0).map((q) => `M${P(q.x, q.y)}v-5.5`).join('');
+      flat.push(`<path d="${line(rail.map((q) => ({ x: q.x, y: q.y - 4 })))}" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="${posts}" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="${line(rail.map((q) => ({ x: q.x, y: q.y - 4 })))}" fill="none" stroke="#3d7fd6" stroke-width="1.5" stroke-linecap="round"/>`);
+    });
+    // Hay bales stop the tubes at the bottom.
+    const end = { x: last.x + last.tx * w * 0.78, y: last.y + last.ty * w * 0.78 };
+    let bales = '';
+    const baleCount = clamp(Math.round(w / 13), 3, 12);
+    for (let i = 0; i < baleCount; i += 1) {
+      const t = (i + 0.5) / baleCount - 0.5;
+      const bx = end.x + last.nx * t * w * 0.95 - last.tx * Math.abs(t) * w * 0.5;
+      const by = end.y + last.ny * t * w * 0.95 - last.ty * Math.abs(t) * w * 0.5;
+      bales += `<rect x="${r1(bx - 4.5)}" y="${r1(by - 3.2)}" width="9" height="6.4" rx="1.6" transform="rotate(${r1(turn + 90 + (rand() - 0.5) * 24)} ${P(bx, by)})"/>`;
+    }
+    flat.push(`<g fill="#e3b85a" stroke="${ink}" stroke-width="1">${bales}</g>`);
+    // Riders on their way down, and tubes stacked by the run-out.
+    const tube = (x, y, r, rider) => {
+      const color = pick(rand, TUBES);
+      return `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r)}" fill="${color}" stroke="${ink}" stroke-width="${r1(Math.max(0.8, r * 0.22))}"/>
+        <circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r * 0.42)}" fill="${rider ? pick(rand, ['#f4d7b5', '#f2c14e', '#e86aa6', '#ffffff']) : mix(color, '#0a1626', 0.6)}"/>`;
+    };
+    let tubes = '';
+    const r = clamp(lane * 0.3, 2.6, 5.5);
+    for (let k = 0; k < lanes; k += 1) {
+      const riders = rand() < 0.75 ? 1 + Math.floor(rand() * 2) : 0;
+      for (let i = 0; i < riders; i += 1) {
+        const at = samples[Math.floor((0.12 + rand() * 0.8) * (samples.length - 1))];
+        const off = (k + 0.5 - lanes / 2) * lane;
+        const x = at.x + at.nx * off;
+        const y = at.y + at.ny * off;
+        tubes += `<path d="M${P(x - at.tx * r * 1.2, y - at.ty * r * 1.2)}L${P(x - at.tx * r * 4, y - at.ty * r * 4)}" stroke="${groove}" stroke-width="${r1(r * 0.9)}" stroke-linecap="round" opacity="0.5"/>${tube(x, y, r, true)}`;
+      }
+    }
+    const pile = { x: fan.x + last.nx * w * 0.72, y: fan.y + last.ny * w * 0.72 };
+    for (let i = 0; i < 4 + Math.floor(rand() * 5); i += 1) {
+      tubes += tube(pile.x + (rand() - 0.5) * r * 5, pile.y + (rand() - 0.5) * r * 3.4, r, false);
+    }
+    flat.push(tubes);
+    out.flat.push(`<g>${flat.join('')}</g>`);
+    out.posts.push({ type: 'gate', x: first.x, y: first.y + Math.abs(first.nx) * w * 0.12, w, h: 20, at: first, span: w, color: pick(rand, ['#e2483d', '#3d7fd6', '#f2a73b']) });
+  }
+
+  /** The start gate across the top of a tubing hill. */
+  function gateMarkup(gate, env) {
+    const { s } = env;
+    const { at, span } = gate;
+    const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
+    const a = { x: at.x + at.nx * (span / 2 + 3), y: at.y + at.ny * (span / 2 + 3) };
+    const b = { x: at.x - at.nx * (span / 2 + 3), y: at.y - at.ny * (span / 2 + 3) };
+    const rise = clamp(span * 0.2, 12, 24);
+    const deck = poly([pt(a.x - at.tx * 7, a.y - at.ty * 7), pt(b.x - at.tx * 7, b.y - at.ty * 7), pt(b.x + at.tx * 3, b.y + at.ty * 3), pt(a.x + at.tx * 3, a.y + at.ty * 3)]);
+    const banner = `M${P(a.x, a.y - rise)}Q${P((a.x + b.x) / 2, (a.y + b.y) / 2 - rise + 3.5)} ${P(b.x, b.y - rise)}L${P(b.x, b.y - rise + 5)}Q${P((a.x + b.x) / 2, (a.y + b.y) / 2 - rise + 8.5)} ${P(a.x, a.y - rise + 5)}Z`;
+    return `<path d="${deck}" fill="#b98a58" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M${P(a.x, a.y)}V${r1(a.y - rise - 2)}M${P(b.x, b.y)}V${r1(b.y - rise - 2)}" stroke="${ink}" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M${P(a.x, a.y)}V${r1(a.y - rise - 2)}M${P(b.x, b.y)}V${r1(b.y - rise - 2)}" stroke="#8a623f" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="${banner}" fill="${gate.color}" stroke="${ink}" stroke-width="1.1" stroke-linejoin="round"/>
+      <circle cx="${r1(a.x)}" cy="${r1(a.y - rise - 3)}" r="1.9" fill="${env.capSnow}" stroke="${ink}" stroke-width="0.7"/>
+      <circle cx="${r1(b.x)}" cy="${r1(b.y - rise - 3)}" r="1.9" fill="${env.capSnow}" stroke="${ink}" stroke-width="0.7"/>`;
+  }
+
+  /** A horse and sleigh waiting at the station. Rotation past a quarter turn faces it left. */
+  function sleighs(drawing, env, out) {
+    drawing.features.forEach((f) => {
+      if (f.type !== 'stamp' || f.kind !== 'sleigh') return;
+      const rand = rng(hashStr(f.id) ^ Math.imul(env.s.seed, 40503));
+      const [sw, sh] = env.STAMP_SIZE.sleigh.map((v) => v * f.scale);
+      const turn = ((f.rotation % 360) + 360) % 360;
+      out.posts.push({
+        type: 'sleigh',
+        x: f.x,
+        y: f.y + sh * 0.42,
+        w: sw,
+        h: sh,
+        u: sw / 120,
+        left: turn > 90 && turn < 270,
+        coat: pick(rand, ['#7a4b2e', '#5a3a26', '#9c6b45', '#3f3a3a', '#c9b9a0']),
+        paint: pick(rand, ['#b3342c', '#2f6f4f', '#2f5fae', '#8c2f5a']),
+        rug: pick(rand, ['#2f6f4f', '#b3342c', '#f2c14e', '#3d7fd6']),
+      });
+    });
+  }
+
+  function sleighMarkup(item, env) {
+    const { s } = env;
+    const { u } = item;
+    const ink = s.outline > 0 ? s.ink : '#2c241f';
+    const dark = mix(item.coat, '#150d08', 0.55);
+    const q = (x, y) => P(x * u, y * u);
+    const body = `M${q(-50, -7)}Q${q(-55, -27)} ${q(-41, -29)}L${q(-37, -17)}L${q(-14, -17)}Q${q(-7, -19)} ${q(-4, -31)}L${q(1, -29)}Q${q(-1, -12)} ${q(-9, -7)}Z`;
+    const runner = `M${q(-54, -1)}H${r1(-6 * u)}Q${q(6, -1)} ${q(5, -13)}`;
+    const horse = `M${q(13, -30)}Q${q(27, -35)} ${q(40, -30)}L${q(47, -44)}Q${q(52, -50)} ${q(57, -46)}L${q(61, -39)}Q${q(58, -35)} ${q(53, -38)}L${q(46, -24)}Q${q(45, -13)} ${q(40, -14)}Q${q(27, -10)} ${q(15, -14)}Q${q(10, -21)} ${q(13, -30)}Z`;
+    const legs = `M${q(18, -15)}L${q(15, -1)}M${q(23, -14)}L${q(25, -1)}M${q(37, -14)}L${q(34, -1)}M${q(42, -15)}L${q(45, -1)}`;
+    const weight = r1(clamp(u * 2.2, 1, Math.max(1, s.outline * 0.6)));
+    const silhouette = s.outline > 0
+      ? `<path d="${body}${horse}" fill="${ink}" stroke="${ink}" stroke-width="${weight}" stroke-linejoin="round"/>
+        <path d="${legs}${runner}M${q(-4, -15)}L${q(15, -22)}M${q(-40, -7)}L${q(-42, -1)}M${q(-16, -7)}L${q(-14, -1)}" fill="none" stroke="${ink}" stroke-width="${r1(u * 2.6 + weight)}" stroke-linecap="round"/>`
+      : '';
+    return `<g transform="translate(${P(item.x, item.y)})${item.left ? ' scale(-1 1)' : ''}">
+      ${silhouette}
+      <path d="M${q(-4, -15)}L${q(15, -22)}" stroke="${dark}" stroke-width="${r1(u * 1.5)}" stroke-linecap="round"/>
+      <path d="M${q(-40, -7)}L${q(-42, -1)}M${q(-16, -7)}L${q(-14, -1)}" stroke="#c9a04a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
+      <path d="${runner}" fill="none" stroke="#c9a04a" stroke-width="${r1(u * 2.2)}" stroke-linecap="round"/>
+      <path d="${body}" fill="${item.paint}"/>
+      <path d="M${q(-48, -12)}H${r1(-10 * u)}" stroke="#f2d27a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
+      <path d="M${q(-36, -17)}Q${q(-25, -24)} ${q(-15, -17)}Z" fill="${item.rug}"/>
+      <path d="${legs}" fill="none" stroke="${dark}" stroke-width="${r1(u * 2.6)}" stroke-linecap="round"/>
+      <path d="${horse}" fill="${item.coat}"/>
+      <path d="M${q(13, -29)}Q${q(5, -24)} ${q(7, -12)}" fill="none" stroke="${dark}" stroke-width="${r1(u * 2.4)}" stroke-linecap="round"/>
+      <path d="M${q(41, -31)}L${q(48, -45)}" stroke="${dark}" stroke-width="${r1(u * 2.6)}" stroke-linecap="round"/>
+      <path d="M${q(22, -32)}Q${q(27, -36)} ${q(34, -31)}L${q(35, -20)}Q${q(28, -16)} ${q(21, -20)}Z" fill="${item.rug}"/>
+      <path d="M${q(41, -29)}L${q(45, -17)}" stroke="#b3342c" stroke-width="${r1(u * 2)}" stroke-linecap="round"/>
+      <circle cx="${r1(56 * u)}" cy="${r1(-44 * u)}" r="${r1(Math.max(0.5, u * 1.1))}" fill="${ink}"/>
+      <ellipse cx="0" cy="${r1(u)}" rx="${r1(62 * u)}" ry="${r1(4 * u)}" fill="${env.bankSnow}"/>
+    </g>`;
+  }
+
+  /** A fire pit ringed with stones, with log benches pulled up around it. */
+  function firePits(drawing, env, out) {
+    drawing.features.forEach((f) => {
+      if (f.type !== 'stamp' || f.kind !== 'firepit') return;
+      const rand = rng(hashStr(f.id) ^ Math.imul(env.s.seed, 40503));
+      const [sw, sh] = env.STAMP_SIZE.firepit.map((v) => v * f.scale);
+      const y = f.y + sh * 0.3;
+      out.posts.push({ type: 'fire', x: f.x, y, w: sw, h: sh, r: sw * 0.3, rand });
+      out.pools.push({ x: f.x, y: y - sw * 0.05, r: sw * 1.5, aurora: false });
+    });
+  }
+
+  function fireMarkup(item, env) {
+    const { s } = env;
+    const { x, y, r, rand } = item;
+    const ink = s.outline > 0 ? s.ink : '#2c241f';
+    const line = r1(clamp(r * 0.12, 0.7, 1.4));
+    let benches = '';
+    const seats = 2 + Math.floor(rand() * 2);
+    const start = rand() * Math.PI * 2;
+    for (let i = 0; i < seats; i += 1) {
+      const a = start + (i / seats) * Math.PI * 2 + (rand() - 0.5) * 0.5;
+      const bx = x + Math.cos(a) * r * 2.5;
+      const by = y + Math.sin(a) * r * 1.5;
+      const tx = -Math.sin(a) * r * 0.95;
+      const ty = Math.cos(a) * r * 0.57;
+      benches += `<path d="M${P(bx - tx, by - ty)}L${P(bx + tx, by + ty)}" stroke="${ink}" stroke-width="${r1(r * 0.5 + line * 2)}" stroke-linecap="round"/>
+        <path d="M${P(bx - tx, by - ty)}L${P(bx + tx, by + ty)}" stroke="#8a623f" stroke-width="${r1(r * 0.5)}" stroke-linecap="round"/>
+        <path d="M${P(bx - tx * 0.7, by - ty * 0.7 - r * 0.14)}L${P(bx + tx * 0.5, by + ty * 0.5 - r * 0.14)}" stroke="${env.capSnow}" stroke-width="${r1(r * 0.2)}" stroke-linecap="round"/>`;
+    }
+    let stones = '';
+    const count = 8 + Math.floor(rand() * 3);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2;
+      stones += `<ellipse cx="${r1(x + Math.cos(a) * r)}" cy="${r1(y + Math.sin(a) * r * 0.55)}" rx="${r1(r * (0.24 + rand() * 0.1))}" ry="${r1(r * (0.18 + rand() * 0.06))}" fill="${mix('#8d95a6', '#5a6172', rand())}" stroke="${ink}" stroke-width="${line}"/>`;
+    }
+    const flame = (dx, tall, fill) => `<path d="M${P(x + dx - r * 0.3, y - r * 0.1)}Q${P(x + dx - r * 0.42, y - tall * 0.5)} ${P(x + dx + r * 0.06, y - tall)}Q${P(x + dx + r * 0.46, y - tall * 0.45)} ${P(x + dx + r * 0.3, y - r * 0.1)}Z" fill="${fill}"/>`;
+    return `${benches}
+      <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(r * 0.86)}" ry="${r1(r * 0.48)}" fill="#3a2a22"/>
+      <path d="M${P(x - r * 0.6, y + r * 0.1)}L${P(x + r * 0.5, y - r * 0.2)}M${P(x - r * 0.45, y - r * 0.2)}L${P(x + r * 0.6, y + r * 0.12)}" stroke="#6b4a34" stroke-width="${r1(r * 0.24)}" stroke-linecap="round"/>
+      ${flame(-r * 0.22, r * 1.25, '#f0732e')}${flame(r * 0.2, r * 1.6, '#f0732e')}${flame(0, r * 1.15, '#ffc94d')}${flame(r * 0.12, r * 0.7, '#fff3b0')}
+      ${stones}`;
+  }
+
+  /** A few snowmen built by visitors, on resort-style maps. */
+  function snowmen(ctx, env, block, out) {
+    const { s, resort } = env;
+    if (resort <= 0 || !ctx.islands.length) return;
+    const rand = rng(s.seed * 31 + 61);
+    const { x0, y0, x1, y1 } = ctx.box;
+    const want = Math.round((resort * ctx.area) / 260000);
+    for (let i = 0, tries = 0; i < want && tries < want * 30; tries += 1) {
+      const x = x0 + rand() * (x1 - x0);
+      const y = y0 + rand() * (y1 - y0);
+      const size = 11 + rand() * 6;
+      if (!env.onSnow(ctx, x, y, 30) || blocked(block, x, y, 16, env)) continue;
+      out.posts.push({ type: 'snowman', x, y, w: size * 0.7, h: size, size, scarf: pick(rand, PENNANTS), lean: (rand() - 0.5) * 2, hat: rand() < 0.6 });
+      i += 1;
+    }
+  }
+
+  function snowmanMarkup(item, env) {
+    const { s } = env;
+    const { x, y, size, lean } = item;
+    const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.4);
+    const line = r1(clamp(size * 0.07, 0.7, 1.2));
+    const r0 = size * 0.3;
+    const r1b = size * 0.22;
+    const r2b = size * 0.16;
+    const y1 = y - r0 * 1.45;
+    const y2 = y1 - r1b * 1.35;
+    const hx = x + lean * 0.6;
+    const white = mix(s.snow, '#ffffff', 0.6);
+    return `<path d="M${P(x - r1b, y1 - 0.5)}L${P(x - r1b * 2.2, y1 - r1b * 0.9)}M${P(x + r1b, y1 - 0.5)}L${P(x + r1b * 2.2, y1 - r1b * 1.1)}" stroke="${ink}" stroke-width="${line}" stroke-linecap="round"/>
+      <circle cx="${r1(x)}" cy="${r1(y - r0 * 0.75)}" r="${r1(r0)}" fill="${white}" stroke="${ink}" stroke-width="${line}"/>
+      <circle cx="${r1(x)}" cy="${r1(y1)}" r="${r1(r1b)}" fill="${white}" stroke="${ink}" stroke-width="${line}"/>
+      <path d="M${P(x - r1b * 0.9, y1 - r1b * 0.75)}Q${P(x, y1 - r1b * 0.3)} ${P(x + r1b * 0.9, y1 - r1b * 0.75)}" fill="none" stroke="${item.scarf}" stroke-width="${r1(size * 0.1)}" stroke-linecap="round"/>
+      <circle cx="${r1(hx)}" cy="${r1(y2)}" r="${r1(r2b)}" fill="${white}" stroke="${ink}" stroke-width="${line}"/>
+      <path d="M${P(hx + r2b * 0.2, y2 + r2b * 0.1)}L${P(hx + r2b * 1.5, y2 + r2b * 0.35)}" stroke="#f08a2e" stroke-width="${r1(size * 0.07)}" stroke-linecap="round"/>
+      ${item.hat ? `<path d="M${P(hx - r2b * 1.1, y2 - r2b * 0.75)}H${r1(hx + r2b * 1.1)}M${P(hx - r2b * 0.65, y2 - r2b * 0.8)}V${r1(y2 - r2b * 2)}H${r1(hx + r2b * 0.65)}V${r1(y2 - r2b * 0.8)}" fill="${ink}" stroke="${ink}" stroke-width="${line}" stroke-linejoin="round"/>` : ''}
+      <ellipse cx="${r1(x)}" cy="${r1(y + 0.4)}" rx="${r1(r0 * 1.2)}" ry="${r1(r0 * 0.3)}" fill="${env.bankSnow}"/>`;
+  }
+
   /* --------------------------------- paint -------------------------------- */
 
   function environment(s, ctx, kit) {
     const light = lightField(s);
+    const resort = clamp(Number(s.resort) || 0, 0, 1);
+    const shadowInk = mix(s.cliffDeep, '#0a1a33', 0.45);
     return {
       s,
       ctx,
       light,
+      resort,
+      // The picture can run past the drawing on every side; the frame is its full extent.
+      frame: ctx.frame || { x0: 0, y0: 0, x1: ctx.W, y1: ctx.H },
+      setting: ctx.setting || 'island',
+      // Light comes from the upper left, so shadows fall down and to the right.
+      sun: { x: 0.84, y: 0.54 },
       geo: kit.geo,
       STAMP_SIZE: kit.STAMP_SIZE,
       onSnow: kit.onSnow,
@@ -1757,20 +2488,30 @@ const ParkSkinArt = (() => {
       iceDeep: mix(s.ice, s.cliffDeep, 0.55),
       capSnow: mix(s.snow, '#ffffff', 0.6),
       bankSnow: mix(s.snow, s.shade, 0.3),
-      shadowInk: mix(s.cliffDeep, '#0a1a33', 0.45),
+      shadowInk,
+      // Resort maps shade their snow blue, not grey.
+      castInk: mix(shadowInk, mix(s.shade, s.cliffDeep, 0.72), resort * 0.6),
+      floor: mix('#143038', s.cliffDeep, 0.2),
+      water: mix(s.cliffDeep, '#12507e', 0.55),
     };
   }
 
   /**
    * Returns the painted layers for a drawing. `ctx` is the Skin tab's scene
-   * plan (islands, crystals) and `kit` lends it the Draw tab's geometry.
+   * plan (islands, crystals, the frame and setting) and `kit` lends it the
+   * Draw tab's geometry.
    *
-   *   defs    gradients the layers use
+   *   defs    gradients, blurs and tree shapes the layers use
+   *   mask    the misty edge of a forest or water picture, or ''
+   *   clip    the land below a skyline of mountains or a far shore, or ''
+   *   under   what the park sits in: forest floor and mountains, or water
+   *   light   sun and shade modelled on the snow
    *   ground  marks on the open snow
    *   floor   coloured light the castle throws on the snow
-   *   flat    trails, boardwalks and bridges, in drawing order
+   *   flat    trails, boardwalks, bridges and tubing hills, in drawing order
    *   shadows cast by everything that stands up
-   *   scene   the castle, trees, buildings and lamps, painted back to front
+   *   scene   the castle, trees, buildings and the rest, painted back to front
+   *   haze    distance paling toward the top of the picture
    */
   function paint(drawing, s, ctx, kit) {
     const env = environment(s, ctx, kit);
@@ -1781,43 +2522,84 @@ const ParkSkinArt = (() => {
     const out = { flat: [], posts: [], pools: [], shade: [], glow: [] };
     drawing.features.forEach((f) => {
       if (f.type !== 'path' || f.style === 'ground' || f.style === 'wall') return;
-      if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
+      if (f.style === 'tubing') tubingHill(f, env, out);
+      else if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
       else trail(f, env, out);
     });
     lampPosts(drawing, env, out);
+    sleighs(drawing, env, out);
+    firePits(drawing, env, out);
+    snowmen(ctx, env, block, out);
+    const wood = env.setting === 'forest' ? woods(ctx, env, block) : [];
 
+    // On a resort-style map every shadow is long and falls the same way.
+    const long = env.resort > 0;
+    const foot = (x, y, w) => `<ellipse cx="${r1(x + w * 0.22)}" cy="${r1(y + 0.5)}" rx="${r1(w * 0.5)}" ry="${r1(Math.max(1.2, w * 0.17))}"/>`;
     const shade = [...built.shade];
-    trees.forEach((t) => {
-      shade.push(`<ellipse cx="${r1(t.x + t.w * 0.22)}" cy="${r1(t.y + 0.5)}" rx="${r1(t.w * 0.5)}" ry="${r1(Math.max(1.2, t.w * 0.17))}"/>`);
+    trees.forEach((t) => shade.push(long ? cast(env, t.x, t.y, t.w, t.h) : foot(t.x, t.y, t.w)));
+    wood.forEach((t) => {
+      if (t.lit) shade.push(long ? cast(env, t.x, t.y, t.w * 0.9, t.h * 0.9) : foot(t.x, t.y, t.w));
     });
     huts.forEach((b) => {
-      shade.push(`<ellipse cx="${r1(b.x + b.W * (b.flip ? -0.2 : 0.2))}" cy="${r1(b.y - b.W * 0.02)}" rx="${r1(b.W * 0.78)}" ry="${r1(b.W * 0.2)}"/>`);
+      shade.push(long
+        ? castBox(env, b.x, b.y, b.W * 1.1, b.W * 0.8)
+        : `<ellipse cx="${r1(b.x + b.W * (b.flip ? -0.2 : 0.2))}" cy="${r1(b.y - b.W * 0.02)}" rx="${r1(b.W * 0.78)}" ry="${r1(b.W * 0.2)}"/>`);
     });
     out.posts.forEach((q) => {
-      shade.push(`<ellipse cx="${r1(q.x + q.size * 0.22)}" cy="${r1(q.y + 0.4)}" rx="${r1(q.size * 0.36)}" ry="${r1(Math.max(1, q.size * 0.1))}"/>`);
+      if (q.type === 'post') {
+        shade.push(long
+          ? cast(env, q.x, q.y, q.size * 0.4, q.size)
+          : `<ellipse cx="${r1(q.x + q.size * 0.22)}" cy="${r1(q.y + 0.4)}" rx="${r1(q.size * 0.36)}" ry="${r1(Math.max(1, q.size * 0.1))}"/>`);
+      } else if (q.type === 'snowman') {
+        shade.push(long ? cast(env, q.x, q.y, q.w, q.h) : foot(q.x, q.y, q.w));
+      } else if (q.type === 'sleigh') {
+        shade.push(long ? castBox(env, q.x, q.y, q.w, q.h * 0.55) : foot(q.x, q.y, q.w));
+      }
     });
     const shadows = s.shadows > 0 && shade.length
-      ? `<g fill="${env.shadowInk}" stroke="${env.shadowInk}" opacity="${r2(s.shadows * 0.36)}" filter="url(#skArtSoft)">${shade.join('')}</g>`
+      ? `<g fill="${env.castInk}" stroke="${env.castInk}" opacity="${r2(s.shadows * (0.36 + env.resort * 0.34))}" filter="url(#skArtSoft)">${shade.join('')}</g>`
       : '';
 
     // Everything that stands up is painted back to front, so nearer pieces overlap farther ones.
-    const standing = [...built.pieces, ...trees, ...huts, ...out.posts].sort((a, b) => a.y - b.y);
+    // The deep woods are a soft backdrop of their own; only the trees along the clearing join the scene.
+    const backdrop = wood.filter((t) => t.deep).map((t) => t.use).join('');
+    const standing = [...built.pieces, ...trees, ...huts, ...out.posts, ...wood.filter((t) => !t.deep)].sort((a, b) => a.y - b.y);
     const scene = standing.map((item) => {
-      if (item.type === 'tree') return treeMarkup(item, env);
-      if (item.type === 'hut') return hutMarkup(item, env);
-      if (item.type === 'post') return postMarkup(item, env);
-      return pieceMarkup(item, env);
+      switch (item.type) {
+        case 'wood': return item.use;
+        case 'tree': return treeMarkup(item, env);
+        case 'hut': return hutMarkup(item, env);
+        case 'post': return postMarkup(item, env);
+        case 'gate': return gateMarkup(item, env);
+        case 'sleigh': return sleighMarkup(item, env);
+        case 'fire': return fireMarkup(item, env);
+        case 'snowman': return snowmanMarkup(item, env);
+        default: return pieceMarkup(item, env);
+      }
     }).join('');
-    const lanterns = out.posts.length && s.lampGlow > 0
-      ? `<g style="mix-blend-mode:screen" filter="url(#skArtGlowSoft)" opacity="${r2(0.3 + s.lampGlow * 0.5)}">${out.posts.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.size * 0.8)}" r="${r1(q.size * 0.5)}" fill="${q.aurora ? s.glow : s.lamp}"/>`).join('')}</g>`
+    const lamps = out.posts.filter((q) => q.type === 'post');
+    const fires = out.posts.filter((q) => q.type === 'fire');
+    const lanterns = (lamps.length || fires.length) && s.lampGlow > 0
+      ? `<g style="mix-blend-mode:screen" filter="url(#skArtGlowSoft)" opacity="${r2(0.3 + s.lampGlow * 0.5)}">${lamps.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.size * 0.8)}" r="${r1(q.size * 0.5)}" fill="${q.aurora ? s.glow : s.lamp}"/>`).join('')}${fires.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.r * 0.6)}" r="${r1(q.r * 1.7)}" fill="#ffab4d"/>`).join('')}</g>`
       : '';
+    const surround = env.setting !== 'island';
+    const mist = surround ? mistDefs(env) : { defs: '', mask: '' };
+    const land = landDefs(env);
+    let under = '';
+    if (env.setting === 'forest') under = `${forestGround(ctx, env)}<g filter="url(#skArtHush)">${backdrop}</g>`;
+    else if (env.setting === 'water') under = waterGround(ctx, env);
     return {
-      defs: `${blurDefs(ctx)}${iceDefs(env)}`,
+      defs: `${blurDefs(env)}${iceDefs(env)}${lightDefs(ctx, env)}${settingDefs(env)}${mist.defs}${land.defs}`,
+      mask: mist.mask,
+      clip: land.clip,
+      under,
+      light: snowLight(ctx, env),
       ground: `${forestFloor(trees, env)}${snowDetail(drawing, ctx, env, block)}`,
       floor: castleFloor(built, env),
       flat: `${underTrails(out, env)}${poolMarkup(out.pools)}${out.flat.join('')}`,
       shadows,
       scene: `${castleInk(built, env)}${scene}${castleLights(built, env)}${windowGlow(huts, env)}${lanterns}`,
+      haze: hazeLayer(env),
     };
   }
 

@@ -180,6 +180,7 @@
               <option value="boardwalk">Boardwalk</option>
               <option value="bridge">Bridge</option>
               <option value="wall">Castle wall</option>
+              <option value="tubing">Tubing hill</option>
             </select>
           </label>
           <label>Width<input id="drawPathWidth" type="number" min="4" max="200" value="6"></label>
@@ -193,6 +194,7 @@
             <label>Scale<input id="drawStampScale" type="number" min="0.04" max="8" step="0.05" value="0.2"></label>
             <label>Rotation<input id="drawStampRotation" type="number" step="1" value="0"></label>
           </div>
+          <p class="pane__note drawNote" id="drawStampTip" hidden></p>
           <div id="drawStampLookRow" hidden>
             <label>Building<select id="drawStampLook"></select></label>
             <p class="pane__note drawNote">Sets how the Skin tab paints this hut. Auto lets the skin choose. Huts all look alike here.</p>
@@ -380,9 +382,9 @@
 
 <script src="/vendor/leaflet.js"></script>
 <script src="/js/grid.js"></script>
-<script src="/admin/draw.js?v=52"></script>
-<script src="/admin/skin-art.js?v=2"></script>
-<script src="/admin/skin.js?v=4"></script>
-<script src="/admin/admin.js?v=6"></script>
+<script src="/admin/draw.js?v=53"></script>
+<script src="/admin/skin-art.js?v=3"></script>
+<script src="/admin/skin.js?v=5"></script>
+<script src="/admin/admin.js?v=7"></script>
 </body>
 </html>

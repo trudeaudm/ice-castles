@@ -8,6 +8,10 @@
  * This file owns the settings, the island, the snow and the editor. With
  * "Hand-painted" art, skin-art.js paints the castle, trees, buildings and
  * trails over that; "Drawing stamps" keeps the Draw tab's own pieces.
+ *
+ * Hand-painted art can also set the park in a deep forest or in open water.
+ * Those pictures run past the drawing by a border on every side. The drawing
+ * keeps its place inside the picture, so no pin moves.
  */
 const ParkSkin = (() => {
   const PRESETS = {
@@ -40,6 +44,12 @@ const ParkSkin = (() => {
   const BASE = {
     preset: 'storybook',
     art: 'painted',
+    resort: 0.5,
+    setting: 'island',
+    border: 160,
+    edgeMist: 0.6,
+    treeline: 0.5,
+    floes: 0.5,
     castleHeight: 1,
     castleRagged: 0.6,
     forestFill: 0.6,
@@ -73,13 +83,20 @@ const ParkSkin = (() => {
   const SECTIONS = [
     ['look', 'Look', true],
     ['art', 'Painted art', true],
-    ['island', 'Island', true],
+    ['island', 'Setting', true],
     ['snow', 'Snow', false],
     ['trails', 'Trails', false],
     ['lights', 'Castle and lights', false],
     ['scenery', 'Scenery', false],
     ['bake', 'Bake', false],
   ];
+
+  const painted = (s) => s.art === 'painted';
+  /** What the park sits in. Only hand-painted art can paint a forest or water. */
+  const settingOf = (s) => (painted(s) ? s.setting : 'island');
+  const surrounded = (s) => settingOf(s) !== 'island';
+  /** How far the picture runs past the drawing on every side. */
+  const borderOf = (s) => (surrounded(s) ? Math.round(s.border) : 0);
 
   const pct = (value) => `${Math.round(value * 100)}%`;
   const px = (value) => `${Math.round(value)} px`;
@@ -96,14 +113,20 @@ const ParkSkin = (() => {
     { key: 'ink', section: 'look', type: 'color', label: 'Outline' },
 
     { key: 'art', section: 'art', type: 'select', label: 'Art', options: [['painted', 'Hand-painted'], ['stamps', 'Drawing stamps']] },
-    { key: 'variety', section: 'art', painted: true, type: 'range', label: 'Variety', min: 0, max: 1, step: 0.05, show: pct },
-    { key: 'castleHeight', section: 'art', painted: true, type: 'range', label: 'Castle height', min: 0.5, max: 2.2, step: 0.05, show: (v) => `${v.toFixed(2)}×` },
-    { key: 'castleRagged', section: 'art', painted: true, type: 'range', label: 'Ragged ice', min: 0, max: 1, step: 0.05, show: pct },
-    { key: 'forestFill', section: 'art', painted: true, type: 'range', label: 'Forest fill', min: 0, max: 1, step: 0.05, show: pct },
-    { key: 'treeSize', section: 'art', painted: true, type: 'range', label: 'Tree size', min: 0.6, max: 2.4, step: 0.05, show: (v) => `${v.toFixed(2)}×` },
+    { key: 'resort', section: 'art', needs: painted, type: 'range', label: 'Resort-map feel', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'variety', section: 'art', needs: painted, type: 'range', label: 'Variety', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'castleHeight', section: 'art', needs: painted, type: 'range', label: 'Castle height', min: 0.5, max: 2.2, step: 0.05, show: (v) => `${v.toFixed(2)}×` },
+    { key: 'castleRagged', section: 'art', needs: painted, type: 'range', label: 'Ragged ice', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'forestFill', section: 'art', needs: painted, type: 'range', label: 'Forest fill', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'treeSize', section: 'art', needs: painted, type: 'range', label: 'Tree size', min: 0.6, max: 2.4, step: 0.05, show: (v) => `${v.toFixed(2)}×` },
 
-    { key: 'depth', section: 'island', type: 'range', label: 'Cliff height', min: 0, max: 90, step: 1, show: px },
-    { key: 'drips', section: 'island', type: 'range', label: 'Snow drips', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'setting', section: 'island', needs: painted, type: 'select', label: 'Setting', options: [['forest', 'Deep forest'], ['water', 'Open water'], ['island', 'Cliff island']] },
+    { key: 'border', section: 'island', needs: surrounded, type: 'range', label: 'Border', min: 0, max: 400, step: 10, show: px },
+    { key: 'edgeMist', section: 'island', needs: surrounded, type: 'range', label: 'Edge mist', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'treeline', section: 'island', needs: (s) => settingOf(s) === 'forest', type: 'range', label: 'Trees over the edge', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'floes', section: 'island', needs: (s) => settingOf(s) === 'water', type: 'range', label: 'Ice floes', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'depth', section: 'island', needs: (s) => settingOf(s) !== 'forest', type: 'range', label: 'Cliff height', min: 0, max: 90, step: 1, show: px },
+    { key: 'drips', section: 'island', needs: (s) => settingOf(s) !== 'forest', type: 'range', label: 'Snow drips', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'smooth', section: 'island', type: 'range', label: 'Round corners', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'wobble', section: 'island', type: 'range', label: 'Snowbank wobble', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'outline', section: 'island', type: 'range', label: 'Outline', min: 0, max: 10, step: 0.5, show: (v) => `${v} px` },
@@ -122,7 +145,7 @@ const ParkSkin = (() => {
     { key: 'lampGlow', section: 'lights', type: 'range', label: 'Lamp and hut light', min: 0, max: 1, step: 0.05, show: pct },
 
     { key: 'shadows', section: 'scenery', type: 'range', label: 'Shadows', min: 0, max: 1, step: 0.05, show: pct },
-    { key: 'clouds', section: 'scenery', type: 'range', label: 'Clouds', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'clouds', section: 'scenery', needs: (s) => !surrounded(s), type: 'range', label: 'Clouds', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'compass', section: 'scenery', type: 'select', label: 'Compass', options: [['off', 'Off'], ['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']] },
     { key: 'compassSize', section: 'scenery', type: 'range', label: 'Compass size', min: 80, max: 320, step: 5, show: px },
 
@@ -132,13 +155,13 @@ const ParkSkin = (() => {
 
   const HINTS = {
     look: 'A preset fills in every colour. Change any swatch after that.',
-    art: 'Hand-painted draws every wall, tree and building from scratch, so no two look alike. Fir stamps grow into woods; Forest fill sets how far. Shuffle, under Scenery, repaints them all.',
-    island: 'The park sits on a snowy island. Cliff height 0 lays it flat on the page.',
+    art: 'Hand-painted draws every wall, tree and building from scratch, so no two look alike. Resort-map feel adds long blue shadows, sunlit snow, haze, mountains, flags and snowmen. Fir stamps grow into woods; Forest fill sets how far. Shuffle, under Scenery, repaints them all.',
+    island: 'Deep forest and Open water paint past the edge of the drawing by the Border, so the park never ends in a hard line. No pin moves. Cliff island floats the park on the page. In water, Cliff height is the ice bank at the shore.',
     snow: 'Texture adds wind ripples and soft hollows. Drifts are the hummocks and wind marks; hand-painted art adds rocks and animal tracks.',
     trails: 'Packed-snow paths use this style. Boardwalks and bridges stay wooden.',
     lights: 'Crystals stand at the open ends of castle walls and take the castle light colour.',
     scenery: 'Shuffle moves the drifts, sparkles, clouds, and drips, and repaints hand-painted art. The drawing does not move.',
-    bake: 'Sharper pictures look better zoomed in but take longer to load on a phone.',
+    bake: 'Sharper pictures look better zoomed in but take longer to load on a phone. A forest or water picture is a bigger file than a cliff island; a smaller Border, lower Picture quality or lower Sharpness all trim it.',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -617,10 +640,11 @@ const ParkSkin = (() => {
     if (!islands.length) return '';
     const depth = s.depth;
     const out = [];
-    if (s.shadows > 0) {
+    // A clearing in a forest lies flat: nothing under it, and the trees are its edge.
+    if (s.shadows > 0 && !ctx.flat) {
       out.push(`<g fill="${shadowInk(s)}" opacity="${r2(0.1 + s.shadows * 0.24)}" filter="url(#skFloat)">${useAll(islands, ` x="${r1(6 + depth * 0.2)}" y="${r1(depth + 16)}"`)}</g>`);
     }
-    if (s.outline > 0) {
+    if (s.outline > 0 && !ctx.flat) {
       const copies = [];
       islands.forEach((island) => {
         for (let k = 0; k <= steps; k += 1) copies.push(`<use href="#${island.id}" y="${r1(steps ? (depth * k) / steps : 0)}"/>`);
@@ -856,6 +880,7 @@ const ParkSkin = (() => {
         return draw().wallMarkup(f, wallPaint(s, glow));
       }
       if (f.style === 'boardwalk' || f.style === 'bridge') return woodMarkup(f, ctx);
+      if (f.style === 'tubing') return draw().tubingMarkup(f);
       return trailMarkup(f, ctx);
     }).join('');
   }
@@ -888,38 +913,57 @@ const ParkSkin = (() => {
   const artKit = () => ({ geo: geo(), STAMP_SIZE: draw().STAMP_SIZE, onSnow });
 
   function sceneSvg(drawing, s, scale) {
-    const ctx = planScene(drawing, s);
-    ctx.steps = s.depth > 0 ? Math.max(3, Math.round(s.depth / 2.5)) : 0;
+    const setting = settingOf(s);
+    const border = borderOf(s);
+    // A forest clearing lies flat. Water keeps a low bank of ice where the cliff would be.
+    let plan = s;
+    if (setting === 'forest') plan = { ...s, depth: 0, drips: 0, clouds: 0 };
+    else if (setting === 'water') plan = { ...s, depth: Math.min(s.depth, 6 + s.depth * 0.2), clouds: 0 };
+    const ctx = planScene(drawing, plan);
+    ctx.steps = plan.depth > 0 ? Math.max(3, Math.round(plan.depth / 2.5)) : 0;
+    ctx.setting = setting;
+    ctx.flat = setting === 'forest';
+    ctx.frame = { x0: -border, y0: -border, x1: drawing.width + border, y1: drawing.height + border };
     // Hand-painted art draws every piece from scratch. Drawing stamps keeps the Draw tab's own pieces.
-    const art = s.art === 'painted' && window.ParkSkinArt ? window.ParkSkinArt.paint(drawing, s, ctx, artKit()) : null;
-    const body = (art ? [
-      cloudLayer(ctx, false),
-      islandLayer(ctx),
-      `<g clip-path="url(#skTop)">${art.ground}</g>`,
-      sparkleLayer(ctx),
-      lampLayer(ctx),
-      `<g clip-path="url(#skTop)">${art.floor}</g>`,
-      art.flat,
-      art.shadows,
-      art.scene,
-      cloudLayer(ctx, true),
-      compassLayer(ctx),
-    ] : [
-      cloudLayer(ctx, false),
-      islandLayer(ctx),
-      driftLayer(ctx),
-      sparkleLayer(ctx),
-      lampLayer(ctx),
-      castleGlowLayer(ctx),
-      stampShadowLayer(ctx),
-      featureLayer(drawing, ctx),
-      crystalLayer(ctx),
-      cloudLayer(ctx, true),
-      compassLayer(ctx),
-    ]).join('');
-    const w = Math.round(drawing.width * scale);
-    const h = Math.round(drawing.height * scale);
-    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${drawing.width} ${drawing.height}">
+    const art = painted(s) && window.ParkSkinArt ? window.ParkSkinArt.paint(drawing, s, ctx, artKit()) : null;
+    const onSnowOnly = (layer) => (layer ? `<g clip-path="url(#skTop)">${layer}</g>` : '');
+    let body;
+    if (art) {
+      const picture = [
+        art.under,
+        cloudLayer(ctx, false),
+        islandLayer(ctx),
+        onSnowOnly(`${art.light}${art.ground}`),
+        sparkleLayer(ctx),
+        lampLayer(ctx),
+        onSnowOnly(art.floor),
+        art.flat,
+        onSnowOnly(art.shadows),
+        art.scene,
+        setting === 'island' ? onSnowOnly(art.haze) : art.haze,
+        cloudLayer(ctx, true),
+      ].join('');
+      // The misty edge fades the whole picture, never the compass.
+      const land = art.clip ? `<g clip-path="${art.clip}">${picture}</g>` : picture;
+      body = `${art.mask ? `<g mask="${art.mask}">${land}</g>` : land}${compassLayer(ctx)}`;
+    } else {
+      body = [
+        cloudLayer(ctx, false),
+        islandLayer(ctx),
+        driftLayer(ctx),
+        sparkleLayer(ctx),
+        lampLayer(ctx),
+        castleGlowLayer(ctx),
+        stampShadowLayer(ctx),
+        featureLayer(drawing, ctx),
+        crystalLayer(ctx),
+        cloudLayer(ctx, true),
+        compassLayer(ctx),
+      ].join('');
+    }
+    const fw = drawing.width + border * 2;
+    const fh = drawing.height + border * 2;
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${Math.round(fw * scale)}" height="${Math.round(fh * scale)}" viewBox="${-border} ${-border} ${fw} ${fh}">
       <defs>${art ? '' : draw().defs()}${skinDefs(ctx)}${art ? art.defs : ''}</defs>
       ${body}
     </svg>`;
@@ -943,8 +987,9 @@ const ParkSkin = (() => {
   async function paintCanvas(drawing, s, scale, target) {
     const img = await sceneImage(drawing, s, scale);
     const canvas = target || document.createElement('canvas');
-    canvas.width = Math.round(drawing.width * scale);
-    canvas.height = Math.round(drawing.height * scale);
+    const border = borderOf(s);
+    canvas.width = Math.round((drawing.width + border * 2) * scale);
+    canvas.height = Math.round((drawing.height + border * 2) * scale);
     const c2d = canvas.getContext('2d');
     c2d.clearRect(0, 0, canvas.width, canvas.height);
     c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -960,9 +1005,19 @@ const ParkSkin = (() => {
     });
   }
 
+  // Each park starts in its own setting until someone chooses one for it.
+  const VENUE_SETTING = { nh: 'forest', mtl: 'water' };
+
+  function forVenue(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    if (src.setting) return src;
+    const setting = VENUE_SETTING[deps?.venue?.()];
+    return setting ? { ...src, setting } : src;
+  }
+
   /** The finished picture guests download. */
   async function bake(drawing, raw) {
-    const s = cleanSettings(raw);
+    const s = cleanSettings(forVenue(raw));
     const canvas = await paintCanvas(drawing, s, s.scale);
     return encode(canvas, s.quality);
   }
@@ -1002,9 +1057,13 @@ const ParkSkin = (() => {
     if (!doc || !stage) return;
     const rect = stage.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return;
-    view.z = Math.min(rect.width / doc.width, rect.height / doc.height) * 0.94;
-    view.x = (rect.width - doc.width * view.z) / 2;
-    view.y = (rect.height - doc.height * view.z) / 2;
+    // The picture is the drawing plus its border; the drawing's corner stays the origin.
+    const border = borderOf(settings);
+    const fw = doc.width + border * 2;
+    const fh = doc.height + border * 2;
+    view.z = Math.min(rect.width / fw, rect.height / fh) * 0.94;
+    view.x = (rect.width - fw * view.z) / 2 + border * view.z;
+    view.y = (rect.height - fh * view.z) / 2 + border * view.z;
     applyView();
   }
 
@@ -1051,8 +1110,10 @@ const ParkSkin = (() => {
       if (drawing !== doc) return;
       canvasEl.width = offscreen.width;
       canvasEl.height = offscreen.height;
-      canvasEl.style.width = `${drawing.width}px`;
-      canvasEl.style.height = `${drawing.height}px`;
+      const border = borderOf(s);
+      canvasEl.style.width = `${drawing.width + border * 2}px`;
+      canvasEl.style.height = `${drawing.height + border * 2}px`;
+      canvasEl.style.margin = `${-border}px 0 0 ${-border}px`;
       canvasEl.getContext('2d').drawImage(offscreen, 0, 0);
     } catch (err) {
       console.error('[skin]', err);
@@ -1122,7 +1183,7 @@ const ParkSkin = (() => {
   const hasGround = (drawing) => drawing.features.some((f) => geo().isGround(f) && f.points.length >= 3);
 
   function fieldMarkup(field) {
-    if (field.painted && settings.art !== 'painted') return '';
+    if (field.needs && !field.needs(settings)) return '';
     const value = settings[field.key];
     if (field.type === 'color') {
       return `<label class="skinColor"><input type="color" data-skin="${field.key}" value="${value}"><span>${field.label}</span></label>`;
@@ -1205,8 +1266,11 @@ const ParkSkin = (() => {
       scheduleRender(0);
     } else {
       readField(input);
-      // The painted-art sliders only show while that art is on.
-      if (input.dataset.skin === 'art') buildFields();
+      // Which sliders show depends on the art and the setting.
+      if (input.dataset.skin === 'art' || input.dataset.skin === 'setting') {
+        buildFields();
+        fit();
+      }
     }
     scheduleSave();
   }
@@ -1228,7 +1292,7 @@ const ParkSkin = (() => {
     currentId = id;
     doc = body.document;
     if (fresh) {
-      settings = cleanSettings(doc.skin || {});
+      settings = cleanSettings(forVenue(doc.skin));
       buildFields();
     }
     return true;
@@ -1280,7 +1344,8 @@ const ParkSkin = (() => {
       await load(currentId);
       const image = plain ? await draw().plainImage(doc) : await bake(doc, settings);
       const type = image.type === 'image/png' ? 'image/png' : 'image/webp';
-      await draw().postBinary(`/locations/${currentId}/map/publish`, image, type);
+      const border = plain ? 0 : borderOf(settings);
+      await draw().postBinary(`/locations/${currentId}/map/publish${border ? `?border=${border}` : ''}`, image, type);
       settings.active = !plain;
       settings.bakedAt = new Date().toISOString();
       settings.bakedSig = plain ? undefined : signature(doc, settings);
@@ -1301,7 +1366,7 @@ const ParkSkin = (() => {
   /** The Draw tab published with this skin, so guests are up to date. */
   async function recordBake(locationId, drawing) {
     if (!deps) return;
-    const s = cleanSettings(drawing.skin);
+    const s = cleanSettings(forVenue(drawing.skin));
     s.bakedAt = new Date().toISOString();
     s.bakedSig = signature(drawing, s);
     if (locationId === currentId) {
@@ -1412,6 +1477,8 @@ const ParkSkin = (() => {
     attach(next) { deps = next; },
     open,
     bake,
+    /** How far a skin's picture runs past the drawing, for whoever publishes it. */
+    border: (raw) => borderOf(cleanSettings(forVenue(raw))),
     recordBake,
     refreshPins: renderPins,
   };

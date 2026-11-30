@@ -156,6 +156,26 @@ const mapDims = () => ({
 });
 
 const toLatLng = (x, y) => L.latLng(mapDims().height - y, x);
+
+// A forest or water map picture runs past the park's pixels by a border on
+// every side, carried in the picture's address. Pins stay in the park's pixels.
+function mapBorder() {
+  const found = /[?&]border=(\d{1,4})(?:&|$)/.exec(String(state.settings.map_image_url || ''));
+  return found ? Math.min(600, Number(found[1])) : 0;
+}
+
+/** Where the map picture lies, and how far the map may be dragged. */
+function layMapPicture() {
+  const { width, height } = mapDims();
+  const border = mapBorder();
+  const bounds = L.latLngBounds(toLatLng(0, height), toLatLng(width, 0));
+  const picture = border
+    ? L.latLngBounds(toLatLng(-border, height + border), toLatLng(width + border, -border))
+    : bounds;
+  mapOverlay = L.imageOverlay(state.settings.map_image_url || '/assets/park-map.webp', picture).addTo(map);
+  map.setMaxBounds(picture.pad(0.25));
+  map.fitBounds(bounds);
+}
 const fromLatLng = (latlng) => ({ x: Math.round(latlng.lng), y: Math.round(mapDims().height - latlng.lat) });
 
 
@@ -205,10 +225,7 @@ function initMap() {
     zoomSnap: 0.25,
     attributionControl: false,
   });
-  const bounds = L.latLngBounds(toLatLng(0, height), toLatLng(width, 0));
-  mapOverlay = L.imageOverlay(state.settings.map_image_url || '/assets/park-map.webp', bounds).addTo(map);
-  map.setMaxBounds(bounds.pad(0.25));
-  map.fitBounds(bounds);
+  layMapPicture();
 
   // Core handlers first. If the grid block below throws (e.g. ParkGrid missing
   // because a stale cached shell omitted grid.js), marker placement still works.
@@ -1084,11 +1101,7 @@ async function loadAdventure(id) {
     map.eachLayer((layer) => {
       if (layer instanceof L.ImageOverlay) map.removeLayer(layer);
     });
-    const { width, height } = mapDims();
-    const bounds = L.latLngBounds(toLatLng(0, height), toLatLng(width, 0));
-    mapOverlay = L.imageOverlay(state.settings.map_image_url || '/assets/park-map.webp', bounds).addTo(map);
-    map.setMaxBounds(bounds.pad(0.25));
-    map.fitBounds(bounds);
+    layMapPicture();
     rebuildGrid();
     renderMarkers();
     select(null);
@@ -1199,6 +1212,11 @@ if (window.ParkSkin) {
     toast,
     flashSaved,
     locationId: () => el('locationSelect')?.value || state.adventure?.location_id || null,
+    // The park's venue code picks its starting setting: forest for nh, water for mtl.
+    venue: () => {
+      const id = el('locationSelect')?.value || state.adventure?.location_id;
+      return (state.tree || []).find((loc) => loc.id === id)?.venue_code || state.adventure?.venue_code || '';
+    },
     pins: () => state.pois.map((poi) => {
       const kind = effectiveMarker(poi);
       return {
