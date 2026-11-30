@@ -18,6 +18,17 @@ const ParkDraw = (() => {
   ];
   const STAMP_LABEL = Object.fromEntries(STAMPS);
   STAMP_LABEL.keep = 'Castle';
+  // How the Skin tab's hand-painted art paints a hut. '' leaves the choice to the skin.
+  const HUT_LOOKS = [
+    ['', 'Auto'],
+    ['cabin', 'Log cabin'],
+    ['lodge', 'Lodge'],
+    ['stall', 'Stall'],
+    ['booth', 'Shed'],
+    ['aframe', 'A-frame'],
+    ['yurt', 'Yurt'],
+  ];
+  const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
   const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall' };
   const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55 };
   const STAMP_SIZE = {
@@ -694,6 +705,7 @@ const ParkDraw = (() => {
     const showStamp = tool === 'stamp' || selected?.type === 'stamp';
     $('drawPathOptions').hidden = !showPath;
     $('drawStampOptions').hidden = !showStamp;
+    $('drawStampLookRow').hidden = !(selected?.type === 'stamp' ? selected.kind === 'hut' : stampKind === 'hut');
     $('drawRefOptions').hidden = tool !== 'reference';
     const style = selected?.type === 'path' ? selected.style : $('drawPathStyle').value;
     const ground = showPath && style === 'ground';
@@ -721,7 +733,8 @@ const ParkDraw = (() => {
       return;
     }
     list.innerHTML = [...doc.features].reverse().map((feature) => {
-      const label = feature.type === 'path' ? STYLE_LABEL[feature.style] : STAMP_LABEL[feature.kind];
+      const look = feature.kind === 'hut' && feature.look ? ` · ${HUT_LOOK_LABEL[feature.look] || ''}` : '';
+      const label = feature.type === 'path' ? STYLE_LABEL[feature.style] : `${STAMP_LABEL[feature.kind]}${look}`;
       const on = feature.id === selectedId ? ' is-active' : '';
       return `<button type="button" data-id="${feature.id}" class="${on.trim()}">${label}</button>`;
     }).join('');
@@ -743,6 +756,7 @@ const ParkDraw = (() => {
       stampKind = selected.kind;
       $('drawStampScale').value = String(selected.scale);
       $('drawStampRotation').value = String(selected.rotation);
+      if (selected.kind === 'hut') $('drawStampLook').value = HUT_LOOK_LABEL[selected.look] ? selected.look : '';
     }
     if (doc.reference) {
       $('drawRefOpacity').value = String(doc.reference.opacity);
@@ -806,7 +820,10 @@ const ParkDraw = (() => {
     const rotation = num($('drawStampRotation').value, 0);
     edit(() => {
       const id = nextId();
-      doc.features.push({ id, type: 'stamp', kind: stampKind, x, y, rotation, scale });
+      const feature = { id, type: 'stamp', kind: stampKind, x, y, rotation, scale };
+      const look = $('drawStampLook').value;
+      if (stampKind === 'hut' && look) feature.look = look;
+      doc.features.push(feature);
       selectedId = id;
     });
   }
@@ -1356,8 +1373,14 @@ const ParkDraw = (() => {
       btn.addEventListener('click', () => {
         stampKind = kind;
         const selected = selectedFeature();
-        if (selected?.type === 'stamp') edit(() => { selected.kind = kind; });
-        else setTool('stamp');
+        if (selected?.type === 'stamp') {
+          edit(() => {
+            selected.kind = kind;
+            if (kind !== 'hut') delete selected.look;
+          });
+        } else {
+          setTool('stamp');
+        }
         updateChrome();
       });
       stampBox.appendChild(btn);
@@ -1455,6 +1478,18 @@ const ParkDraw = (() => {
       const rotation = num($('drawStampRotation').value, 0);
       const selected = selectedFeature();
       if (selected?.type === 'stamp') edit(() => { selected.rotation = rotation; });
+    });
+    const lookSelect = $('drawStampLook');
+    lookSelect.innerHTML = HUT_LOOKS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+    lookSelect.addEventListener('change', () => {
+      if (syncing) return;
+      const look = lookSelect.value;
+      const selected = selectedFeature();
+      if (selected?.type !== 'stamp' || selected.kind !== 'hut') return;
+      edit(() => {
+        if (look) selected.look = look;
+        else delete selected.look;
+      });
     });
     $('drawRefOpacity').addEventListener('pointerdown', () => {
       if (doc?.reference) snapshot();

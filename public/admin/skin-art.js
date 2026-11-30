@@ -1317,53 +1317,79 @@ const ParkSkinArt = (() => {
     return ['stall', 'yurt', 'booth', 'cabin', 'aframe'];
   }
 
-  function buildings(drawing, env) {
-    const { s } = env;
-    const stamps = drawing.features.filter((f) => f.type === 'stamp' && f.kind === 'hut');
+  const isLook = (look) => typeof look === 'string' && Object.prototype.hasOwnProperty.call(HUT_STYLES, look);
+
+  /**
+   * Settles which kind of building each hut stamp becomes and what colour its
+   * walls are. A hut pinned to a look in the Draw tab keeps it. The rest
+   * spread themselves across the looks used least, pinned ones included.
+   */
+  function hutPlans(drawing, s, STAMP_SIZE) {
+    const mixSeed = Math.imul(s.seed, 40503);
+    const huts = drawing.features
+      .filter((f) => f.type === 'stamp' && f.kind === 'hut')
+      .map((f) => ({ f, key: hashStr(f.id) ^ mixSeed }))
+      .sort((a, b) => a.key - b.key);
     const used = {};
     const palettes = {};
-    return stamps
-      .map((f) => ({ f, key: hashStr(f.id) ^ Math.imul(s.seed, 40503) }))
-      .sort((a, b) => a.key - b.key)
-      .map(({ f, key }) => {
-        const rand = rng(key);
-        const [sw, sh] = env.STAMP_SIZE.hut.map((v) => v * f.scale);
-        const W = sw * 0.94;
-        // With variety up, each new hut takes the style and colours used least so far.
-        const leastUsed = (list, tally, id) => {
-          const low = Math.min(...list.map((item) => tally[id(item)] || 0));
-          const open = list.filter((item) => (tally[id(item)] || 0) === low);
-          const choice = pick(rand, rand() < s.variety ? open : list);
-          tally[id(choice)] = (tally[id(choice)] || 0) + 1;
-          return choice;
-        };
-        const style = s.variety <= 0 ? 'cabin' : leastUsed(hutChoices(W), used, (item) => item);
-        const wall = s.variety <= 0 ? WALLS[0] : leastUsed(WALLS, palettes, (item) => item.wall);
-        const b = {
-          type: 'hut',
-          x: f.x,
-          y: f.y + sh * 0.44,
-          W,
-          rand,
-          style,
-          flip: rand() < 0.5 * Math.min(1, s.variety * 2),
-          c: {
-            wall: wall.wall,
-            kind: wall.kind,
-            wallDark: mix(wall.wall, '#1a1014', 0.38),
-            roof: pick(rand, ROOFS),
-            door: pick(rand, DOORS),
-            trim: mix(wall.wall, '#1c120c', 0.6),
-            stone: pick(rand, ['#8a8580', '#7a6a62', '#9a5a4a']),
-          },
-          ink: [],
-          inkStrokes: [],
-          glows: [],
-          smoke: null,
-        };
-        b.body = HUT_STYLES[style](b, env);
-        return b;
-      });
+    huts.forEach(({ f }) => {
+      if (isLook(f.look)) used[f.look] = (used[f.look] || 0) + 1;
+    });
+    const leastUsed = (rand, list, tally, id) => {
+      const low = Math.min(...list.map((item) => tally[id(item)] || 0));
+      const open = list.filter((item) => (tally[id(item)] || 0) === low);
+      const choice = pick(rand, rand() < s.variety ? open : list);
+      tally[id(choice)] = (tally[id(choice)] || 0) + 1;
+      return choice;
+    };
+    return huts.map(({ f, key }) => {
+      const [sw, sh] = STAMP_SIZE.hut.map((v) => v * f.scale);
+      const W = sw * 0.94;
+      // Look and colour roll their own dice, so pinning a look changes nothing else about the hut.
+      const lookDice = rng(hashStr(`look${f.id}`) ^ mixSeed);
+      const wallDice = rng(hashStr(`wall${f.id}`) ^ mixSeed);
+      let style = 'cabin';
+      if (isLook(f.look)) style = f.look;
+      else if (s.variety > 0) style = leastUsed(lookDice, hutChoices(W), used, (item) => item);
+      const wall = s.variety > 0 ? leastUsed(wallDice, WALLS, palettes, (item) => item.wall) : WALLS[0];
+      return { f, key, W, sh, style, wall };
+    });
+  }
+
+  /** Which look each hut stamp gets, by stamp id. */
+  function buildingLooks(drawing, s, STAMP_SIZE) {
+    return Object.fromEntries(hutPlans(drawing, s, STAMP_SIZE).map((plan) => [plan.f.id, plan.style]));
+  }
+
+  function buildings(drawing, env) {
+    const { s } = env;
+    return hutPlans(drawing, s, env.STAMP_SIZE).map(({ f, key, W, sh, style, wall }) => {
+      const rand = rng(key);
+      const b = {
+        type: 'hut',
+        x: f.x,
+        y: f.y + sh * 0.44,
+        W,
+        rand,
+        style,
+        flip: rand() < 0.5 * Math.min(1, s.variety * 2),
+        c: {
+          wall: wall.wall,
+          kind: wall.kind,
+          wallDark: mix(wall.wall, '#1a1014', 0.38),
+          roof: pick(rand, ROOFS),
+          door: pick(rand, DOORS),
+          trim: mix(wall.wall, '#1c120c', 0.6),
+          stone: pick(rand, ['#8a8580', '#7a6a62', '#9a5a4a']),
+        },
+        ink: [],
+        inkStrokes: [],
+        glows: [],
+        smoke: null,
+      };
+      b.body = HUT_STYLES[style](b, env);
+      return b;
+    });
   }
 
   function hutMarkup(b, env) {
@@ -1795,7 +1821,7 @@ const ParkSkinArt = (() => {
     };
   }
 
-  return { paint };
+  return { paint, buildingLooks };
 })();
 
 if (typeof window !== 'undefined') window.ParkSkinArt = ParkSkinArt;

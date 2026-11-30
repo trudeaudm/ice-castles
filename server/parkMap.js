@@ -12,6 +12,8 @@ const MAPS_DIR = path.join(DATA_DIR, 'maps');
 
 const STAMPS = new Set(['fir1', 'fir2', 'fir3', 'hut', 'lamp', 'tower', 'tower2', 'turret', 'keep', 'wall']);
 const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall']);
+// How the Skin tab paints a hut stamp. Left off, the skin chooses.
+const HUT_LOOKS = new Set(['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt']);
 const REF_EXTS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const SKIN_KEY = /^[A-Za-z][A-Za-z0-9]{0,23}$/;
 const SKIN_WORD = /^[a-z0-9-]{1,32}$/;
@@ -37,7 +39,7 @@ function normalizeFeature(raw) {
   const id = String(raw.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
   if (!id) return null;
   if (raw.type === 'stamp' && STAMPS.has(raw.kind)) {
-    return {
+    const feature = {
       id,
       type: 'stamp',
       kind: raw.kind,
@@ -46,6 +48,8 @@ function normalizeFeature(raw) {
       rotation: num(raw.rotation),
       scale: clamp(num(raw.scale, 0.2), 0.04, 8),
     };
+    if (raw.kind === 'hut' && HUT_LOOKS.has(raw.look)) feature.look = raw.look;
+    return feature;
   }
   if (raw.type === 'path' && PATH_STYLES.has(raw.style) && Array.isArray(raw.points)) {
     const points = raw.points.slice(0, 500).map((p) => ({ x: num(p?.x), y: num(p?.y) })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
