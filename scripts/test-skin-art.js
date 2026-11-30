@@ -79,7 +79,7 @@ const SKIN = {
   snow: '#ffffff', shade: '#c9e2f4', cliff: '#8fd0f4', cliffDeep: '#2f6fa8', ice: '#7ec4ee',
   trail: '#f3e3c3', glow: '#7ef3ff', lamp: '#ffc56b', ink: '#2c241f',
   trailStyle: 'lantern', castleLights: 'aurora',
-  castleHeight: 1, castleRagged: 0.6, forestFill: 0.6, treeSize: 1.3, variety: 0.7,
+  castleHeight: 1, castleRagged: 0.6, turrets: 0.5, forestFill: 0.6, treeSize: 1.3, variety: 0.7,
   resort: 0.5, setting: 'island', border: 160, edgeMist: 0.6, treeline: 0.5, floes: 0.5,
   smooth: 0.55, wobble: 0.35, outline: 4, drifts: 0.45, trailScale: 1.5, trailLights: 0.45,
   castleGlow: 0.55, lampGlow: 0.6, shadows: 0.6, seed: 1,
@@ -116,8 +116,8 @@ assert.ok(first.shadows.length > bare.shadows.length, 'forest fill adds trees');
 
 // Every setting at each end of its range still paints a sound picture.
 [
-  { castleHeight: 0.5, castleRagged: 0, forestFill: 0, treeSize: 0.6, variety: 0, outline: 0, shadows: 0, drifts: 0, trailLights: 0, castleGlow: 0, lampGlow: 0, resort: 0 },
-  { castleHeight: 2.2, castleRagged: 1, forestFill: 1, treeSize: 2.4, variety: 1, outline: 10, shadows: 1, drifts: 1, trailLights: 1, castleGlow: 1, lampGlow: 1, resort: 1 },
+  { castleHeight: 0.5, castleRagged: 0, turrets: 0, forestFill: 0, treeSize: 0.6, variety: 0, outline: 0, shadows: 0, drifts: 0, trailLights: 0, castleGlow: 0, lampGlow: 0, resort: 0 },
+  { castleHeight: 2.2, castleRagged: 1, turrets: 1, forestFill: 1, treeSize: 2.4, variety: 1, outline: 10, shadows: 1, drifts: 1, trailLights: 1, castleGlow: 1, lampGlow: 1, resort: 1 },
   { setting: 'forest', resort: 0, border: 0, treeline: 0, edgeMist: 0 },
   { setting: 'forest', resort: 1, border: 400, treeline: 1, edgeMist: 1 },
   { setting: 'water', resort: 0, border: 0, floes: 0 },
@@ -127,6 +127,11 @@ assert.ok(first.shadows.length > bare.shadows.length, 'forest fill adds trees');
   { castleLights: 'warm' },
   { castleLights: 'ice' },
 ].forEach((change, i) => sound(paint(drawing, { ...SKIN, ...change }), `extremes ${i}`));
+
+// The castle is built of round drums, never points: every arc in an ice outline is an ellipse.
+assert.ok(first.scene.includes('url(#skTop'), 'castle walls have snowy tops');
+assert.ok(count(paint(drawing, { ...SKIN, turrets: 1 }).scene, 'url(#skTop') > count(paint(drawing, { ...SKIN, turrets: 0 }).scene, 'url(#skTop'), 'more turrets, more tops');
+assert.ok(first.scene.includes('url(#skDome'), 'spire stamps end in a dome');
 
 // The park's setting. A cliff island is painted only as far as the drawing; forest and water run past it.
 assert.strictEqual(first.under, '', 'a cliff island sits on nothing');
@@ -163,6 +168,16 @@ const odd = {
     { id: 'u', type: 'path', style: 'tubing', width: 90, points: [{ x: 450, y: 300 }, { x: 600, y: 380 }, { x: 760, y: 470 }] },
     { id: 'u2', type: 'path', style: 'tubing', width: 4, points: [{ x: 800, y: 300 }, { x: 805, y: 302 }] },
     { id: 'u3', type: 'path', style: 'tubing', width: 200, points: [{ x: 100, y: 250 }, { x: 300, y: 250 }] },
+    { id: 's1', type: 'path', style: 'slide', width: 12, look: 'single', points: [{ x: 420, y: 80 }, { x: 470, y: 110 }, { x: 520, y: 120 }] },
+    { id: 's2', type: 'path', style: 'slide', width: 20, look: 'double', points: [{ x: 560, y: 80 }, { x: 560, y: 180 }] },
+    { id: 's3', type: 'path', style: 'slide', width: 12, look: 'single-covered', points: [{ x: 640, y: 180 }, { x: 600, y: 90 }] },
+    { id: 's4', type: 'path', style: 'slide', width: 4, look: 'double-covered', points: [{ x: 760, y: 200 }, { x: 860, y: 190 }] },
+    { id: 's5', type: 'path', style: 'slide', width: 12, points: [{ x: 840, y: 60 }, { x: 842, y: 62 }] },
+    { id: 'p1', type: 'path', style: 'parking', width: 6, look: 'sleighs', points: [{ x: 60, y: 440 }, { x: 260, y: 440 }, { x: 260, y: 560 }, { x: 60, y: 560 }] },
+    { id: 'p2', type: 'path', style: 'parking', width: 6, look: 'pond', points: [{ x: 300, y: 440 }, { x: 480, y: 450 }, { x: 460, y: 560 }, { x: 310, y: 550 }] },
+    { id: 'p3', type: 'path', style: 'parking', width: 6, look: 'crystals', points: [{ x: 520, y: 520 }, { x: 700, y: 510 }, { x: 720, y: 590 }, { x: 530, y: 590 }] },
+    { id: 'p4', type: 'path', style: 'parking', width: 6, points: [{ x: 780, y: 520 }, { x: 860, y: 520 }, { x: 860, y: 590 }] },
+    { id: 'p5', type: 'path', style: 'parking', width: 6, look: 'pond', points: [{ x: 10, y: 10 }, { x: 14, y: 10 }, { x: 12, y: 14 }] },
     { id: 'sl', type: 'stamp', kind: 'sleigh', x: 200, y: 400, rotation: 0, scale: 0.4 },
     { id: 'sl2', type: 'stamp', kind: 'sleigh', x: 260, y: 400, rotation: 180, scale: 2 },
     { id: 'fp', type: 'stamp', kind: 'firepit', x: 320, y: 420, rotation: 0, scale: 0.36 },
@@ -173,6 +188,9 @@ const odd = {
 const oddPainted = paint(odd, SKIN);
 sound(oddPainted, 'odd pieces');
 assert.ok(oddPainted.scene.includes('scale(-1 1)'), 'a sleigh turned half round faces left');
+// A parking lot is painted, and never as rows of cars: each look leaves its own mark.
+assert.ok(count(oddPainted.defs, '<clipPath id="skLot') >= 3, 'each parking lot is painted');
+assert.ok(oddPainted.defs.includes('skPond'), 'one lot is a frozen pond');
 ['forest', 'water'].forEach((setting) => sound(paint(odd, { ...SKIN, setting }), `odd pieces in ${setting}`));
 ['island', 'forest', 'water'].forEach((setting) => sound(paint({ width: 800, height: 600, features: [] }, { ...SKIN, setting }), `empty drawing in ${setting}`));
 
@@ -224,7 +242,18 @@ assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', undefined, un
 
 // The server keeps the newer pieces: tubing hills, sleighs and fire pits.
 const attractions = normalizeDocument({ features: odd.features }, 'test-location').features;
-['u', 'u3', 'sl', 'sl2', 'fp'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+['u', 'u3', 'sl', 'sl2', 'fp', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+const looks = Object.fromEntries(attractions.map((f) => [f.id, f.look]));
+assert.strictEqual(looks.s3, 'single-covered', 'a slide keeps its kind');
+assert.strictEqual(looks.p2, 'pond', 'a parking lot keeps what it is painted as');
+assert.strictEqual(looks.s5, undefined, 'a slide with no kind is left for the skin to default');
+const mixed = normalizeDocument({ features: [
+  { id: 'a', type: 'path', style: 'slide', width: 12, look: 'pond', points: [{ x: 0, y: 0 }, { x: 9, y: 9 }] },
+  { id: 'b', type: 'path', style: 'parking', width: 6, look: 'double', points: [{ x: 0, y: 0 }, { x: 9, y: 9 }, { x: 0, y: 9 }] },
+  { id: 'c', type: 'path', style: 'parking', width: 6, points: [{ x: 0, y: 0 }, { x: 9, y: 9 }] },
+  { id: 'd', type: 'path', style: 'snow', width: 6, look: 'pond', points: [{ x: 0, y: 0 }, { x: 9, y: 9 }] },
+] }, 'test-location').features;
+assert.deepStrictEqual(mixed.map((f) => [f.id, f.look]), [['a', undefined], ['b', undefined], ['d', undefined]], 'a kind is kept only on the path it belongs to, and a two-point lot is dropped');
 
 // A picture's border travels in its address.
 const { mapBorder } = require('../server/helpers');

@@ -36,7 +36,18 @@ const ParkDraw = (() => {
     ['yurt', 'Yurt'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
-  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill' };
+  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot' };
+  // Paths that come in more than one kind. The first of each is what a new one starts as.
+  const PATH_LOOKS = {
+    slide: [['single', 'Single lane'], ['double', 'Double lane'], ['single-covered', 'Single, covered'], ['double-covered', 'Double, covered']],
+    parking: [['sleighs', 'Sleigh yard'], ['pond', 'Frozen pond'], ['crystals', 'Crystal garden']],
+  };
+  const PATH_LOOK_TITLE = { slide: 'Slide', parking: 'Painted as' };
+  const pathLook = (feature) => {
+    const looks = PATH_LOOKS[feature?.style];
+    if (!looks) return null;
+    return looks.find(([id]) => id === feature.look) || looks[0];
+  };
   const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55, sleigh: 58, firepit: 30 };
   const STAMP_SIZE = {
     fir1: [71.6, 88],
@@ -66,6 +77,7 @@ const ParkDraw = (() => {
   const PATH_WIDTH = 6;
   const WALL_WIDTH = 11;
   const TUBING_WIDTH = 90;
+  const SLIDE_WIDTH = 12;
   const ISLAND_CURVES = [
     { c: [520, 140], e: [820, 170] },
     { c: [1030, 192], e: [1220, 156] },
@@ -140,6 +152,8 @@ const ParkDraw = (() => {
     ground: 'Click around the snow. Double-click to close the shape. Opacity fades this base layer.',
     wall: 'Click along the wall. The pale band is the top of the ice, and the blue face hangs toward the bottom of the map. Double-click to finish.',
     tubing: 'Click at the top of the hill, then down the slope to the bottom. The arrows point downhill. Width is the whole hill from side to side. Double-click to finish.',
+    slide: 'Click where riders start, then along the slide to where they come out. The arrows point downhill. Width is the whole slide. Double-click to finish.',
+    parking: 'Click around the lot. Double-click to close the shape. The Skin tab never paints it as a car park.',
     stamp: 'Click the map to place the chosen stamp. Drag it with Select.',
     reference: 'Drag the photo until it lines up, then lock it. Publish leaves it out.',
   };
@@ -271,7 +285,7 @@ const ParkDraw = (() => {
         return Math.hypot(x - feature.x, y - feature.y) <= radius;
       }
       if (feature.type !== 'path') return false;
-      if (isGround(feature)) {
+      if (isArea(feature)) {
         if (pointInPoly(x, y, feature.points)) return true;
         for (let p = 0; p < feature.points.length; p += 1) {
           const next = feature.points[(p + 1) % feature.points.length];
@@ -289,7 +303,7 @@ const ParkDraw = (() => {
     for (let pass = 0; pass < 2; pass += 1) {
       for (let i = doc.features.length - 1; i >= 0; i -= 1) {
         const feature = doc.features[i];
-        if (isGround(feature) !== (pass === 1)) continue;
+        if (isArea(feature) !== (pass === 1)) continue;
         if (hitOne(feature)) return feature;
       }
     }
@@ -586,6 +600,8 @@ const ParkDraw = (() => {
     const d = pathD(feature.points);
     const w = feature.width;
     if (feature.style === 'ground') return groundShape(feature);
+    if (feature.style === 'parking') return parkingShape(feature);
+    if (feature.style === 'slide') return slideShape(feature);
     if (feature.style === 'wall') return wallMarkup(feature);
     if (feature.style === 'tubing') return tubingMarkup(feature);
     if (feature.style === 'bridge') {
@@ -622,8 +638,8 @@ const ParkDraw = (() => {
     }
     const body = pathMarkup(feature);
     if (!selected) return body;
-    const d = `${pathD(feature.points)}${isGround(feature) ? ' Z' : ''}`;
-    const halo = feature.style === 'wall' ? feature.width * 1.7 : isGround(feature) ? 16 : feature.width + 14;
+    const d = `${pathD(feature.points)}${isArea(feature) ? ' Z' : ''}`;
+    const halo = feature.style === 'wall' ? feature.width * 1.7 : isArea(feature) ? 16 : feature.width + 14;
     const handleR = 7 / Math.max(view.z, 0.05);
     const handleStroke = 1.6 / Math.max(view.z, 0.05);
     const handles = feature.points.map((point, index) => {
@@ -631,6 +647,45 @@ const ParkDraw = (() => {
       return `<circle cx="${r1(point.x)}" cy="${r1(point.y)}" r="${r1(handleR)}" fill="${hot ? '#5df0cf' : '#f7fbff'}" stroke="#16324c" stroke-width="${r1(handleStroke)}"/>`;
     }).join('');
     return `<path d="${d}" fill="none" stroke="#5df0cf" stroke-width="${r1(halo)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"/>${body}${handles}`;
+  }
+
+  /** A closed shape, drawn as an outline: the snow ground or a parking lot. */
+  function isArea(feature) {
+    return feature?.type === 'path' && (feature.style === 'ground' || feature.style === 'parking');
+  }
+
+  const areaStyle = (style) => style === 'ground' || style === 'parking';
+
+  /** A parking lot in the drawing: plainly a car park here, so the layout is easy to read. */
+  function parkingShape(feature) {
+    const d = `${pathD(feature.points)} Z`;
+    const cx = feature.points.reduce((sum, p) => sum + p.x, 0) / feature.points.length;
+    const cy = feature.points.reduce((sum, p) => sum + p.y, 0) / feature.points.length;
+    return `<g>
+      <path d="${d}" fill="#5d6f8a" fill-opacity="0.85" stroke="#f7fbff" stroke-width="3" stroke-dasharray="10 7" stroke-linejoin="round"/>
+      <text x="${r1(cx)}" y="${r1(cy + 12)}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="34" fill="#f7fbff">P</text>
+    </g>`;
+  }
+
+  /** An ice slide in the drawing: a pale blue run with arrows pointing down it. */
+  function slideShape(feature) {
+    const d = pathD(feature.points);
+    const w = feature.width;
+    const look = pathLook(feature)[0];
+    const total = polyLength(feature.points);
+    const a = clamp(w * 0.3, 3, 8);
+    let arrows = '';
+    for (let dist = Math.max(10, a * 2); dist < total - a; dist += Math.max(20, w * 1.6)) {
+      const at = pointAlong(feature.points, dist);
+      arrows += `M${r1(at.x - at.tx * a + at.nx * a)} ${r1(at.y - at.ty * a + at.ny * a)}L${r1(at.x + at.tx * a)} ${r1(at.y + at.ty * a)}L${r1(at.x - at.tx * a - at.nx * a)} ${r1(at.y - at.ty * a - at.ny * a)}`;
+    }
+    return `<g>
+      <path d="${d}" fill="none" stroke="#1f7fb8" stroke-width="${w + 5}" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="${d}" fill="none" stroke="#bfe9ff" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>
+      ${look.startsWith('double') ? `<path d="${d}" fill="none" stroke="#1f7fb8" stroke-width="1.4" stroke-linejoin="round"/>` : ''}
+      ${look.endsWith('covered') ? `<path d="${d}" fill="none" stroke="#f7fbff" stroke-width="${r1(w * 0.7)}" stroke-dasharray="5 6" stroke-linejoin="round" opacity="0.85"/>` : ''}
+      <path d="${arrows}" fill="none" stroke="#1f7fb8" stroke-width="${r1(Math.max(1.4, a * 0.34))}" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>`;
   }
 
   function isGround(feature) {
@@ -698,6 +753,7 @@ const ParkDraw = (() => {
         style,
         width: clamp(Math.round(num($('drawPathWidth').value, style === 'wall' ? WALL_WIDTH : PATH_WIDTH)), 4, 200),
         opacity: style === 'ground' ? clamp(num($('drawGroundOpacity').value, 1), 0, 1) : 1,
+        look: PATH_LOOKS[style] ? $('drawPathLook').value : undefined,
         points: draft.length === 1 ? [draft[0], draft[0]] : draft,
       }, false);
     }
@@ -756,11 +812,13 @@ const ParkDraw = (() => {
     $('drawRefOptions').hidden = tool !== 'reference';
     const style = selected?.type === 'path' ? selected.style : $('drawPathStyle').value;
     const ground = showPath && style === 'ground';
-    $('drawPathWidth').closest('label').hidden = ground;
+    $('drawPathWidth').closest('label').hidden = showPath && areaStyle(style);
     $('drawGroundOpacity').closest('label').hidden = !ground;
+    $('drawPathLookRow').hidden = !(showPath && PATH_LOOKS[style]);
+    $('drawPathLookTitle').textContent = PATH_LOOK_TITLE[style] || '';
     const finish = $('drawFinishPath');
-    finish.hidden = tool !== 'path' || draft.length < (style === 'ground' ? 3 : 2);
-    finish.textContent = style === 'ground' ? 'Finish shape' : 'Finish path';
+    finish.hidden = tool !== 'path' || draft.length < (areaStyle(style) ? 3 : 2);
+    finish.textContent = areaStyle(style) ? 'Finish shape' : 'Finish path';
     $('drawDelete').hidden = !selected;
     $('drawFront').hidden = !selected;
 
@@ -768,7 +826,7 @@ const ParkDraw = (() => {
     if (hint) {
       let hintKey = tool;
       if (tool === 'select' && selected?.type === 'path') hintKey = selected.style === 'wall' ? 'wallOpen' : 'points';
-      else if (tool === 'path' && (style === 'wall' || style === 'ground' || style === 'tubing')) hintKey = style;
+      else if (tool === 'path' && HINTS[style]) hintKey = style;
       hint.innerHTML = `<strong>${tool === 'reference' ? 'Line up the photo.' : 'Draw what the photo can’t show.'}</strong>${HINTS[hintKey] || ''}`;
     }
 
@@ -781,7 +839,8 @@ const ParkDraw = (() => {
     }
     list.innerHTML = [...doc.features].reverse().map((feature) => {
       const look = feature.kind === 'hut' && feature.look ? ` · ${HUT_LOOK_LABEL[feature.look] || ''}` : '';
-      const label = feature.type === 'path' ? STYLE_LABEL[feature.style] : `${STAMP_LABEL[feature.kind]}${look}`;
+      const kind = pathLook(feature);
+      const label = feature.type === 'path' ? `${STYLE_LABEL[feature.style]}${kind ? ` · ${kind[1]}` : ''}` : `${STAMP_LABEL[feature.kind]}${look}`;
       const on = feature.id === selectedId ? ' is-active' : '';
       return `<button type="button" data-id="${feature.id}" class="${on.trim()}">${label}</button>`;
     }).join('');
@@ -798,6 +857,7 @@ const ParkDraw = (() => {
       $('drawPathStyle').value = selected.style;
       $('drawPathWidth').value = String(selected.width);
       if (selected.style === 'ground') $('drawGroundOpacity').value = String(num(selected.opacity, 1));
+      fillPathLooks(selected.style, pathLook(selected)?.[0]);
     }
     if (selected?.type === 'stamp') {
       stampKind = selected.kind;
@@ -839,7 +899,7 @@ const ParkDraw = (() => {
     }
     const points = draft.map((p) => ({ x: p.x, y: p.y }));
     const style = $('drawPathStyle').value;
-    if (style === 'ground' && points.length < 3) {
+    if (areaStyle(style) && points.length < 3) {
       draft = [];
       render();
       updateChrome();
@@ -851,15 +911,34 @@ const ParkDraw = (() => {
     edit(() => {
       const id = nextId();
       const feature = { id, type: 'path', style, width, points };
-      if (style === 'ground') {
-        feature.opacity = opacity;
-        const at = doc.features.findIndex((item) => !isGround(item));
-        doc.features.splice(at < 0 ? doc.features.length : at, 0, feature);
-      } else {
-        doc.features.push(feature);
-      }
+      if (PATH_LOOKS[style]) feature.look = $('drawPathLook').value || PATH_LOOKS[style][0][0];
+      if (style === 'ground') feature.opacity = opacity;
+      layDown(feature);
       selectedId = id;
     });
+  }
+
+  /**
+   * Adds a piece on top of its own kind. Snow ground lies under everything, a
+   * parking lot lies on the snow under the paths and stamps, and the rest stack
+   * in the order they were drawn.
+   */
+  function layDown(feature) {
+    const above = isGround(feature) ? (item) => !isGround(item) : isArea(feature) ? (item) => !isArea(item) : null;
+    const at = above ? doc.features.findIndex(above) : -1;
+    doc.features.splice(at < 0 ? doc.features.length : at, 0, feature);
+  }
+
+  /** Fills the kind picker for a path style, and picks `chosen` or the first. */
+  function fillPathLooks(style, chosen) {
+    const select = $('drawPathLook');
+    const looks = PATH_LOOKS[style];
+    if (!looks) return;
+    if (select.dataset.style !== style) {
+      select.innerHTML = looks.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+      select.dataset.style = style;
+    }
+    if (chosen) select.value = chosen;
   }
 
   function placeStamp(x, y) {
@@ -891,12 +970,7 @@ const ParkDraw = (() => {
       const index = doc.features.findIndex((feature) => feature.id === id);
       if (index < 0) return;
       const [item] = doc.features.splice(index, 1);
-      if (isGround(item)) {
-        const at = doc.features.findIndex((feature) => !isGround(feature));
-        doc.features.splice(at < 0 ? doc.features.length : at, 0, item);
-      } else {
-        doc.features.push(item);
-      }
+      layDown(item);
     });
   }
 
@@ -1201,7 +1275,7 @@ const ParkDraw = (() => {
   function deleteVertex() {
     const feature = selectedFeature();
     if (!feature || feature.type !== 'path' || vertexIndex == null) return false;
-    const min = isGround(feature) ? 3 : 2;
+    const min = isArea(feature) ? 3 : 2;
     if (feature.points.length <= min) return false;
     const index = vertexIndex;
     vertexIndex = Math.min(index, feature.points.length - 2);
@@ -1476,23 +1550,48 @@ const ParkDraw = (() => {
       if (syncing) return;
       const style = $('drawPathStyle').value;
       const selected = selectedFeature();
+      fillPathLooks(style);
       if (selected?.type === 'path') {
+        // A closed shape needs three corners. A two-point path cannot become one.
+        if (areaStyle(style) && selected.points.length < 3) {
+          deps?.toast?.('That needs at least three points. Draw it with the Path tool instead.', true);
+          syncInputs();
+          return;
+        }
         edit(() => {
           selected.style = style;
           if (style === 'ground') selected.opacity = clamp(num(selected.opacity, 1), 0, 1);
           else delete selected.opacity;
           if (style !== 'wall') delete selected.tunnels;
+          if (PATH_LOOKS[style]) selected.look = PATH_LOOKS[style][0][0];
+          else delete selected.look;
+          // Keep the drawing in layers: ground, then lots, then everything else.
+          const index = doc.features.indexOf(selected);
+          doc.features.splice(index, 1);
+          layDown(selected);
         });
+        syncInputs();
         return;
       }
       // Each kind of path starts at a width that suits it, unless one was typed in.
       const width = Number($('drawPathWidth').value);
-      const stock = width === WALL_WIDTH || width === PATH_WIDTH || width === TUBING_WIDTH;
+      const stock = [WALL_WIDTH, PATH_WIDTH, TUBING_WIDTH, SLIDE_WIDTH].includes(width);
       if (style === 'wall') $('drawPathWidth').value = String(WALL_WIDTH);
       else if (style === 'tubing') $('drawPathWidth').value = String(stock ? TUBING_WIDTH : Math.max(width, 24));
+      else if (style === 'slide') $('drawPathWidth').value = String(stock ? SLIDE_WIDTH : width);
       else if (stock) $('drawPathWidth').value = String(PATH_WIDTH);
       render();
       updateChrome();
+    });
+    $('drawPathLook').addEventListener('change', () => {
+      if (syncing) return;
+      const selected = selectedFeature();
+      if (selected?.type === 'path' && PATH_LOOKS[selected.style]) {
+        const look = $('drawPathLook').value;
+        edit(() => { selected.look = look; });
+      } else {
+        render();
+      }
     });
     $('drawGroundOpacity').addEventListener('pointerdown', () => {
       if (isGround(selectedFeature())) snapshot();
@@ -1594,7 +1693,8 @@ const ParkDraw = (() => {
     inlineArt: inlineStampArt,
     postBinary,
     wallMarkup,
-    tubingMarkup,
+    // How a path looks in the plain drawing, for skins that leave a kind of path as drawn.
+    plainPath: pathMarkup,
     defs: () => DEFS,
     STAMP_R,
     STAMP_SIZE,

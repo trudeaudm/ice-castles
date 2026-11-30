@@ -197,112 +197,172 @@ const ParkSkinArt = (() => {
 
   /* ---------------------------------- ice --------------------------------- */
 
-  /** Half-width of an ice piece at v (0 on the snow, 1 at its top). */
-  function iceHalf(piece, v) {
-    const belly = 1 + piece.belly * Math.sin(Math.PI * Math.min(1, v * 1.25));
-    if (piece.kind === 'spire') return piece.w * 0.5 * Math.pow(1 - v, piece.taper) * belly;
-    return piece.w * 0.5 * Math.sqrt(Math.max(0, 1 - Math.pow(v, piece.taper))) * belly;
+  // The map looks down on the park from a little to the south, so a round
+  // footprint is drawn slightly flattened and height runs straight up the page.
+  const SQUASH = 0.8;
+
+  /** The outline of a drum: its south face and its top together. */
+  function drumOutline(p) {
+    const base = p.cy - p.lift;
+    const top = base - p.h;
+    const cap = p.dome ? p.rt * p.dome : p.rt * p.squash;
+    // An overhanging top curves in quickly beneath its rim, then stands on a narrower foot.
+    const waist = p.rt > p.r * 1.03;
+    const down = waist ? `Q${P(p.x - p.r * 0.98, top + p.h * 0.34)} ${P(p.x - p.r, base)}` : `L${P(p.x - p.r, base)}`;
+    const up = waist ? `Q${P(p.x + p.r * 0.98, top + p.h * 0.34)} ${P(p.x + p.rt, top)}` : `L${P(p.x + p.rt, top)}`;
+    return `M${P(p.x - p.rt, top)}${down}A${r1(p.r)} ${r1(p.r * p.squash)} 0 0 0 ${P(p.x + p.r, base)}${up}A${r1(p.rt)} ${r1(cap)} 0 0 0 ${P(p.x - p.rt, top)}Z`;
   }
 
-  const iceMid = (piece, v) => piece.x + piece.lean * piece.w * Math.pow(v, 1.5);
-
-  function iceOutline(piece) {
-    const { y, h } = piece;
-    const base = y - piece.lift;
-    const levels = piece.kind === 'spire' ? [0, 0.28, 0.56, 0.8, 0.94] : [0, 0.3, 0.58, 0.8, 0.93];
-    const left = levels.map((v, i) => ({
-      x: iceMid(piece, v) - iceHalf(piece, v) * piece.skew * (1 + piece.bumps[i]),
-      y: base - h * v,
-    }));
-    const right = levels.map((v, i) => ({
-      x: iceMid(piece, v) + iceHalf(piece, v) * (2 - piece.skew) * (1 + piece.bumps[i + 5]),
-      y: base - h * v,
-    })).reverse();
-    const tip = { x: iceMid(piece, 1), y: base - h };
-    const foot = { x: piece.x, y: base + piece.w * 0.26 };
-    if (piece.kind === 'spire') {
-      const up = [...left, tip];
-      const down = [tip, ...right];
-      return `M${P(up[0].x, up[0].y)}${through(up, false)}${through(down, false)}Q${P(foot.x, foot.y)} ${P(up[0].x, up[0].y)}Z`;
+  /**
+   * The castle is built from drums: round lumps of ice with a snowy top. Each
+   * shows its top and its south face. Set side by side they fuse into one
+   * frilled mass, the way the real walls look from the air. Stood on one
+   * another they make turrets. A drum can widen toward its top (`flare`), and
+   * then icicles hang off the overhanging rim.
+   */
+  function drum(rand, x, y, r, h, env, more = {}) {
+    const flare = more.flare || 0;
+    const rt = r * (1 + flare);
+    const piece = {
+      type: 'drum',
+      x,
+      cy: y,
+      // Painted in order of the front edge, so a near lump covers the one behind it.
+      y: more.key !== undefined ? more.key : y + Math.max(r, rt) * SQUASH,
+      r,
+      rt,
+      h: Math.max(h, 1.5),
+      lift: 0,
+      w: Math.max(r, rt) * 2,
+      squash: SQUASH * (0.92 + rand() * 0.16),
+      tint: env.light.index(x, y),
+      flutes: [],
+      icicles: [],
+      ...more,
+    };
+    // Frozen runs down the face.
+    if (piece.h > 6 && r > 3.2) {
+      const count = 1 + Math.floor(rand() * 3);
+      for (let i = 0; i < count; i += 1) piece.flutes.push([Math.PI * (0.14 + rand() * 0.72), 0.4 + rand() * 0.55, rand() < 0.7]);
     }
-    return blob([...left, tip, ...right, foot]);
+    // Icicles hang from a rim that overhangs.
+    if (flare > 0.04 && rt > 3 && piece.h > 5) {
+      const count = clamp(Math.round(rt / 2.1), 3, 16);
+      for (let i = 0; i < count; i += 1) {
+        if (rand() < 0.18) continue;
+        const long = rand();
+        piece.icicles.push([
+          Math.PI * (0.05 + (0.9 * (i + rand() * 0.8)) / count),
+          clamp(piece.h * (0.14 + long * long * 0.6) * (0.7 + flare * 1.6), 2, piece.h * 0.9),
+          clamp(rt * 0.085, 0.6, 2.1) * (0.7 + rand() * 0.6),
+        ]);
+      }
+    }
+    piece.d = drumOutline(piece);
+    return piece;
   }
 
-  function iceCap(piece) {
-    const { y, h } = piece;
-    const base = y - piece.lift;
-    const from = piece.kind === 'spire' ? 0.8 - piece.snow * 0.14 : 0.7 - piece.snow * 0.18;
-    const inset = 0.9;
-    const at = (v, side) => ({ x: iceMid(piece, v) + side * iceHalf(piece, v) * inset, y: base - h * v });
-    const mid = (from + 1) / 2;
-    const half = iceHalf(piece, from);
-    const sag = h * 0.1;
-    return blob([
-      at(from, -1),
-      at(mid, -1),
-      at(0.95, -1),
-      { x: iceMid(piece, 1), y: base - h + (piece.kind === 'spire' ? h * 0.01 : h * 0.02) },
-      at(0.95, 1),
-      at(mid, 1),
-      at(from, 1),
-      { x: iceMid(piece, from) + half * 0.35, y: base - h * from + sag * piece.drip },
-      { x: iceMid(piece, from) - half * 0.25, y: base - h * from - sag * 0.4 },
-    ]);
-  }
-
-  function iceMarkup(piece, env) {
-    const { y, h, w } = piece;
-    const base = y - piece.lift;
-    const d = piece.d || (piece.d = iceOutline(piece));
-    const edge = clamp(w * 0.08, 0.55, 1.15);
-    const at = (v, k) => ({ x: iceMid(piece, v) + iceHalf(piece, v) * k, y: base - h * v });
-    const out = [`<path d="${d}" fill="url(#skIce${piece.tint})" stroke="${env.iceEdge}" stroke-width="${r1(edge)}" stroke-linejoin="round"/>`];
-    if (w > 5) {
-      out.push(`<path d="${line([at(0.16, -0.5), at(0.48, -0.6), at(0.78, -0.42)])}" fill="none" stroke="#ffffff" stroke-width="${r1(w * 0.15)}" stroke-linecap="round" opacity="0.6"/>`);
-      out.push(`<path d="${line([at(0.08, 0.52), at(0.4, 0.6), at(0.7, 0.45)])}" fill="none" stroke="${env.iceDeep}" stroke-width="${r1(w * 0.2)}" stroke-linecap="round" opacity="0.3"/>`);
+  function drumMarkup(p, env) {
+    const base = p.cy - p.lift;
+    const top = base - p.h;
+    const ryt = p.rt * p.squash;
+    const out = [`<path d="${p.d}" fill="url(#skIce${p.tint})"/>`];
+    if (p.flutes.length) {
+      const run = (light) => p.flutes.filter((f) => f[2] === light).map(([a, len]) => {
+        const x = p.x + lerp(p.rt, p.r, 0.5) * Math.cos(a);
+        const y = top + ryt * Math.sin(a);
+        return `M${P(x, y + 1)}V${r1(y + p.h * len)}`;
+      }).join('');
+      const width = r1(clamp(p.r * 0.13, 0.7, 2));
+      if (run(true)) out.push(`<path d="${run(true)}" fill="none" stroke="#ffffff" stroke-width="${width}" stroke-linecap="round" opacity="0.5"/>`);
+      if (run(false)) out.push(`<path d="${run(false)}" fill="none" stroke="${env.iceDeep}" stroke-width="${width}" stroke-linecap="round" opacity="0.3"/>`);
     }
-    if (w > 11 && piece.kind === 'mound') {
-      // Frozen runs down the face of the bigger mounds, the way real walls are grown from icicles.
-      const runs = piece.runs.map(([k, from, to]) => `M${P(at(from, k).x, at(from, k).y)}L${P(at(to, k * 0.96).x, at(to, k * 0.96).y)}`).join('');
-      out.push(`<path d="${runs}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.05, 0.6, 1.6))}" stroke-linecap="round" opacity="0.5"/>`);
+    if (p.rt > p.r * 1.03 && p.h > 6) {
+      // The shade under an overhanging rim.
+      out.push(`<path d="M${P(p.x - p.rt * 0.94, top + ryt * 0.34)}A${r1(p.rt)} ${r1(ryt)} 0 0 0 ${P(p.x + p.rt * 0.94, top + ryt * 0.34)}" fill="none" stroke="${env.iceDeep}" stroke-width="${r1(clamp(p.h * 0.2, 1.4, 5))}" opacity="0.38" transform="translate(0 ${r1(clamp(p.h * 0.07, 0.8, 2.4))})"/>`);
     }
-    if (piece.snow > 0.05) out.push(`<path d="${iceCap(piece)}" fill="${env.capSnow}"/>`);
-    if (piece.flag) {
-      const tip = { x: iceMid(piece, 1), y: base - h };
-      const pole = 7 + piece.flag.size * 4;
-      const fly = (5 + piece.flag.size * 4) * piece.flag.side;
+    if (p.icicles.length) {
+      const hang = p.icicles.map(([a, len, hw]) => {
+        const x = p.x + p.rt * Math.cos(a);
+        const y = top + ryt * Math.sin(a) - 0.5;
+        return `M${P(x - hw, y)}L${P(x + hw * 0.2, y + len)}L${P(x + hw, y)}Z`;
+      }).join('');
+      out.push(`<path d="${hang}" fill="${env.icicle}" stroke="${env.iceEdge}" stroke-width="0.45" stroke-linejoin="round"/>`);
+    }
+    if (p.dome) {
+      const cap = p.rt * p.dome;
+      out.push(`<path d="M${P(p.x - p.rt, top)}A${r1(p.rt)} ${r1(cap)} 0 0 1 ${P(p.x + p.rt, top)}A${r1(p.rt)} ${r1(ryt)} 0 0 1 ${P(p.x - p.rt, top)}Z" fill="url(#skDome${p.tint})"/>`);
+    } else {
+      out.push(`<ellipse cx="${r1(p.x)}" cy="${r1(top)}" rx="${r1(p.rt)}" ry="${r1(ryt)}" fill="url(#skTop${p.tint})"/>`);
+      if (p.ring) out.push(`<ellipse cx="${r1(p.x)}" cy="${r1(top)}" rx="${r1(p.rt * 0.5)}" ry="${r1(ryt * 0.5)}" fill="#ffffff" fill-opacity="0.6" stroke="${env.topShade}" stroke-width="${r1(clamp(p.rt * 0.07, 0.6, 1.4))}"/>`);
+    }
+    if (p.flag) {
+      const tip = { x: p.x, y: top - (p.dome ? p.rt * p.dome : 0) };
+      const pole = 7 + p.flag.size * 4;
+      const fly = (5 + p.flag.size * 4) * p.flag.side;
       const ink = env.s.outline > 0 ? env.s.ink : env.iceEdge;
       out.push(`<path d="M${P(tip.x, tip.y + 1)}V${r1(tip.y - pole)}" stroke="${ink}" stroke-width="1" stroke-linecap="round"/>
-        <path d="M${P(tip.x, tip.y - pole)}Q${P(tip.x + fly * 0.5, tip.y - pole - 1.4)} ${P(tip.x + fly, tip.y - pole + 2.2)}Q${P(tip.x + fly * 0.5, tip.y - pole + 3)} ${P(tip.x, tip.y - pole + 4.6)}Z" fill="${piece.flag.color}" stroke="${ink}" stroke-width="0.7" stroke-linejoin="round"/>`);
+        <path d="M${P(tip.x, tip.y - pole)}Q${P(tip.x + fly * 0.5, tip.y - pole - 1.4)} ${P(tip.x + fly, tip.y - pole + 2.2)}Q${P(tip.x + fly * 0.5, tip.y - pole + 3)} ${P(tip.x, tip.y - pole + 4.6)}Z" fill="${p.flag.color}" stroke="${ink}" stroke-width="0.7" stroke-linejoin="round"/>`);
     }
-    if (!piece.lift) {
-      out.push(`<ellipse cx="${r1(piece.x + w * piece.bank)}" cy="${r1(base + w * 0.2)}" rx="${r1(w * (0.5 + piece.drip * 0.14))}" ry="${r1(w * (0.15 + piece.drip * 0.05))}" fill="${env.bankSnow}"/>`);
+    if (p.edge && !p.lift) {
+      out.push(`<ellipse cx="${r1(p.x)}" cy="${r1(base + p.r * p.squash * 0.74)}" rx="${r1(p.r * 0.92)}" ry="${r1(Math.max(1, p.r * 0.3))}" fill="${env.bankSnow}"/>`);
     }
     return out.join('');
   }
 
-  /** One ice formation: a tall pointed spire or a rounded mound. */
-  function icePiece(rand, x, y, w, h, kind, env, more = {}) {
-    return {
-      type: 'ice',
-      kind,
-      x,
-      y,
-      w,
-      h: Math.max(h, w * 0.6),
-      lift: 0,
-      lean: (rand() - 0.5) * 0.5,
-      skew: 0.9 + rand() * 0.2,
-      belly: kind === 'spire' ? 0.06 + rand() * 0.14 : 0.04 + rand() * 0.1,
-      taper: kind === 'spire' ? 0.7 + rand() * 0.35 : 2 + rand() * 1.2,
-      bumps: Array.from({ length: 10 }, () => (rand() - 0.5) * 0.16),
-      snow: clamp(0.2 + rand() * 0.8, 0, 1),
-      drip: 0.4 + rand() * 1.2,
-      bank: (rand() - 0.5) * 0.3,
-      runs: Array.from({ length: 3 }, (_, i) => [(i - 1) * 0.42 + (rand() - 0.5) * 0.3, 0.5 + rand() * 0.22, 0.12 + rand() * 0.25]),
-      tint: env.light.index(x, y),
-      ...more,
+  /**
+   * A round turret. Squat ones spread out at the foot. Tall ones widen toward
+   * the top, so the rim overhangs and drips with icicles. `tiers` stacks
+   * narrower drums on top, and `dome` rounds off the last one.
+   */
+  function turret(rand, x, y, R, H, env, opts = {}) {
+    const pieces = [];
+    const tiers = opts.tiers || 1;
+    const flare = opts.flare !== undefined ? opts.flare : clamp((H / R - 1.1) * 0.22, 0, 0.42) * (0.5 + rand());
+    const around = (count, dist, make) => {
+      const turn = rand() * Math.PI * 2;
+      for (let i = 0; i < count; i += 1) {
+        const a = turn + (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.5;
+        make(x + Math.cos(a) * dist, y + Math.sin(a) * dist * SQUASH);
+      }
     };
+    // Low lumps the turret spreads out into at its foot.
+    around(opts.feet !== undefined ? opts.feet : (R > 5 ? 4 + Math.floor(rand() * 4) : 3), R * 0.92, (px, py) => {
+      pieces.push(drum(rand, px, py, R * (0.36 + rand() * 0.2), H * (0.16 + rand() * 0.26), env, { edge: true }));
+    });
+    // Whatever stands on the turret is painted after everything at its foot.
+    const above = y + R * (1 + flare) * 1.5 * SQUASH;
+    let lift = 0;
+    let r = R;
+    let h = H;
+    let lean = flare;
+    let top = null;
+    for (let k = 0; k < tiers; k += 1) {
+      const last = k === tiers - 1;
+      const more = { flare: lean, lift, ring: last && !opts.dome && r > 4.5, dome: last && opts.dome ? 0.55 + rand() * 0.35 : 0 };
+      if (k) more.key = above + k * 0.01;
+      top = drum(rand, x, y, r, h, env, more);
+      pieces.push(top);
+      const crown = rand();
+      if (!top.dome && top.rt > 5 && crown < 0.4) {
+        // Rounded lumps along the rim, like battlements softened by a season of spray.
+        const from = top.y;
+        const stand = lift + h;
+        around(5 + Math.floor(rand() * 5), top.rt * 0.76, (px, py) => {
+          pieces.push(drum(rand, px, py, top.rt * (0.17 + rand() * 0.09), h * 0.07 + 1.4, env, { lift: stand, key: from + 0.004 + (py - y) * 0.0001 }));
+        });
+      } else if (!top.dome && last && top.rt > 5 && crown < 0.62) {
+        // A single low cap in the middle.
+        top.ring = false;
+        pieces.push(drum(rand, x, y, top.rt * (0.4 + rand() * 0.14), h * 0.1 + 1.6, env, { lift: lift + h, key: top.y + 0.004, dome: rand() < 0.5 ? 0.4 : 0 }));
+      }
+      lift += h;
+      r = top.rt * (0.54 + rand() * 0.12);
+      h *= 0.62 + rand() * 0.2;
+      lean = lean * 0.8 + 0.05;
+    }
+    top.top = true;
+    return pieces;
   }
 
   /** A faceted crystal, the kind that stands at the castle's open ends. */
@@ -384,148 +444,168 @@ const ParkSkinArt = (() => {
       <path d="${piece.cap}" fill="${env.capSnow}"/>`;
   }
 
-  /** A castle wall grows into a ragged ridge of fused icicles. */
+  const wallHeight = (thick, s) => (thick * 0.95 + 5) * s.castleHeight;
+  /** How far a wall's ice reaches to either side of the line it was drawn on. */
+  const wallHalf = (thick) => clamp(thick * 0.8, 3.4, 60);
+
+  /**
+   * A castle wall, as it looks from the air: one broad frilled mass of fused
+   * round lumps that swells here and there, with turrets at its ends and
+   * corners and now and then along the way.
+   */
   function wallPieces(feature, env) {
     const { s, geo } = env;
     const thick = Math.max(4, feature.width);
     const id = hashStr(feature.id);
     const rand = rng(id ^ Math.imul(s.seed, 40503));
     const rounded = geo.roundCorners(feature.points, Math.max(8, thick));
-    const bw = clamp(thick * 1.7, 8, 30);
-    const { samples, total } = resample(rounded, bw * 0.56);
+    const half = wallHalf(thick);
+    const { samples, total } = resample(rounded, Math.max(half * 0.66, 3));
     if (total < 4 || samples.length < 2) return [];
     const rag = s.castleRagged;
-    const tall = (thick * 1.5 + 6) * s.castleHeight;
+    const tall = wallHeight(thick, s);
     const swell = noise1(id + 17);
-    const ripple = noise1(id + 91);
-    const mood = noise1(id + 133);
+    const rise = noise1(id + 91);
+    // Some walls lean out as they climb. The rest stand straight.
+    const lean = rand() < 0.6 ? 0.12 + rand() * 0.3 : 0;
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    const closed = Math.hypot(first.x - last.x, first.y - last.y) < thick;
     const rawLen = geo.polyLength(feature.points) || 1;
-    const gap = Math.max(thick * 1.05, 5.5);
-    const tunnels = (feature.tunnels || []).map((dist) => (dist / rawLen) * total);
-    const pieces = [];
+    const at = (d) => samples[Math.round(clamp(d / total, 0, 1) * (samples.length - 1))];
+    // Each tunnel clears a stretch of wall wide enough for its arch. A wall that
+    // runs up the page needs more room, or its own height hides the gap.
+    const tunnels = (feature.tunnels || []).map((dist) => {
+      const d = (dist / rawLen) * total;
+      const p = at(d);
+      const gap = Math.max(thick * 1.05, 5.5) * (0.6 + 0.4 * Math.abs(p.tx));
+      const arch = gap + Math.max(3.5, gap * 0.55);
+      return { d, p, gap, room: arch + half * 0.3 + tall * Math.abs(p.ty) * 0.8 };
+    });
+    const clear = (d) => !tunnels.some((t) => Math.abs(t.d - d) < t.room);
 
-    samples.forEach((at) => {
-      if (tunnels.some((dist) => Math.abs(dist - at.d) < gap + bw * 0.3)) return;
-      const big = swell(at.d / (thick * 6 + 30));
-      const fine = ripple(at.d / (bw * 1.3));
-      // Stretches of a wall take turns being spiky and being smooth, snowed-over humps.
-      const spiky = clamp((mood(at.d / (thick * 9 + 50)) - 0.5) * 2.4 + rag * 0.9 - 0.25, 0, 1);
-      const ends = Math.min(at.d, total - at.d) < bw * 0.7 ? 1.15 : 1;
-      let h = tall * ends * (1 - rag * 0.42 + rag * (0.9 * big + 0.4 * fine + 0.35 * rand()));
-      let kind = rand() < spiky * 0.6 ? 'spire' : 'mound';
-      let w = bw * (0.7 + rand() * 0.6);
-      if (kind === 'spire') w *= 0.8;
-      if (big > 0.6 && rand() < 0.1 + rag * 0.22) {
-        h *= 1.3 + rand() * 0.35;
-        kind = 'spire';
+    // Where turrets rise: the open ends always, then corners and stretches in between.
+    const spots = [];
+    if (!closed) spots.push({ d: 0, size: 0.6 + s.turrets * 0.4 }, { d: total, size: 0.6 + s.turrets * 0.4 });
+    if (s.turrets > 0) {
+      let walked = 0;
+      for (let i = 1; i < feature.points.length - 1; i += 1) {
+        const a = feature.points[i - 1];
+        const b = feature.points[i];
+        const c = feature.points[i + 1];
+        walked += Math.hypot(b.x - a.x, b.y - a.y);
+        let turn = Math.abs(Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x));
+        if (turn > Math.PI) turn = Math.PI * 2 - turn;
+        if (turn > 0.9) spots.push({ d: (walked / rawLen) * total, size: 0.75 });
       }
-      h = Math.min(h, w * (kind === 'spire' ? 3 : 1.9));
-      const side = (rand() - 0.5) * thick * 0.7;
-      const x = at.x + at.nx * side;
-      const y = at.y + at.ny * side + Math.min(h * 0.3, thick * 0.6);
-      pieces.push(icePiece(rand, x, y, w, h, kind, env));
-      // A small companion tucked beside the big ones keeps the ridge from reading as a row.
-      if (rand() < 0.18 + spiky * 0.22) {
-        const off = (rand() < 0.5 ? -1 : 1) * w * (0.35 + rand() * 0.3);
-        pieces.push(icePiece(rand, x + off, y + 1 + rand() * thick * 0.35, w * (0.4 + rand() * 0.25), h * (0.3 + rand() * 0.3), rand() < 0.65 ? 'spire' : 'mound', env));
+      const every = (thick * (15 - s.turrets * 9) + 14) * (half < 5 ? 2.2 : 1);
+      for (let d = every * (0.35 + rand() * 0.5); d < total - every * 0.3; d += every * (0.7 + rand() * 0.7)) {
+        spots.push({ d, size: 0.4 + rand() * 0.5 });
       }
+    }
+    const kept = [];
+    spots.sort((a, b) => b.size - a.size).forEach((spot) => {
+      if (!clear(spot.d) || kept.some((k) => Math.abs(k.d - spot.d) < thick * 2.2 + 6)) return;
+      kept.push(spot);
     });
 
-    tunnels.forEach((dist) => {
-      const at = samples.reduce((best, sample) => (Math.abs(sample.d - dist) < Math.abs(best.d - dist) ? sample : best), samples[0]);
-      const facing = 0.6 + 0.4 * Math.abs(at.tx);
-      const rise = tall * (1.2 + rag * 0.25);
-      const base = { x: at.x, y: at.y + Math.min(rise * 0.3, thick * 0.6) };
-      const half = gap * facing;
-      pieces.push(...archPieces(rand, base, half, rise, env));
+    const pieces = [];
+    samples.forEach((p) => {
+      if (!clear(p.d)) return;
+      const wide = half * (0.8 + swell(p.d / (thick * 5 + 24)) * 0.5);
+      const up = rise(p.d / (thick * 4 + 18));
+      const h = tall * (1 - rag * 0.3 + rag * 0.6 * up);
+      // The taller a stretch stands, the further its top leans out.
+      const flare = lean * clamp((up - 0.3) * 2.2, 0, 1);
+      if (half < 5) {
+        // A thin wall is one row of lumps, too small to show a frill.
+        const side = (rand() - 0.5) * wide * 0.7;
+        pieces.push(drum(rand, p.x + p.nx * side, p.y + p.ny * side, wide * (0.8 + rand() * 0.4), h * (0.9 + rand() * 0.2), env, { flare, edge: true }));
+        return;
+      }
+      const side = (rand() - 0.5) * wide * 0.3;
+      pieces.push(drum(rand, p.x + p.nx * side, p.y + p.ny * side, wide * (0.82 + rand() * 0.14), h, env, { flare: flare * 0.6 }));
       [-1, 1].forEach((sign) => {
-        pieces.push(icePiece(rand, base.x + sign * (half + bw * 0.4), base.y + 0.2, bw * 0.8, rise * (1.15 + rand() * 0.3), 'spire', env));
+        // The frill along each edge: scallops of every size, and here and there none.
+        if (rand() < 0.22) return;
+        const r = wide * (0.3 + rand() * (0.2 + rag * 0.22));
+        const off = (wide * (0.92 + rand() * 0.16) - r * 0.45) * sign;
+        pieces.push(drum(rand, p.x + p.nx * off, p.y + p.ny * off, r, h * (0.9 + rand() * 0.14), env, { flare, edge: true }));
+      });
+    });
+
+    kept.forEach((spot) => {
+      const p = at(spot.d);
+      const R = half * (1.15 + spot.size * 0.75);
+      const H = tall * (1.25 + spot.size * 0.75 + rand() * 0.3);
+      pieces.push(...turret(rand, p.x, p.y, R, H, env, { tiers: spot.size > 0.8 && rand() < 0.45 ? 2 : 1, dome: rand() < 0.25 }));
+    });
+
+    tunnels.forEach(({ p, gap, room }) => {
+      // The arch stands at the wall's south face, painted after the lumps either side of it.
+      const base = { x: p.x, y: p.y + half * 0.5 };
+      const arch = archPieces(rand, base, gap, tall * 1.25, env);
+      arch.forEach((piece, i) => { piece.y = p.y + half * 1.3 + i * 0.01; });
+      pieces.push(...arch);
+      // A turret stands guard either side of the way through.
+      [-1, 1].forEach((sign) => {
+        const away = sign * (room + half * 0.75);
+        pieces.push(...turret(rand, p.x + p.tx * away, p.y + p.ty * away, half, tall * 1.55, env, { feet: 0 }));
       });
     });
     return pieces;
   }
 
-  /** Tower stamps become clusters of spires; no two clusters match. */
+  /** Tower stamps become round turrets, stacked taller for spires. No two match. */
   function towerPieces(feature, env) {
     const { s } = env;
     const rand = rng(hashStr(feature.id) ^ Math.imul(s.seed, 40503));
     const [sw, sh] = env.STAMP_SIZE[feature.kind].map((v) => v * feature.scale);
     const grow = Math.pow(s.castleHeight, 0.75);
-    const base = feature.y + sh * 0.46;
-    const lean = clamp(feature.rotation / 40, -0.8, 0.8);
-    const pieces = [];
-    const add = (dx, dy, w, h, kind, more) => {
-      const piece = icePiece(rand, feature.x + dx, base + dy, w, h, kind, env, more);
-      piece.lean += lean;
-      pieces.push(piece);
-      return piece;
-    };
-    const ring = (count, rx, ry, make) => {
-      const turn = rand() * Math.PI * 2;
-      for (let i = 0; i < count; i += 1) {
-        const a = turn + (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.5;
-        make(Math.cos(a) * rx, Math.sin(a) * ry, i);
-      }
-    };
+    const foot = feature.y + sh * 0.46;
+    const stand = (dx, dy, R, H, opts) => turret(rand, feature.x + dx, foot - R * SQUASH + dy, R, H, env, opts);
 
     if (feature.kind === 'tower' || feature.kind === 'tower2') {
       const slim = feature.kind === 'tower2';
-      const H = sh * grow;
-      add(0, 0, sw * (slim ? 0.42 : 0.52), H, 'spire', { taper: 0.6 + rand() * 0.2 });
-      if (slim || rand() < 0.4) add((rand() < 0.5 ? -1 : 1) * sw * 0.22, sw * 0.04, sw * 0.34, H * (0.62 + rand() * 0.2), 'spire');
-      ring(3 + Math.floor(rand() * 4), sw * 0.38, sw * 0.15, (dx, dy) => {
-        add(dx, dy, sw * (0.24 + rand() * 0.2), H * (0.22 + rand() * 0.34), rand() < 0.72 ? 'spire' : 'mound');
+      return stand(0, 0, sw * (slim ? 0.25 : 0.31), sh * 0.34 * grow, {
+        tiers: slim ? 2 + Math.floor(rand() * 2) : 3,
+        dome: true,
+        flare: 0.1 + rand() * 0.22,
       });
-      return pieces;
     }
 
     if (feature.kind === 'turret') {
-      const H = sh * 0.72 * grow;
-      const style = pick(rand, ['dome', 'dome', 'crown', 'bulb']);
-      if (style === 'crown') {
-        add(0, 0, sw * 0.5, H * 0.5, 'mound');
-        ring(7 + Math.floor(rand() * 4), sw * 0.36, sw * 0.14, (dx, dy) => {
-          add(dx, dy, sw * (0.2 + rand() * 0.12), H * (0.55 + rand() * 0.6), 'spire');
-        });
-      } else if (style === 'bulb') {
-        ring(2 + Math.floor(rand() * 2), sw * 0.3, sw * 0.08, (dx, dy) => {
-          add(dx, -Math.abs(dy) - sw * 0.05, sw * (0.2 + rand() * 0.1), H * (0.5 + rand() * 0.4), 'spire');
-        });
-        add(0, 0, sw * 0.58, H * (1.05 + rand() * 0.25), 'mound', { taper: 3 + rand(), belly: 0.16 + rand() * 0.1 });
-        ring(4 + Math.floor(rand() * 3), sw * 0.38, sw * 0.13, (dx, dy) => {
-          add(dx, Math.abs(dy) + sw * 0.03, sw * (0.18 + rand() * 0.12), H * (0.2 + rand() * 0.3), rand() < 0.6 ? 'spire' : 'mound');
-        });
-      } else {
-        ring(3, sw * 0.3, sw * 0.08, (dx, dy) => {
-          add(dx, -Math.abs(dy) - sw * 0.06, sw * (0.2 + rand() * 0.1), H * (0.75 + rand() * 0.45), 'spire');
-        });
-        add(0, 0, sw * 0.8, H * (0.7 + rand() * 0.2), 'mound', { taper: 2.2 + rand() });
-        ring(4 + Math.floor(rand() * 4), sw * 0.4, sw * 0.13, (dx, dy) => {
-          add(dx, Math.abs(dy) + sw * 0.03, sw * (0.16 + rand() * 0.1), H * (0.22 + rand() * 0.3), rand() < 0.7 ? 'spire' : 'mound');
-        });
-      }
-      return pieces;
+      return stand(0, 0, sw * 0.3, sh * 0.42 * grow, { tiers: rand() < 0.5 ? 2 : 1, dome: rand() < 0.35 });
     }
 
     if (feature.kind === 'keep') {
-      const H = sh * 0.9 * grow;
-      add(0, 0, sw * 0.3, H, 'spire', { taper: 0.6 });
-      [-1, 1].forEach((side) => {
-        add(side * sw * 0.3, sw * 0.03, sw * 0.2, H * (0.55 + rand() * 0.2), 'spire');
-        add(side * sw * 0.14, sw * 0.02, sw * 0.2, H * (0.7 + rand() * 0.15), 'spire');
+      const R = sw * 0.17;
+      const H = sh * 0.3 * grow;
+      const pieces = [];
+      const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => ({ x: i * sw * 0.3, y: j * sw * 0.13 }));
+      // Curtain walls run between the corner turrets.
+      [[0, 1], [0, 2], [1, 3], [2, 3]].forEach(([from, to]) => {
+        for (let k = 1; k < 6; k += 1) {
+          const t = k / 6;
+          const x = feature.x + lerp(corners[from].x, corners[to].x, t);
+          const y = foot - R * SQUASH + lerp(corners[from].y, corners[to].y, t);
+          pieces.push(drum(rand, x, y, R * (0.36 + rand() * 0.14), H * (0.5 + rand() * 0.16), env, { edge: true }));
+        }
       });
-      for (let i = 0; i < 12; i += 1) {
-        const t = i / 11 - 0.5;
-        add(t * sw * 0.85, sw * 0.08 + Math.abs(t) * -sw * 0.05, sw * (0.13 + rand() * 0.06), H * (0.2 + rand() * 0.2), rand() < 0.5 ? 'spire' : 'mound');
-      }
+      corners.forEach((c) => pieces.push(...stand(c.x, c.y, R * 0.62, H * 0.82, { dome: rand() < 0.5 })));
+      pieces.push(...stand(0, 0, R, H, { tiers: 3, dome: true, flare: 0.16 + rand() * 0.16 }));
       return pieces;
     }
 
-    // The loose curved wall stamp: a short arc of ice.
-    const H = sh * 0.6 * grow;
-    for (let i = 0; i < 9; i += 1) {
-      const t = i / 8 - 0.5;
-      add(t * sw * 0.9, -Math.cos(t * Math.PI) * sw * 0.12 + sw * 0.08, sw * (0.17 + rand() * 0.08), H * (0.6 + rand() * 0.6), rand() < 0.55 ? 'spire' : 'mound');
+    // The loose curved wall stamp: a short arc of wall with a turret at each end.
+    const H = sh * 0.34 * grow;
+    const pieces = [];
+    for (let i = 0; i <= 10; i += 1) {
+      const t = i / 10 - 0.5;
+      const dx = t * sw * 0.82;
+      const dy = -Math.cos(t * Math.PI) * sw * 0.12;
+      if (i === 0 || i === 10) pieces.push(...stand(dx, dy, sw * 0.11, H * 1.5, { feet: 2 }));
+      else pieces.push(drum(rand, feature.x + dx, foot - sw * 0.1 + dy, sw * (0.075 + rand() * 0.035), H * (0.8 + rand() * 0.3), env, { edge: true, flare: rand() * 0.2 }));
     }
     return pieces;
   }
@@ -535,12 +615,16 @@ const ParkSkinArt = (() => {
     ctx.crystals.forEach((crystal) => {
       const rand = rng(hashStr(`c${Math.round(crystal.x)}_${Math.round(crystal.y)}`) ^ Math.imul(env.s.seed, 40503));
       const h = crystal.h * 0.9 * Math.pow(env.s.castleHeight, 0.6);
-      const y = crystal.y + 3;
-      pieces.push(shardPiece(rand, crystal.x, y, h, env));
+      // A turret stands on the wall's end, so its crystals stand just in front of it.
+      const wall = ctx.walls && ctx.walls[crystal.wall];
+      const reach = wallHalf(wall ? Math.max(4, wall.width) : 8) * 2.3;
+      const x = crystal.x + (rand() < 0.5 ? -1 : 1) * reach * 0.5;
+      const y = crystal.y + reach + 3;
+      pieces.push(shardPiece(rand, x, y, h, env));
       const extra = 1 + Math.floor(rand() * 3);
       for (let i = 0; i < extra; i += 1) {
         const side = i % 2 ? 1 : -1;
-        pieces.push(shardPiece(rand, crystal.x + side * h * (0.2 + rand() * 0.16), y + rand() * 2.5, h * (0.35 + rand() * 0.3), env));
+        pieces.push(shardPiece(rand, x + side * h * (0.2 + rand() * 0.16), y + rand() * 2.5, h * (0.35 + rand() * 0.3), env));
       }
     });
     return pieces;
@@ -548,30 +632,31 @@ const ParkSkinArt = (() => {
 
   const PENNANTS = ['#e2483d', '#f2c14e', '#3d7fd6', '#e86aa6'];
 
-  /** Pennants on the castle's tallest spires: a resort-map touch. */
-  function flagSpires(pieces, env) {
+  /** Pennants on the castle's tallest turrets: a resort-map touch. */
+  function flagTurrets(pieces, env) {
     const want = Math.round(env.resort * 9);
     if (want <= 0) return;
     const rand = rng(env.s.seed * 31 + 59);
-    const tall = pieces.filter((p) => p.type === 'ice' && p.kind === 'spire' && !p.lift && p.h > 20).sort((a, b) => b.h - a.h);
+    const reach = (p) => p.lift + p.h;
+    const tall = pieces.filter((p) => p.top && reach(p) > 20).sort((a, b) => reach(b) - reach(a));
     const flagged = [];
     for (const piece of tall) {
       if (flagged.length >= want) break;
-      if (flagged.some((q) => Math.hypot(q.x - piece.x, q.y - piece.y) < 62)) continue;
+      if (flagged.some((q) => Math.hypot(q.x - piece.x, q.cy - piece.cy) < 62)) continue;
       piece.flag = { color: pick(rand, PENNANTS), size: rand(), side: rand() < 0.5 ? -1 : 1 };
       flagged.push(piece);
     }
   }
 
   function pieceMarkup(piece, env) {
-    if (piece.type === 'ice') return iceMarkup(piece, env);
+    if (piece.type === 'drum') return drumMarkup(piece, env);
     if (piece.type === 'shard') return shardMarkup(piece, env);
     return archMarkup(piece, env);
   }
 
   const CASTLE_STAMPS = new Set(['tower', 'tower2', 'turret', 'keep', 'wall']);
 
-  function castle(drawing, ctx, env) {
+  function castle(drawing, ctx, env, more = []) {
     const { s } = env;
     const pieces = [];
     const shade = [];
@@ -583,10 +668,10 @@ const ParkSkinArt = (() => {
         pieces.push(...made);
         const thick = Math.max(4, f.width);
         const d = env.geo.pathD(env.geo.roundCorners(f.points, Math.max(8, thick)));
-        const tall = (thick * 1.55 + 5) * s.castleHeight;
+        const tall = wallHeight(thick, s);
         const throwX = thick * 0.4 + tall * (0.2 + env.resort * 0.42);
         const throwY = thick * 0.5 + tall * (0.12 + env.resort * 0.26);
-        shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(thick * 1.5)}" transform="translate(${r1(throwX)} ${r1(throwY)})"/>`);
+        shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(wallHalf(thick) * 2.4)}" transform="translate(${r1(throwX)} ${r1(throwY)})"/>`);
         const mid = f.points[Math.floor(f.points.length / 2)];
         glow.push({ d, width: thick * 3 + 42, color: env.light.colors[env.light.index(mid.x, mid.y)] });
       } else if (f.type === 'stamp' && CASTLE_STAMPS.has(f.kind)) {
@@ -597,11 +682,8 @@ const ParkSkinArt = (() => {
           : `<ellipse cx="${r1(f.x + sw * 0.16)}" cy="${r1(f.y + sh * 0.48)}" rx="${r1(sw * 0.56)}" ry="${r1(Math.max(2, sw * 0.2))}"/>`);
       }
     });
-    pieces.push(...crystalPieces(ctx, env));
-    flagSpires(pieces, env);
-    pieces.forEach((piece) => {
-      if (!piece.d) piece.d = iceOutline(piece);
-    });
+    pieces.push(...crystalPieces(ctx, env), ...more);
+    flagTurrets(pieces, env);
     pieces.sort((a, b) => a.y - b.y);
     return { pieces, shade, glow };
   }
@@ -610,8 +692,8 @@ const ParkSkinArt = (() => {
   function castleInk(built, env) {
     const { s } = env;
     if (s.outline <= 0 || !built.pieces.length) return '';
-    const weight = (p) => r1(clamp(p.w * 0.16, 0.9, Math.max(1, s.outline * 0.6)));
-    return `<g fill="${s.ink}" stroke="${s.ink}" stroke-linejoin="round">${built.pieces.filter((p) => p.type !== 'mouth').map((p) => `<path d="${p.d}" stroke-width="${weight(p)}"/>`).join('')}</g>`;
+    const weight = (p) => r1(clamp(p.w * 0.12, 0.8, Math.max(1, s.outline * 0.45)));
+    return `<g fill="${env.iceInk}" stroke="${env.iceInk}" stroke-linejoin="round">${built.pieces.filter((p) => p.type !== 'mouth').map((p) => `<path d="${p.d}" stroke-width="${weight(p)}"/>`).join('')}</g>`;
   }
 
   /** The glow of the lights frozen inside the ice. */
@@ -648,13 +730,25 @@ const ParkSkinArt = (() => {
     return light.colors.map((color, k) => {
       const lit = light.lit ? s.castleGlow : 0;
       const body = mix(s.ice, color, lit * 0.8);
-      const deep = mix(mix(body, color, lit * 0.5), s.cliffDeep, 0.3);
-      return `<linearGradient id="skIce${k}" x1="0.25" y1="0" x2="0.6" y2="1">
-          <stop offset="0" stop-color="${mix(body, '#ffffff', 0.74)}"/>
-          <stop offset="0.3" stop-color="${mix(body, '#ffffff', 0.32)}"/>
-          <stop offset="0.7" stop-color="${mix(body, color, lit * 0.45)}"/>
-          <stop offset="1" stop-color="${deep}"/>
+      const deep = mix(mix(body, color, lit * 0.5), s.cliffDeep, 0.34);
+      const snow = env.capSnow;
+      // Ice is shaded as a round column: bright where the light strikes its left, deep on its right.
+      return `<linearGradient id="skIce${k}" x1="0" y1="0" x2="1" y2="0.18">
+          <stop offset="0" stop-color="${mix(body, deep, 0.35)}"/>
+          <stop offset="0.26" stop-color="${mix(body, '#ffffff', 0.46)}"/>
+          <stop offset="0.6" stop-color="${mix(body, deep, 0.12)}"/>
+          <stop offset="1" stop-color="${mix(deep, s.cliffDeep, 0.12)}"/>
         </linearGradient>
+        <radialGradient id="skTop${k}" cx="0.46" cy="0.42" r="0.6">
+          <stop offset="0" stop-color="${snow}"/>
+          <stop offset="0.78" stop-color="${snow}"/>
+          <stop offset="1" stop-color="${mix(snow, mix(s.shade, body, 0.4), 0.42)}"/>
+        </radialGradient>
+        <radialGradient id="skDome${k}" cx="0.5" cy="0.6" r="0.62" fx="0.34" fy="0.3">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset="0.5" stop-color="${snow}"/>
+          <stop offset="1" stop-color="${mix(snow, body, 0.5)}"/>
+        </radialGradient>
         <linearGradient id="skMouth${k}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="${mix(s.cliffDeep, s.ink, 0.55)}"/>
           <stop offset="0.6" stop-color="${mix(s.cliffDeep, light.lit ? color : s.ice, 0.3)}"/>
@@ -900,25 +994,38 @@ const ParkSkinArt = (() => {
     const { s } = env;
     const segs = [];
     const dots = [];
+    const areas = [];
     drawing.features.forEach((f) => {
       if (f.type === 'stamp') {
         const size = env.STAMP_SIZE[f.kind];
         if (STAMP_SPECIES[f.kind] || !size) return;
         const [sw, sh] = size.map((v) => v * f.scale);
         dots.push({ x: f.x, y: f.y + sh * 0.15, r: Math.max(sw, sh) * 0.62 });
+      } else if (f.type === 'path' && f.style === 'parking') {
+        const xs = f.points.map((q) => q.x);
+        const ys = f.points.map((q) => q.y);
+        areas.push({ pts: f.points, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
       } else if (f.type === 'path' && f.style !== 'ground') {
         let r = (f.width * s.trailScale) / 2 + 5;
-        if (f.style === 'wall') r = f.width * 0.9 + (f.width * 1.5 + 6) * s.castleHeight * 0.7;
-        else if (f.style === 'tubing') r = f.width / 2 + 10;
+        if (f.style === 'wall') r = wallHalf(Math.max(4, f.width)) * 1.6 + wallHeight(Math.max(4, f.width), s) * 0.5;
+        else if (f.style === 'tubing') r = f.width * 0.7 + 24;
+        else if (f.style === 'slide') r = f.width / 2 + 9;
         for (let i = 1; i < f.points.length; i += 1) segs.push({ a: f.points[i - 1], b: f.points[i], r });
       }
     });
-    return { segs, dots };
+    return { segs, dots, areas };
   }
 
   function blocked(block, x, y, pad, env) {
     for (const dot of block.dots) if (Math.hypot(x - dot.x, y - dot.y) < dot.r + pad) return true;
     for (const seg of block.segs) if (env.geo.distToSeg(x, y, seg.a, seg.b) < seg.r + pad) return true;
+    for (const area of block.areas) {
+      if (x < area.x0 - pad - 8 || x > area.x1 + pad + 8 || y < area.y0 - pad - 8 || y > area.y1 + pad + 8) continue;
+      if (env.geo.pointInPoly(x, y, area.pts)) return true;
+      for (let i = 0; i < area.pts.length; i += 1) {
+        if (env.geo.distToSeg(x, y, area.pts[i], area.pts[(i + 1) % area.pts.length]) < pad + 8) return true;
+      }
+    }
     return false;
   }
 
@@ -1926,7 +2033,7 @@ const ParkSkinArt = (() => {
     const creep = s.treeline * 80;
     const shore = shoreDistance(ctx);
     const top = treeLine(env);
-    const busy = block.segs.length + block.dots.length > 0;
+    const busy = block.segs.length + block.dots.length + block.areas.length > 0;
     const trees = [];
     let row = 0;
     for (let gy = f.y0 + dy * 0.4; gy < f.y1 + size * 0.6; gy += dy) {
@@ -2221,11 +2328,40 @@ const ParkSkinArt = (() => {
   /* ---------------------------- park attractions -------------------------- */
 
   const TUBES = ['#2f7fd8', '#e2483d', '#f2a73b', '#3aa66a', '#8a5ad6', '#22b3c4'];
+  const COATS = ['#e2483d', '#f2a73b', '#3d7fd6', '#3aa66a', '#8a5ad6', '#e86aa6', '#22b3c4', '#f2c14e'];
+  const FACES = ['#f4d7b5', '#e8b98f', '#c98d62', '#8a5a3c'];
+
+  /** A little figure in a winter coat. A few of them give the park its scale and its life. */
+  function folk(rand, x, y, more = {}) {
+    const size = 6.4 + rand() * 2;
+    return { type: 'folk', x, y, w: size * 0.5, h: size, size, lift: 0, coat: pick(rand, COATS), hat: pick(rand, COATS), face: pick(rand, FACES), ...more };
+  }
+
+  function folkMarkup(q, env) {
+    const ink = env.s.outline > 0 ? env.s.ink : '#2c241f';
+    const { x, size } = q;
+    const y = (q.at !== undefined ? q.at : q.y) - q.lift;
+    const w = size * 0.44;
+    const neck = y - size * 0.62;
+    const head = size * 0.2;
+    const line = r1(clamp(size * 0.09, 0.5, 0.9));
+    const carried = q.tube
+      ? `<circle cx="${r1(x + w * 0.9)}" cy="${r1(y - size * 0.34)}" r="${r1(size * 0.36)}" fill="${q.tube}" stroke="${ink}" stroke-width="${line}"/><circle cx="${r1(x + w * 0.9)}" cy="${r1(y - size * 0.34)}" r="${r1(size * 0.14)}" fill="${mix(q.tube, '#0a1626', 0.6)}"/>`
+      : '';
+    const blades = q.skater
+      ? `<ellipse cx="${r1(x)}" cy="${r1(y + size * 0.22)}" rx="${r1(w * 0.5)}" ry="${r1(size * 0.16)}" fill="${env.iceDeep}" opacity="0.3"/><path d="M${P(x - w * 0.55, y + 0.6)}h${r1(w * 0.5)}M${P(x + w * 0.1, y + 0.6 - q.skater * 0.8)}h${r1(w * 0.55)}" stroke="${ink}" stroke-width="0.8" stroke-linecap="round"/>`
+      : '';
+    return `${blades}${carried}<path d="M${P(x - w / 2, y)}L${P(x - w * 0.4, neck)}Q${P(x, neck - size * 0.12)} ${P(x + w * 0.4, neck)}L${P(x + w / 2, y)}Z" fill="${q.coat}" stroke="${ink}" stroke-width="${line}" stroke-linejoin="round"/>
+      <circle cx="${r1(x)}" cy="${r1(neck - head * 0.8)}" r="${r1(head)}" fill="${q.face}" stroke="${ink}" stroke-width="${line}"/>
+      <path d="M${P(x - head, neck - head * 0.9)}A${r1(head)} ${r1(head)} 0 0 1 ${P(x + head, neck - head * 0.9)}Z" fill="${q.hat}"/>`;
+  }
 
   /**
    * A tubing hill, drawn as one line from the top of the slope to the bottom.
-   * Lanes are carved down it, fenced along both sides, with a start gate and
-   * hay bales at the run-out.
+   * It starts narrow at a banner gate and opens out to a wide run-out. Lanes
+   * are carved down it over a couple of rollers, between snow berms and a
+   * fence hung with bunting. Beside it run the stairs back up, and at the
+   * bottom a pen of tubes.
    */
   function tubingHill(feature, env, out) {
     const { s, geo } = env;
@@ -2233,79 +2369,189 @@ const ParkSkinArt = (() => {
     const rand = rng(id ^ Math.imul(s.seed, 40503));
     const w = Math.max(24, feature.width);
     const points = geo.roundCorners(feature.points, 30);
-    const { samples, total } = resample(points, 8);
+    const { samples, total } = resample(points, 7);
     if (total < 24 || samples.length < 3) return;
+    const n = samples.length - 1;
     const lanes = clamp(Math.round(w / 15), 2, 10);
-    const lane = w / lanes;
-    const hill = ribbon(samples, w / 2, id, 0.18);
-    const side = (off) => samples.map((at) => ({ x: at.x + at.nx * off, y: at.y + at.ny * off }));
-    const first = samples[0];
-    const last = samples[samples.length - 1];
     const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
     const groove = mix(s.shade, s.cliff, 0.5);
+    const first = samples[0];
+    const last = samples[n];
+    // The hill is narrow at the start and opens out toward the run-out.
+    const halfAt = (u) => (w / 2) * (0.78 + 0.34 * Math.pow(u, 1.6));
+    // A point on the hill: i steps down it, v runs from its left edge (-1) to its right (1).
+    const on = (i, v, extra = 0) => {
+      const p = samples[i];
+      const off = v * halfAt(i / n) + Math.sign(v) * extra;
+      return { x: p.x + p.nx * off, y: p.y + p.ny * off };
+    };
+    const edge = (v, extra = 0) => samples.map((_, i) => on(i, v, extra));
+    // The run-out is a rounded bowl past the last lane.
+    const bowl = (grow) => {
+      const r = halfAt(1) + grow;
+      const pts = [];
+      for (let k = 1; k < 9; k += 1) {
+        const a = (k / 9) * Math.PI;
+        const across = Math.cos(a) * r;
+        const along = Math.sin(a) * r * 0.95;
+        pts.push({ x: last.x + last.nx * across + last.tx * along, y: last.y + last.ny * across + last.ty * along });
+      }
+      return pts;
+    };
+    const outline = (grow) => blob([
+      ...edge(-1, grow),
+      ...bowl(grow).reverse(),
+      ...edge(1, grow).reverse(),
+      { x: first.x - first.tx * (4 + grow), y: first.y - first.ty * (4 + grow) },
+    ]);
+    const hill = outline(0);
     const flat = [];
 
-    if (s.shadows > 0) out.shade.push(`<path d="${hill.d}" opacity="${r2(0.4 + s.shadows * 0.4)}" transform="translate(3 5)"/>`);
-    // The run-out fans wide at the bottom.
-    const fan = { x: last.x + last.tx * w * 0.2, y: last.y + last.ty * w * 0.2 };
-    const turn = (Math.atan2(last.ty, last.tx) * 180) / Math.PI;
-    const runout = `<ellipse cx="${r1(fan.x)}" cy="${r1(fan.y)}" rx="${r1(w * 0.5)}" ry="${r1(w * 0.66)}" transform="rotate(${r1(turn)} ${P(fan.x, fan.y)})"/>`;
-    flat.push(`<g fill="${mix(s.shade, s.cliff, 0.35)}" stroke="${mix(s.shade, s.cliff, 0.35)}" stroke-width="7" stroke-linejoin="round"><path d="${hill.d}"/>${runout}</g>`);
-    flat.push(`<g fill="${mix(s.snow, '#ffffff', 0.7)}"><path d="${hill.d}"/>${runout}</g>`);
-    // Each lane is a shallow chute: shaded down one side, bright berm between.
+    if (s.shadows > 0) out.shade.push(`<path d="${outline(7)}" opacity="${r2(0.4 + s.shadows * 0.4)}" transform="translate(3 5)"/>`);
+
+    // Snow berms: the banked edges, lumpy where the groomer has pushed them up.
+    flat.push(`<path d="${outline(7)}" fill="${mix(s.shade, s.cliff, 0.3)}"/>`);
+    let lumps = '';
+    [-1, 1].forEach((side) => {
+      for (let i = 0; i <= n; i += 1) {
+        if (rand() < 0.3) continue;
+        const q = on(i, side, 3 + rand() * 5);
+        const r = 3.5 + rand() * rand() * 7;
+        lumps += `<ellipse cx="${r1(q.x)}" cy="${r1(q.y)}" rx="${r1(r)}" ry="${r1(r * (0.6 + rand() * 0.25))}"/>`;
+      }
+    });
+    bowl(6).forEach((q) => {
+      const r = 5 + rand() * 6;
+      lumps += `<ellipse cx="${r1(q.x)}" cy="${r1(q.y)}" rx="${r1(r)}" ry="${r1(r * 0.7)}"/>`;
+    });
+    flat.push(`<g fill="${mix(s.shade, s.cliff, 0.3)}" transform="translate(1.2 2)">${lumps}</g><g fill="${env.capSnow}">${lumps}</g>`);
+
+    // The slope itself, bright at the top and cooler where it flattens out.
+    const hue = `skHill${out.defs.length}`;
+    out.defs.push(`<linearGradient id="${hue}" gradientUnits="userSpaceOnUse" x1="${r1(first.x)}" y1="${r1(first.y)}" x2="${r1(last.x)}" y2="${r1(last.y)}">
+        <stop offset="0" stop-color="#ffffff"/>
+        <stop offset="0.55" stop-color="${mix(s.snow, s.shade, 0.3)}"/>
+        <stop offset="1" stop-color="${mix(s.snow, s.shade, 0.75)}"/>
+      </linearGradient>`);
+    flat.push(`<path d="${hill}" fill="url(#${hue})"/>`);
+
+    // Lanes fan out with the hill and sway a little on the way down.
+    const phase = Array.from({ length: lanes + 1 }, () => rand() * Math.PI * 2);
+    const sway = (i, k) => (Math.sin((i / n) * Math.PI * 1.6 + phase[k]) * 0.07 * (i / n)) / lanes * 2;
+    const laneLine = (k, shift) => samples.map((_, i) => on(i, clamp((k / lanes) * 2 - 1 + shift + sway(i, Math.round(k)), -0.97, 0.97)));
+    const laneWide = (halfAt(0.5) * 2) / lanes;
     for (let k = 0; k < lanes; k += 1) {
-      const centre = (k + 0.5 - lanes / 2) * lane;
-      flat.push(`<path d="${line(side(centre - lane * 0.16))}" fill="none" stroke="${groove}" stroke-width="${r1(lane * 0.5)}" stroke-linecap="round" opacity="0.3"/>`);
+      flat.push(`<path d="${line(laneLine(k + 0.38, 0))}" fill="none" stroke="${groove}" stroke-width="${r1(laneWide * 0.46)}" stroke-linecap="round" opacity="0.26"/>`);
     }
     for (let k = 1; k < lanes; k += 1) {
-      const off = (k - lanes / 2) * lane;
-      flat.push(`<path d="${line(side(off))}" fill="none" stroke="${groove}" stroke-width="${r1(clamp(lane * 0.16, 1.4, 3))}" stroke-linecap="round"/>`);
-      flat.push(`<path d="${line(side(off - 1.1))}" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.9"/>`);
+      flat.push(`<path d="${line(laneLine(k, 0))}" fill="none" stroke="${groove}" stroke-width="${r1(clamp(laneWide * 0.15, 1.3, 2.8))}" stroke-linecap="round"/>
+        <path d="${line(laneLine(k, -0.012))}" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.9"/>`);
     }
-    // Safety fence down both sides.
-    [-1, 1].forEach((sign) => {
-      const rail = side(sign * (w / 2 + 5));
-      const posts = rail.filter((_, i) => i % 3 === 0).map((q) => `M${P(q.x, q.y)}v-5.5`).join('');
-      flat.push(`<path d="${line(rail.map((q) => ({ x: q.x, y: q.y - 4 })))}" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
-        <path d="${posts}" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="${line(rail.map((q) => ({ x: q.x, y: q.y - 4 })))}" fill="none" stroke="#3d7fd6" stroke-width="1.5" stroke-linecap="round"/>`);
+
+    // Rollers: humps across every lane that send the tubes airborne.
+    const rollers = [0.3 + rand() * 0.08, 0.52 + rand() * 0.08, 0.74 + rand() * 0.06].slice(0, total > 150 ? 3 : total > 80 ? 2 : 1);
+    rollers.forEach((u) => {
+      const i = clamp(Math.round(u * n), 1, n - 1);
+      const p = samples[i];
+      const a = on(i, -0.96);
+      const b = on(i, 0.96);
+      const bow = (dx) => `M${P(a.x + p.tx * dx, a.y + p.ty * dx)}Q${P((a.x + b.x) / 2 + p.tx * (dx + 5), (a.y + b.y) / 2 + p.ty * (dx + 5))} ${P(b.x + p.tx * dx, b.y + p.ty * dx)}`;
+      flat.push(`<path d="${bow(4.5)}" fill="none" stroke="${mix(s.shade, s.cliff, 0.55)}" stroke-width="4.5" stroke-linecap="round" opacity="0.6"/>
+        <path d="${bow(0)}" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>`);
     });
-    // Hay bales stop the tubes at the bottom.
-    const end = { x: last.x + last.tx * w * 0.78, y: last.y + last.ty * w * 0.78 };
+
+    // The stairs back up, cut into the snow beside the hill.
+    const stairSide = first.nx * -1 + first.ny * -0.3 < 0 ? -1 : 1;
+    const stairs = edge(stairSide, 17);
+    let treads = '';
+    stairs.forEach((q, i) => {
+      if (i % 2 || i === 0 || i === n) return;
+      const p = samples[i];
+      treads += `M${P(q.x - p.nx * 4, q.y - p.ny * 4)}L${P(q.x + p.nx * 4, q.y + p.ny * 4)}`;
+    });
+    flat.push(`<path d="${line(stairs)}" fill="none" stroke="${mix(s.shade, s.cliff, 0.6)}" stroke-width="11" stroke-linecap="round"/>
+      <path d="${line(stairs)}" fill="none" stroke="${mix(s.snow, s.shade, 0.8)}" stroke-width="8.5" stroke-linecap="round"/>
+      <path d="${treads}" fill="none" stroke="${mix(s.shade, s.cliffDeep, 0.45)}" stroke-width="1.4" stroke-linecap="round"/>`);
+
+    // A fence down both sides, hung with bunting.
+    [-1, 1].forEach((side) => {
+      const rail = edge(side, 9);
+      const raised = rail.map((q) => ({ x: q.x, y: q.y - 4.5 }));
+      const posts = rail.filter((_, i) => i % 3 === 0).map((q) => `M${P(q.x, q.y)}v-6`).join('');
+      let flags = '';
+      rail.forEach((q, i) => {
+        if (i % 3 !== 1 || i >= n) return;
+        const next = rail[i + 1];
+        flags += `<path d="M${P(q.x, q.y - 4.5)}L${P(next.x, next.y - 4.5)}L${P((q.x + next.x) / 2, (q.y + next.y) / 2 - 0.2)}Z" fill="${PENNANTS[(i + (side > 0 ? 2 : 0)) % PENNANTS.length]}"/>`;
+      });
+      flat.push(`<path d="${line(raised)}" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="${posts}" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="${line(raised)}" fill="none" stroke="#f7efe2" stroke-width="1.2" stroke-linecap="round"/>
+        ${flags}`);
+    });
+
+    // Hay bales ring the run-out.
+    const turn = (Math.atan2(last.ty, last.tx) * 180) / Math.PI;
     let bales = '';
-    const baleCount = clamp(Math.round(w / 13), 3, 12);
-    for (let i = 0; i < baleCount; i += 1) {
-      const t = (i + 0.5) / baleCount - 0.5;
-      const bx = end.x + last.nx * t * w * 0.95 - last.tx * Math.abs(t) * w * 0.5;
-      const by = end.y + last.ny * t * w * 0.95 - last.ty * Math.abs(t) * w * 0.5;
-      bales += `<rect x="${r1(bx - 4.5)}" y="${r1(by - 3.2)}" width="9" height="6.4" rx="1.6" transform="rotate(${r1(turn + 90 + (rand() - 0.5) * 24)} ${P(bx, by)})"/>`;
-    }
+    bowl(2).forEach((q, i) => {
+      if (i === 0 || i === 7) return;
+      bales += `<rect x="${r1(q.x - 4.6)}" y="${r1(q.y - 3.2)}" width="9.2" height="6.4" rx="1.6" transform="rotate(${r1(turn + 90 + (i - 3.5) * 22 + (rand() - 0.5) * 16)} ${P(q.x, q.y)})"/>`;
+    });
     flat.push(`<g fill="#e3b85a" stroke="${ink}" stroke-width="1">${bales}</g>`);
-    // Riders on their way down, and tubes stacked by the run-out.
+
+    // Riders on their way down.
     const tube = (x, y, r, rider) => {
       const color = pick(rand, TUBES);
       return `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r)}" fill="${color}" stroke="${ink}" stroke-width="${r1(Math.max(0.8, r * 0.22))}"/>
-        <circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r * 0.42)}" fill="${rider ? pick(rand, ['#f4d7b5', '#f2c14e', '#e86aa6', '#ffffff']) : mix(color, '#0a1626', 0.6)}"/>`;
+        <circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r * 0.42)}" fill="${rider ? pick(rand, COATS) : mix(color, '#0a1626', 0.6)}"/>`;
     };
+    const r = clamp(laneWide * 0.3, 2.6, 5.5);
     let tubes = '';
-    const r = clamp(lane * 0.3, 2.6, 5.5);
     for (let k = 0; k < lanes; k += 1) {
       const riders = rand() < 0.75 ? 1 + Math.floor(rand() * 2) : 0;
-      for (let i = 0; i < riders; i += 1) {
-        const at = samples[Math.floor((0.12 + rand() * 0.8) * (samples.length - 1))];
-        const off = (k + 0.5 - lanes / 2) * lane;
-        const x = at.x + at.nx * off;
-        const y = at.y + at.ny * off;
-        tubes += `<path d="M${P(x - at.tx * r * 1.2, y - at.ty * r * 1.2)}L${P(x - at.tx * r * 4, y - at.ty * r * 4)}" stroke="${groove}" stroke-width="${r1(r * 0.9)}" stroke-linecap="round" opacity="0.5"/>${tube(x, y, r, true)}`;
+      const path = laneLine(k + 0.5, 0);
+      for (let j = 0; j < riders; j += 1) {
+        const i = clamp(Math.floor((0.1 + rand() * 0.85) * n), 1, n);
+        const p = samples[i];
+        const q = path[i];
+        tubes += `<path d="M${P(q.x - p.tx * r * 1.2, q.y - p.ty * r * 1.2)}L${P(q.x - p.tx * r * 4.5, q.y - p.ty * r * 4.5)}" stroke="${groove}" stroke-width="${r1(r * 0.9)}" stroke-linecap="round" opacity="0.5"/>${tube(q.x, q.y, r, true)}`;
+        if (rand() < 0.3) tubes += tube(q.x - p.tx * r * 2.1, q.y - p.ty * r * 2.1, r, true);
       }
     }
-    const pile = { x: fan.x + last.nx * w * 0.72, y: fan.y + last.ny * w * 0.72 };
-    for (let i = 0; i < 4 + Math.floor(rand() * 5); i += 1) {
-      tubes += tube(pile.x + (rand() - 0.5) * r * 5, pile.y + (rand() - 0.5) * r * 3.4, r, false);
-    }
     flat.push(tubes);
+
+    // A pen of spare tubes by the foot of the stairs.
+    const foot = stairs[n];
+    const pen = { x: foot.x + last.tx * 16 + last.nx * stairSide * 8, y: foot.y + last.ty * 16 + last.ny * stairSide * 8 };
+    let stack = '';
+    for (let j = 0; j < 7 + Math.floor(rand() * 5); j += 1) {
+      const px = pen.x + (rand() - 0.5) * 20;
+      const py = pen.y + (rand() - 0.5) * 12;
+      const high = 1 + Math.floor(rand() * 3);
+      for (let t = 0; t < high; t += 1) stack += tube(px, py - t * 2.6, r + 0.6, false);
+    }
+    flat.push(`<ellipse cx="${r1(pen.x)}" cy="${r1(pen.y + 1)}" rx="17" ry="10.5" fill="${mix(s.snow, s.shade, 0.5)}"/>
+      <ellipse cx="${r1(pen.x)}" cy="${r1(pen.y + 1)}" rx="17" ry="10.5" fill="none" stroke="${ink}" stroke-width="1.6" stroke-dasharray="1.6 5" stroke-linecap="round"/>
+      ${stack}`);
     out.flat.push(`<g>${flat.join('')}</g>`);
-    out.posts.push({ type: 'gate', x: first.x, y: first.y + Math.abs(first.nx) * w * 0.12, w, h: 20, at: first, span: w, color: pick(rand, ['#e2483d', '#3d7fd6', '#f2a73b']) });
+
+    // The start gate, a queue at the top, climbers on the stairs, and lights for after dark.
+    out.posts.push({ type: 'gate', x: first.x, y: first.y + Math.abs(first.nx) * w * 0.12, w, h: 20, at: first, span: halfAt(0) * 2, color: pick(rand, ['#e2483d', '#3d7fd6', '#f2a73b']) });
+    for (let j = 0; j < 3 + Math.floor(rand() * 3); j += 1) {
+      const back = 6 + rand() * 12;
+      const across = (rand() - 0.5) * halfAt(0) * 1.6;
+      out.posts.push(folk(rand, first.x - first.tx * back + first.nx * across, first.y - first.ty * back + first.ny * across, { tube: rand() < 0.7 ? pick(rand, TUBES) : null }));
+    }
+    for (let j = 0; j < clamp(Math.round(total / 55), 1, 6); j += 1) {
+      const q = stairs[clamp(Math.floor((0.12 + rand() * 0.8) * n), 1, n - 1)];
+      out.posts.push(folk(rand, q.x + (rand() - 0.5) * 3, q.y + 1.5, { tube: pick(rand, TUBES) }));
+    }
+    [[2, -stairSide, 20], [n - 2, stairSide, 20]].forEach(([i, side, off]) => {
+      const q = on(clamp(i, 0, n), side, off);
+      if (!env.onSnow(env.ctx, q.x, q.y, 4)) return;
+      out.posts.push(lanternPost(q.x, q.y, 17, false));
+      out.pools.push({ x: q.x, y: q.y - 2, r: 36, aurora: false });
+    });
   }
 
   /** The start gate across the top of a tubing hill. */
@@ -2315,15 +2561,22 @@ const ParkSkinArt = (() => {
     const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
     const a = { x: at.x + at.nx * (span / 2 + 3), y: at.y + at.ny * (span / 2 + 3) };
     const b = { x: at.x - at.nx * (span / 2 + 3), y: at.y - at.ny * (span / 2 + 3) };
-    const rise = clamp(span * 0.2, 12, 24);
-    const deck = poly([pt(a.x - at.tx * 7, a.y - at.ty * 7), pt(b.x - at.tx * 7, b.y - at.ty * 7), pt(b.x + at.tx * 3, b.y + at.ty * 3), pt(a.x + at.tx * 3, a.y + at.ty * 3)]);
-    const banner = `M${P(a.x, a.y - rise)}Q${P((a.x + b.x) / 2, (a.y + b.y) / 2 - rise + 3.5)} ${P(b.x, b.y - rise)}L${P(b.x, b.y - rise + 5)}Q${P((a.x + b.x) / 2, (a.y + b.y) / 2 - rise + 8.5)} ${P(a.x, a.y - rise + 5)}Z`;
+    const rise = clamp(span * 0.24, 13, 26);
+    const deck = poly([pt(a.x - at.tx * 14, a.y - at.ty * 14), pt(b.x - at.tx * 14, b.y - at.ty * 14), pt(b.x + at.tx * 3, b.y + at.ty * 3), pt(a.x + at.tx * 3, a.y + at.ty * 3)]);
+    let boards = '';
+    for (let k = 1; k < 6; k += 1) {
+      const m = between(a, b, k / 6);
+      boards += `M${P(m.x - at.tx * 14, m.y - at.ty * 14)}L${P(m.x + at.tx * 3, m.y + at.ty * 3)}`;
+    }
+    const banner = `M${P(a.x, a.y - rise)}Q${P((a.x + b.x) / 2, (a.y + b.y) / 2 - rise + 3.5)} ${P(b.x, b.y - rise)}L${P(b.x, b.y - rise + 5.5)}Q${P((a.x + b.x) / 2, (a.y + b.y) / 2 - rise + 9)} ${P(a.x, a.y - rise + 5.5)}Z`;
+    const cap = (q) => `<ellipse cx="${r1(q.x)}" cy="${r1(q.y - rise - 3)}" rx="2.6" ry="1.7" fill="${env.capSnow}" stroke="${ink}" stroke-width="0.7"/>`;
     return `<path d="${deck}" fill="#b98a58" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>
-      <path d="M${P(a.x, a.y)}V${r1(a.y - rise - 2)}M${P(b.x, b.y)}V${r1(b.y - rise - 2)}" stroke="${ink}" stroke-width="3.2" stroke-linecap="round"/>
-      <path d="M${P(a.x, a.y)}V${r1(a.y - rise - 2)}M${P(b.x, b.y)}V${r1(b.y - rise - 2)}" stroke="#8a623f" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="${boards}" stroke="#7d5434" stroke-width="0.8" opacity="0.6"/>
+      <path d="M${P(a.x, a.y)}V${r1(a.y - rise - 2)}M${P(b.x, b.y)}V${r1(b.y - rise - 2)}" stroke="${ink}" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M${P(a.x, a.y)}V${r1(a.y - rise - 2)}M${P(b.x, b.y)}V${r1(b.y - rise - 2)}" stroke="#8a623f" stroke-width="1.8" stroke-linecap="round"/>
       <path d="${banner}" fill="${gate.color}" stroke="${ink}" stroke-width="1.1" stroke-linejoin="round"/>
-      <circle cx="${r1(a.x)}" cy="${r1(a.y - rise - 3)}" r="1.9" fill="${env.capSnow}" stroke="${ink}" stroke-width="0.7"/>
-      <circle cx="${r1(b.x)}" cy="${r1(b.y - rise - 3)}" r="1.9" fill="${env.capSnow}" stroke="${ink}" stroke-width="0.7"/>`;
+      <path d="M${P(lerp(a.x, b.x, 0.2), lerp(a.y, b.y, 0.2) - rise + 4.4)}Q${P((a.x + b.x) / 2, (a.y + b.y) / 2 - rise + 6.6)} ${P(lerp(a.x, b.x, 0.8), lerp(a.y, b.y, 0.8) - rise + 4.4)}" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" opacity="0.85"/>
+      ${cap(a)}${cap(b)}`;
   }
 
   /** A horse and sleigh waiting at the station. Rotation past a quarter turn faces it left. */
@@ -2341,6 +2594,7 @@ const ParkSkinArt = (() => {
         h: sh,
         u: sw / 120,
         left: turn > 90 && turn < 270,
+        horse: true,
         coat: pick(rand, ['#7a4b2e', '#5a3a26', '#9c6b45', '#3f3a3a', '#c9b9a0']),
         paint: pick(rand, ['#b3342c', '#2f6f4f', '#2f5fae', '#8c2f5a']),
         rug: pick(rand, ['#2f6f4f', '#b3342c', '#f2c14e', '#3d7fd6']),
@@ -2351,34 +2605,42 @@ const ParkSkinArt = (() => {
   function sleighMarkup(item, env) {
     const { s } = env;
     const { u } = item;
+    const horsed = item.horse !== false;
     const ink = s.outline > 0 ? s.ink : '#2c241f';
     const dark = mix(item.coat, '#150d08', 0.55);
-    const q = (x, y) => P(x * u, y * u);
+    // A sleigh parked on its own sits centred on its spot.
+    const shift = horsed ? 0 : 27;
+    const q = (x, y) => P((x + shift) * u, y * u);
     const body = `M${q(-50, -7)}Q${q(-55, -27)} ${q(-41, -29)}L${q(-37, -17)}L${q(-14, -17)}Q${q(-7, -19)} ${q(-4, -31)}L${q(1, -29)}Q${q(-1, -12)} ${q(-9, -7)}Z`;
-    const runner = `M${q(-54, -1)}H${r1(-6 * u)}Q${q(6, -1)} ${q(5, -13)}`;
+    const runner = `M${q(-54, -1)}L${q(-6, -1)}Q${q(6, -1)} ${q(5, -13)}`;
+    const struts = `M${q(-40, -7)}L${q(-42, -1)}M${q(-16, -7)}L${q(-14, -1)}`;
     const horse = `M${q(13, -30)}Q${q(27, -35)} ${q(40, -30)}L${q(47, -44)}Q${q(52, -50)} ${q(57, -46)}L${q(61, -39)}Q${q(58, -35)} ${q(53, -38)}L${q(46, -24)}Q${q(45, -13)} ${q(40, -14)}Q${q(27, -10)} ${q(15, -14)}Q${q(10, -21)} ${q(13, -30)}Z`;
     const legs = `M${q(18, -15)}L${q(15, -1)}M${q(23, -14)}L${q(25, -1)}M${q(37, -14)}L${q(34, -1)}M${q(42, -15)}L${q(45, -1)}`;
-    const weight = r1(clamp(u * 2.2, 1, Math.max(1, s.outline * 0.6)));
+    const shaft = `M${q(-4, -15)}L${q(15, -22)}`;
+    const weight = r1(clamp(u * 2.2, 0.8, Math.max(1, s.outline * 0.6)));
     const silhouette = s.outline > 0
-      ? `<path d="${body}${horse}" fill="${ink}" stroke="${ink}" stroke-width="${weight}" stroke-linejoin="round"/>
-        <path d="${legs}${runner}M${q(-4, -15)}L${q(15, -22)}M${q(-40, -7)}L${q(-42, -1)}M${q(-16, -7)}L${q(-14, -1)}" fill="none" stroke="${ink}" stroke-width="${r1(u * 2.6 + weight)}" stroke-linecap="round"/>`
+      ? `<path d="${body}${horsed ? horse : ''}" fill="${ink}" stroke="${ink}" stroke-width="${weight}" stroke-linejoin="round"/>
+        <path d="${horsed ? legs + shaft : ''}${runner}${struts}" fill="none" stroke="${ink}" stroke-width="${r1(u * 2.6 + weight)}" stroke-linecap="round"/>`
       : '';
-    return `<g transform="translate(${P(item.x, item.y)})${item.left ? ' scale(-1 1)' : ''}">
-      ${silhouette}
-      <path d="M${q(-4, -15)}L${q(15, -22)}" stroke="${dark}" stroke-width="${r1(u * 1.5)}" stroke-linecap="round"/>
-      <path d="M${q(-40, -7)}L${q(-42, -1)}M${q(-16, -7)}L${q(-14, -1)}" stroke="#c9a04a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
+    const sleigh = `<path d="${struts}" stroke="#c9a04a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
       <path d="${runner}" fill="none" stroke="#c9a04a" stroke-width="${r1(u * 2.2)}" stroke-linecap="round"/>
       <path d="${body}" fill="${item.paint}"/>
-      <path d="M${q(-48, -12)}H${r1(-10 * u)}" stroke="#f2d27a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
-      <path d="M${q(-36, -17)}Q${q(-25, -24)} ${q(-15, -17)}Z" fill="${item.rug}"/>
+      <path d="M${q(-48, -12)}L${q(-10, -12)}" stroke="#f2d27a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
+      <path d="M${q(-36, -17)}Q${q(-25, -24)} ${q(-15, -17)}Z" fill="${item.rug}"/>`;
+    const animal = horsed
+      ? `<path d="${shaft}" stroke="${dark}" stroke-width="${r1(u * 1.5)}" stroke-linecap="round"/>
       <path d="${legs}" fill="none" stroke="${dark}" stroke-width="${r1(u * 2.6)}" stroke-linecap="round"/>
       <path d="${horse}" fill="${item.coat}"/>
       <path d="M${q(13, -29)}Q${q(5, -24)} ${q(7, -12)}" fill="none" stroke="${dark}" stroke-width="${r1(u * 2.4)}" stroke-linecap="round"/>
       <path d="M${q(41, -31)}L${q(48, -45)}" stroke="${dark}" stroke-width="${r1(u * 2.6)}" stroke-linecap="round"/>
       <path d="M${q(22, -32)}Q${q(27, -36)} ${q(34, -31)}L${q(35, -20)}Q${q(28, -16)} ${q(21, -20)}Z" fill="${item.rug}"/>
       <path d="M${q(41, -29)}L${q(45, -17)}" stroke="#b3342c" stroke-width="${r1(u * 2)}" stroke-linecap="round"/>
-      <circle cx="${r1(56 * u)}" cy="${r1(-44 * u)}" r="${r1(Math.max(0.5, u * 1.1))}" fill="${ink}"/>
-      <ellipse cx="0" cy="${r1(u)}" rx="${r1(62 * u)}" ry="${r1(4 * u)}" fill="${env.bankSnow}"/>
+      <circle cx="${r1(56 * u)}" cy="${r1(-44 * u)}" r="${r1(Math.max(0.5, u * 1.1))}" fill="${ink}"/>`
+      : '';
+    const span = horsed ? 62 : 30;
+    return `<g transform="translate(${P(item.x, item.y)})${item.left ? ' scale(-1 1)' : ''}">
+      ${silhouette}${sleigh}${animal}
+      <ellipse cx="0" cy="${r1(u)}" rx="${r1(span * u)}" ry="${r1(4 * u)}" fill="${env.bankSnow}"/>
     </g>`;
   }
 
@@ -2465,6 +2727,453 @@ const ParkSkinArt = (() => {
       <ellipse cx="${r1(x)}" cy="${r1(y + 0.4)}" rx="${r1(r0 * 1.2)}" ry="${r1(r0 * 0.3)}" fill="${env.bankSnow}"/>`;
   }
 
+  /* ------------------------------- ice slides ----------------------------- */
+
+  const SLIDE_LOOKS = {
+    single: { lanes: 1, covered: false },
+    double: { lanes: 2, covered: false },
+    'single-covered': { lanes: 1, covered: true },
+    'double-covered': { lanes: 2, covered: true },
+  };
+
+  /**
+   * An ice slide inside the castle, drawn from its top to its bottom. It leaves
+   * from a round ice platform, rides down a bank of ice hung with icicles, and
+   * runs out onto the snow. `look` picks one lane or two, open or roofed over
+   * with ice. It is cut into short lengths so that castle walls in front of it
+   * and behind it overlap it properly.
+   */
+  function iceSlide(feature, env, out) {
+    const { s, geo } = env;
+    const look = SLIDE_LOOKS[feature.look] || SLIDE_LOOKS.single;
+    const id = hashStr(feature.id);
+    const rand = rng(id ^ Math.imul(s.seed, 40503));
+    const w = Math.max(feature.width, look.lanes * 7, 6);
+    const points = geo.roundCorners(feature.points, 20);
+    const { samples, total } = resample(points, 5);
+    if (total < 16 || samples.length < 4) return;
+    const n = samples.length - 1;
+    const tint = env.light.index(samples[0].x, samples[0].y);
+    const high = clamp(total * 0.2, 9, 30) * Math.pow(s.castleHeight, 0.6);
+    // The slide starts at the height of its platform and comes down to the snow.
+    const lift = (i) => high * Math.pow(1 - i / n, 1.25);
+    const rail = (i, side, up = 0) => {
+      const p = samples[i];
+      return { x: p.x + p.nx * side * (w / 2), y: p.y + p.ny * side * (w / 2) - lift(i) - up };
+    };
+    const ground = (i, side) => {
+      const p = samples[i];
+      return { x: p.x + p.nx * side * (w / 2), y: p.y + p.ny * side * (w / 2) };
+    };
+    const ice = mix(s.ice, '#ffffff', 0.25);
+    const deep = mix(s.ice, s.cliffDeep, 0.4);
+    const run = (from, to, make) => {
+      const pts = [];
+      for (let i = from; i <= to; i += 1) pts.push(make(i));
+      return pts;
+    };
+    const path = (pts) => pts.map((q, i) => `${i ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
+    const band = (a, b) => `${path(a)}${path(b.slice().reverse()).replace('M', 'L')}Z`;
+    // The roof stops short of both ends, so riders can be seen going in and coming out.
+    const roofed = (i) => look.covered && i >= Math.round(n * 0.16) && i <= Math.round(n * 0.8);
+    const arch = w * 0.8;
+
+    const step = 3;
+    for (let from = 0; from < n; from += step) {
+      const to = Math.min(n, from + step);
+      const L = run(from, to, (i) => rail(i, 1));
+      const R = run(from, to, (i) => rail(i, -1));
+      const parts = [];
+      const ink = [];
+      // The bank of ice the slide rides on, seen wherever it faces south.
+      [1, -1].forEach((side) => {
+        const face = band(run(from, to, (i) => rail(i, side)), run(from, to, (i) => ground(i, side)));
+        ink.push(face);
+        parts.push(`<path d="${face}" fill="url(#skIce${tint})" stroke="${deep}" stroke-width="0.5" stroke-linejoin="round"/>`);
+      });
+      const bed = band(L, R);
+      ink.push(bed);
+      // Icicles under the lip, where the bank stands tall enough to hang them.
+      let hang = '';
+      for (let i = from; i < to; i += 1) {
+        const drop = lift(i);
+        if (drop < 5) continue;
+        const p = samples[i];
+        const side = p.ny >= 0 ? 1 : -1;
+        const q = rail(i, side);
+        const len = Math.min(drop * 0.75, 2.5 + rand() * rand() * 9);
+        hang += `M${P(q.x - 0.9, q.y)}L${P(q.x + 0.2, q.y + len)}L${P(q.x + 1.1, q.y)}Z`;
+        if (rand() < 0.5) {
+          const q2 = rail(i, side);
+          hang += `M${P(q2.x + 1.6, q2.y)}L${P(q2.x + 2.4, q2.y + len * 0.5)}L${P(q2.x + 3.2, q2.y)}Z`;
+        }
+      }
+      if (hang) parts.push(`<path d="${hang}" fill="${env.icicle}" stroke="${env.iceEdge}" stroke-width="0.4" stroke-linejoin="round"/>`);
+      // The polished trough, with a raised lip of ice down each side.
+      parts.push(`<path d="${bed}" fill="${ice}" stroke="${ice}" stroke-width="0.6" stroke-linejoin="round"/>`);
+      const lane = (off, width, color, opacity) => `<path d="${path(run(from, to, (i) => {
+        const p = samples[i];
+        return { x: p.x + p.nx * off, y: p.y + p.ny * off - lift(i) };
+      }))}" fill="none" stroke="${color}" stroke-width="${r1(width)}" stroke-linecap="round" opacity="${opacity}"/>`;
+      for (let k = 0; k < look.lanes; k += 1) {
+        const centre = ((k + 0.5) / look.lanes - 0.5) * w;
+        const wide = w / look.lanes;
+        parts.push(lane(centre, wide * 0.62, mix(s.ice, s.cliffDeep, 0.22), 0.55));
+        parts.push(lane(centre - wide * 0.12, wide * 0.16, '#ffffff', 0.85));
+      }
+      if (look.lanes === 2) parts.push(lane(0, clamp(w * 0.1, 1.2, 2.4), '#ffffff', 1));
+      parts.push(`<path d="${path(L)}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.14, 1.4, 3))}" stroke-linecap="round"/>
+        <path d="${path(R)}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.14, 1.4, 3))}" stroke-linecap="round"/>`);
+      if (roofed(from) && roofed(to)) {
+        // A vault of clear ice over the trough, ribbed where each block was frozen on.
+        const A = run(from, to, (i) => {
+          const p = samples[i];
+          return { x: p.x, y: p.y - lift(i) - arch };
+        });
+        const far = band(L.map((q) => ({ x: q.x, y: q.y })), A);
+        const near = band(R, A);
+        ink.push(far, near);
+        parts.push(`<path d="${far}" fill="${mix(s.ice, '#ffffff', 0.55)}" fill-opacity="0.78" stroke="${mix(s.ice, '#ffffff', 0.55)}" stroke-width="0.5"/>
+          <path d="${near}" fill="${mix(s.ice, s.cliffDeep, 0.12)}" fill-opacity="0.7" stroke="${mix(s.ice, s.cliffDeep, 0.12)}" stroke-width="0.5"/>
+          <path d="${path(A)}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.12, 1.2, 2.4))}" stroke-linecap="round"/>`);
+        let ribs = '';
+        for (let i = from; i <= to; i += 1) {
+          if (i % 2) continue;
+          const a = rail(i, 1);
+          const b = rail(i, -1);
+          const top = { x: samples[i].x, y: samples[i].y - lift(i) - arch };
+          ribs += `M${P(a.x, a.y)}Q${P(lerp(a.x, top.x, 0.2), top.y)} ${P(top.x, top.y)}Q${P(lerp(b.x, top.x, 0.2), top.y)} ${P(b.x, b.y)}`;
+        }
+        if (ribs) parts.push(`<path d="${ribs}" fill="none" stroke="#ffffff" stroke-width="0.9" opacity="0.75"/>`);
+      }
+      let front = -Infinity;
+      for (let i = from; i <= to; i += 1) front = Math.max(front, samples[i].y + Math.abs(samples[i].ny) * (w / 2));
+      const mid = samples[Math.floor((from + to) / 2)];
+      out.inks.push({ d: ink.join(''), w });
+      out.posts.push({ type: 'slide', x: mid.x, y: front, w, h: lift(from), body: parts.join('') });
+    }
+
+    // The platform riders leave from: a round turret as tall as the slide's start.
+    const start = samples[0];
+    const R = Math.max(w * 0.85, 7);
+    const centre = { x: start.x - start.tx * R * 0.7, y: start.y - start.ty * R * 0.7 };
+    const tower = turret(rand, centre.x, centre.y, R, high, env, { flare: 0.14 + rand() * 0.14, feet: 4 });
+    tower.forEach((piece) => { if (piece.top) piece.ring = true; });
+    out.ice.push(...tower);
+    const deck = centre.y + R * 1.5 * SQUASH + 0.02;
+    for (let j = 0; j < 1 + Math.floor(rand() * 2); j += 1) {
+      out.posts.push(folk(rand, centre.x + (rand() - 0.5) * R, centre.y + (rand() - 0.5) * R * 0.5, { lift: high, y: deck + j * 0.001, at: centre.y + (rand() - 0.5) * R * 0.5 }));
+    }
+    // Someone on the way down, where the slide is open to the sky.
+    if (!look.covered || rand() < 0.5) {
+      const i = look.covered ? Math.round(n * 0.9) : clamp(Math.round((0.35 + rand() * 0.4) * n), 1, n - 1);
+      const p = samples[i];
+      const off = look.lanes === 2 ? (rand() < 0.5 ? -1 : 1) * w * 0.25 : 0;
+      const gy = p.y + p.ny * off;
+      const from = Math.floor(i / step) * step;
+      let front = -Infinity;
+      for (let j = from; j <= Math.min(n, from + step); j += 1) front = Math.max(front, samples[j].y + Math.abs(samples[j].ny) * (w / 2));
+      out.posts.push(folk(rand, p.x + p.nx * off, gy, { lift: lift(i), y: front + 0.01, at: gy + 2.4, tube: pick(rand, TUBES) }));
+    }
+    // The run-out: a fan of polished ice and the snow the riders plough into.
+    const end = samples[n];
+    const turn = (Math.atan2(end.ty, end.tx) * 180) / Math.PI;
+    const fan = { x: end.x + end.tx * w * 0.5, y: end.y + end.ty * w * 0.5 };
+    const heap = { x: end.x + end.tx * w * 1.25, y: end.y + end.ty * w * 1.25 };
+    out.flat.push(`<g>
+      <ellipse cx="${r1(fan.x)}" cy="${r1(fan.y)}" rx="${r1(w * 0.85)}" ry="${r1(w * 0.62)}" transform="rotate(${r1(turn)} ${P(fan.x, fan.y)})" fill="${ice}" stroke="${deep}" stroke-width="0.8"/>
+      <ellipse cx="${r1(fan.x - w * 0.12)}" cy="${r1(fan.y - w * 0.08)}" rx="${r1(w * 0.4)}" ry="${r1(w * 0.2)}" transform="rotate(${r1(turn)} ${P(fan.x, fan.y)})" fill="#ffffff" opacity="0.7"/>
+      <ellipse cx="${r1(heap.x + 1)}" cy="${r1(heap.y + 1.6)}" rx="${r1(w * 0.72)}" ry="${r1(w * 0.42)}" fill="${mix(s.shade, s.cliff, 0.3)}"/>
+      <ellipse cx="${r1(heap.x)}" cy="${r1(heap.y)}" rx="${r1(w * 0.72)}" ry="${r1(w * 0.42)}" fill="${env.capSnow}"/>
+    </g>`);
+  }
+
+  /** One dark outline under every slide, so it shows round the whole run and never between its lengths. */
+  function slideInk(out, env) {
+    const { s } = env;
+    if (s.outline <= 0 || !out.inks.length) return '';
+    return `<g fill="${env.iceInk}" stroke="${env.iceInk}" stroke-linejoin="round">${out.inks.map((k) => `<path d="${k.d}" stroke-width="${r1(clamp(k.w * 0.1, 0.9, Math.max(1, s.outline * 0.45)))}"/>`).join('')}</g>`;
+  }
+
+  /* ------------------------------ parking lots ---------------------------- */
+
+  /** The outline of an area, its corners eased, with the questions painters ask of it. */
+  function areaShape(feature, env) {
+    let pts = feature.points.map((q) => ({ x: q.x, y: q.y }));
+    for (let round = 0; round < 2; round += 1) {
+      const next = [];
+      pts.forEach((q, i) => {
+        const r = pts[(i + 1) % pts.length];
+        next.push({ x: lerp(q.x, r.x, 0.25), y: lerp(q.y, r.y, 0.25) }, { x: lerp(q.x, r.x, 0.75), y: lerp(q.y, r.y, 0.75) });
+      });
+      pts = next;
+    }
+    const xs = pts.map((q) => q.x);
+    const ys = pts.map((q) => q.y);
+    const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    let twice = 0;
+    let cx = 0;
+    let cy = 0;
+    pts.forEach((q, i) => {
+      const r = pts[(i + 1) % pts.length];
+      const cross = q.x * r.y - r.x * q.y;
+      twice += cross;
+      cx += (q.x + r.x) * cross;
+      cy += (q.y + r.y) * cross;
+    });
+    const inside = (x, y) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1 && env.geo.pointInPoly(x, y, pts);
+    const fromEdge = (x, y) => {
+      let best = Infinity;
+      pts.forEach((q, i) => { best = Math.min(best, env.geo.distToSeg(x, y, q, pts[(i + 1) % pts.length])); });
+      return best;
+    };
+    let centre = Math.abs(twice) > 1 ? { x: cx / (3 * twice), y: cy / (3 * twice) } : { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
+    if (!inside(centre.x, centre.y)) centre = null;
+    let around = 0;
+    pts.forEach((q, i) => { around += Math.hypot(pts[(i + 1) % pts.length].x - q.x, pts[(i + 1) % pts.length].y - q.y); });
+    return { pts, d: blob(pts), box, area: Math.abs(twice) / 2, around, inside, fromEdge, centre };
+  }
+
+  /** Spots inside an area, clear of its edge and of each other. */
+  function spotsIn(shape, rand, count, pad, apart) {
+    const out = [];
+    const { x0, y0, x1, y1 } = shape.box;
+    for (let tries = 0; out.length < count && tries < count * 30; tries += 1) {
+      const x = x0 + rand() * (x1 - x0);
+      const y = y0 + rand() * (y1 - y0);
+      if (!shape.inside(x, y) || shape.fromEdge(x, y) < pad) continue;
+      if (out.some((q) => Math.hypot(q.x - x, (q.y - y) * 1.3) < apart)) continue;
+      out.push({ x, y });
+    }
+    return out;
+  }
+
+  /** Points set evenly round an area's edge. */
+  function alongEdge(shape, gap) {
+    const count = Math.max(4, Math.round(shape.around / gap));
+    const out = [];
+    let want = 0;
+    let walked = 0;
+    const step = shape.around / count;
+    shape.pts.forEach((q, i) => {
+      const r = shape.pts[(i + 1) % shape.pts.length];
+      const len = Math.hypot(r.x - q.x, r.y - q.y);
+      while (want <= walked + len && out.length < count) {
+        const t = len ? (want - walked) / len : 0;
+        out.push({ x: lerp(q.x, r.x, t), y: lerp(q.y, r.y, t), i: out.length });
+        want += step;
+      }
+      walked += len;
+    });
+    return out;
+  }
+
+  /** A yard of parked sleighs: the car park, as a fairy tale would have it. */
+  function sleighYard(shape, env, out, rand, tag) {
+    const { s } = env;
+    const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
+    const yard = mix(s.trail, s.snow, 0.5);
+    const flat = [];
+    if (s.shadows > 0) out.shade.push(`<path d="${shape.d}" opacity="${r2(0.3 + s.shadows * 0.3)}" transform="translate(2 3)"/>`);
+    flat.push(`<path d="${shape.d}" fill="${yard}" stroke="${mix(s.trail, '#6b4a30', 0.35)}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="${shape.d}" fill="none" stroke="${mix(s.snow, '#ffffff', 0.5)}" stroke-width="5" stroke-linejoin="round" opacity="0.55" clip-path="url(#${tag})"/>`);
+
+    // Sleighs stand in rows, each row facing the other way, with the tracks they came in on.
+    const rowGap = 20;
+    const colGap = 27;
+    let ruts = '';
+    let row = 0;
+    for (let y = shape.box.y0 + 13; y < shape.box.y1 - 3; y += rowGap) {
+      row += 1;
+      ruts += `M${P(shape.box.x0, y + 1.5)}H${r1(shape.box.x1)}M${P(shape.box.x0, y + 4.5)}H${r1(shape.box.x1)}`;
+      for (let x = shape.box.x0 + 10 + (row % 2) * 9; x < shape.box.x1 - 6; x += colGap) {
+        const px = x + (rand() - 0.5) * 5;
+        const py = y + (rand() - 0.5) * 3;
+        const roll = rand();
+        const paint = pick(rand, ['#b3342c', '#2f6f4f', '#2f5fae', '#8c2f5a', '#c9862b', '#5b4a9c', '#1f8a8a']);
+        const rug = pick(rand, ['#2f6f4f', '#b3342c', '#f2c14e', '#3d7fd6', '#e86aa6']);
+        const coat = pick(rand, ['#7a4b2e', '#5a3a26', '#9c6b45', '#3f3a3a', '#c9b9a0']);
+        if (!shape.inside(px, py) || shape.fromEdge(px, py) < 11) continue;
+        if (roll < 0.12) continue;
+        if (roll < 0.19) {
+          out.posts.push({ type: 'bales', x: px, y: py + 2, w: 12, h: 8, turn: rand() });
+          continue;
+        }
+        const horse = roll > 0.86 && shape.inside(px + 16, py) && shape.inside(px - 16, py);
+        out.posts.push({ type: 'sleigh', x: px, y: py + 4, w: horse ? 34 : 16, h: 13, u: 0.29 + rand() * 0.04, left: row % 2 === 0, horse, coat, paint, rug });
+        if (horse) x += colGap * 0.55;
+      }
+    }
+    flat.push(`<path d="${ruts}" fill="none" stroke="${mix(s.trail, '#6b4a30', 0.3)}" stroke-width="1" opacity="0.4" clip-path="url(#${tag})"/>`);
+
+    // A split-rail fence round the yard, left open where the sleighs drive in.
+    const posts = alongEdge(shape, 15);
+    const gate = Math.floor(rand() * posts.length);
+    const open = (q) => {
+      const d = Math.abs(q.i - gate);
+      return Math.min(d, posts.length - d) < 2;
+    };
+    let rails = '';
+    let uprights = '';
+    posts.forEach((q, i) => {
+      const next = posts[(i + 1) % posts.length];
+      if (!open(q)) uprights += `M${P(q.x, q.y + 1)}v-7.5`;
+      if (!open(q) && !open(next)) rails += `M${P(q.x, q.y - 2.4)}L${P(next.x, next.y - 2.4)}M${P(q.x, q.y - 5.2)}L${P(next.x, next.y - 5.2)}`;
+    });
+    flat.push(`<path d="${rails}${uprights}" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="${rails}${uprights}" fill="none" stroke="#a9794c" stroke-width="1.3" stroke-linecap="round"/>`);
+    out.flat.push(`<g>${flat.join('')}</g>`);
+
+    // Lanterns either side of the way in, and a few people coming and going.
+    [-2, 2].forEach((off) => {
+      const q = posts[(gate + off + posts.length) % posts.length];
+      out.posts.push(lanternPost(q.x, q.y + 1, 15, false));
+      out.pools.push({ x: q.x, y: q.y - 1, r: 30, aurora: false });
+    });
+    spotsIn(shape, rand, clamp(Math.round(shape.area / 5200), 1, 12), 9, 12).forEach((q) => out.posts.push(folk(rand, q.x, q.y)));
+  }
+
+  function balesMarkup(item, env) {
+    const ink = env.s.outline > 0 ? env.s.ink : '#2c241f';
+    const bale = (dx, dy, turn) => `<rect x="${r1(item.x + dx - 4.6)}" y="${r1(item.y + dy - 6.2)}" width="9.2" height="6.2" rx="1.5" transform="rotate(${r1(turn)} ${P(item.x + dx, item.y + dy - 3)})"/>`;
+    return `<g fill="#e3b85a" stroke="${ink}" stroke-width="1">${bale(-3.4, 0, -6 + item.turn * 8)}${bale(4.2, 0.4, 4)}${bale(0.4, -5.6, -3 + item.turn * 6)}</g>
+      <ellipse cx="${r1(item.x + 0.4)}" cy="${r1(item.y - 11.6)}" rx="4.4" ry="1.5" fill="${env.capSnow}"/>`;
+  }
+
+  /** A frozen pond, swept clear for skating. */
+  function frozenPond(shape, env, out, rand, tag) {
+    const { s } = env;
+    const deep = mix(s.ice, s.cliffDeep, 0.45);
+    const hue = `skPond${out.defs.length}`;
+    out.defs.push(`<linearGradient id="${hue}" gradientUnits="userSpaceOnUse" x1="${r1(shape.box.x0)}" y1="${r1(shape.box.y0)}" x2="${r1(shape.box.x1)}" y2="${r1(shape.box.y1)}">
+        <stop offset="0" stop-color="${mix(s.ice, '#ffffff', 0.62)}"/>
+        <stop offset="0.5" stop-color="${mix(s.ice, '#ffffff', 0.22)}"/>
+        <stop offset="1" stop-color="${mix(s.ice, s.cliffDeep, 0.3)}"/>
+      </linearGradient>`);
+    const flat = [];
+    // The snow banked up round the edge where it was cleared.
+    flat.push(`<path d="${shape.d}" fill="${mix(s.shade, s.cliff, 0.35)}" stroke="${mix(s.shade, s.cliff, 0.35)}" stroke-width="13" stroke-linejoin="round" transform="translate(1.5 2.5)"/>
+      <path d="${shape.d}" fill="${env.capSnow}" stroke="${env.capSnow}" stroke-width="11" stroke-linejoin="round"/>
+      <path d="${shape.d}" fill="url(#${hue})" stroke="${deep}" stroke-width="1"/>`);
+    const W = shape.box.x1 - shape.box.x0;
+    const H = shape.box.y1 - shape.box.y0;
+    // Light glancing off the ice, and the curls the skates have cut.
+    let glints = '';
+    for (let i = 0; i < clamp(Math.round(shape.area / 5000), 2, 9); i += 1) {
+      const x = shape.box.x0 + rand() * W;
+      const y = shape.box.y0 + rand() * H;
+      const len = 22 + rand() * 46;
+      const wide = 2.5 + rand() * 6;
+      glints += `M${P(x, y)}l${r1(len * 0.55)} ${r1(-len)}l${r1(wide)} 0l${r1(-len * 0.55)} ${r1(len)}Z`;
+    }
+    let curls = '';
+    for (let i = 0; i < clamp(Math.round(shape.area / 1300), 4, 40); i += 1) {
+      const x = shape.box.x0 + rand() * W;
+      const y = shape.box.y0 + rand() * H;
+      const r = 5 + rand() * 13;
+      const a = rand() * Math.PI * 2;
+      const b = a + 1.4 + rand() * 2.6;
+      curls += `M${P(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7)}A${r1(r)} ${r1(r * 0.7)} 0 ${b - a > Math.PI ? 1 : 0} 1 ${P(x + Math.cos(b) * r, y + Math.sin(b) * r * 0.7)}`;
+    }
+    flat.push(`<g clip-path="url(#${tag})">
+        <path d="${shape.d}" fill="none" stroke="${deep}" stroke-width="9" opacity="0.22"/>
+        <path d="${glints}" fill="#ffffff" opacity="0.4"/>
+        <path d="${curls}" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round" opacity="0.8"/>
+      </g>`);
+    // Lumps in the snowbank.
+    let lumps = '';
+    alongEdge(shape, 11).forEach((q) => {
+      if (rand() < 0.35) return;
+      const r = 3 + rand() * rand() * 6;
+      lumps += `<ellipse cx="${r1(q.x + (rand() - 0.5) * 4)}" cy="${r1(q.y + (rand() - 0.5) * 4)}" rx="${r1(r)}" ry="${r1(r * 0.66)}"/>`;
+    });
+    flat.push(`<g fill="${mix(s.shade, s.cliff, 0.3)}" transform="translate(1 1.6)">${lumps}</g><g fill="${env.capSnow}">${lumps}</g>`);
+    out.flat.push(`<g>${flat.join('')}</g>`);
+    spotsIn(shape, rand, clamp(Math.round(shape.area / 2200), 3, 30), 8, 11).forEach((q) => {
+      out.posts.push(folk(rand, q.x, q.y, { skater: rand() < 0.5 ? -1 : 1 }));
+    });
+  }
+
+  /** A garden of glowing crystals round a ring of rune stones. */
+  function crystalGarden(shape, env, out, rand) {
+    const { s } = env;
+    const flat = [];
+    const glowing = env.light.lit ? env.light.colors : [s.glow];
+    // Colour pooled on the snow, as if the ground itself were lit from below.
+    let pools = '';
+    spotsIn(shape, rand, clamp(Math.round(shape.area / 3500), 2, 14), 22, 30).forEach((q) => {
+      pools += `<circle cx="${r1(q.x)}" cy="${r1(q.y)}" r="${r1(clamp(shape.fromEdge(q.x, q.y) * 0.8, 10, 38))}" fill="${pick(rand, glowing)}"/>`;
+    });
+    flat.push(`<path d="${shape.d}" fill="${mix(s.shade, s.glow, 0.3)}" opacity="0.5" filter="url(#skArtEdge)"/>
+      <g filter="url(#skArtGlow)" opacity="0.7">${pools}</g>`);
+    // The rune ring.
+    if (shape.centre) {
+      const c = shape.centre;
+      const R = clamp(Math.min(shape.fromEdge(c.x, c.y) * 0.72, 46), 12, 46);
+      const color = pick(rand, glowing);
+      let runes = '';
+      const count = 6 + Math.floor(rand() * 4);
+      for (let i = 0; i < count; i += 1) {
+        const a = (i / count) * Math.PI * 2 + 0.3;
+        const x = c.x + Math.cos(a) * R * 0.6;
+        const y = c.y + Math.sin(a) * R * 0.6 * SQUASH;
+        runes += `M${P(x - 2, y)}l2 -2.4l2 2.4l-2 2.4Z`;
+        out.posts.push({ type: 'stone', x: c.x + Math.cos(a) * R, y: c.y + Math.sin(a) * R * SQUASH, w: 6, h: 11 + rand() * 7, lean: (rand() - 0.5) * 3, color, tone: rand() });
+      }
+      flat.push(`<g fill="none" stroke="${color}" stroke-linecap="round">
+          <ellipse cx="${r1(c.x)}" cy="${r1(c.y)}" rx="${r1(R * 0.82)}" ry="${r1(R * 0.82 * SQUASH)}" stroke-width="3.2"/>
+          <ellipse cx="${r1(c.x)}" cy="${r1(c.y)}" rx="${r1(R * 0.4)}" ry="${r1(R * 0.4 * SQUASH)}" stroke-width="1.8"/>
+          <path d="${runes}" stroke-width="1.3"/>
+        </g>
+        <ellipse cx="${r1(c.x)}" cy="${r1(c.y)}" rx="${r1(R * 0.82)}" ry="${r1(R * 0.82 * SQUASH)}" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.9"/>`);
+      out.sparks.push({ x: c.x, y: c.y, r: R * 0.9, color });
+    }
+    out.flat.push(`<g>${flat.join('')}</g>`);
+    // Crystals in clusters, tallest in the middle of each.
+    spotsIn(shape, rand, clamp(Math.round(shape.area / 1500), 3, 46), 7, 17).forEach((q) => {
+      if (shape.centre && Math.hypot(q.x - shape.centre.x, q.y - shape.centre.y) < 20) return;
+      const h = 12 + rand() * rand() * 26;
+      out.ice.push(shardPiece(rand, q.x, q.y, h, env));
+      for (let i = 0; i < 1 + Math.floor(rand() * 3); i += 1) {
+        const side = i % 2 ? 1 : -1;
+        out.ice.push(shardPiece(rand, q.x + side * h * (0.2 + rand() * 0.18), q.y + rand() * 2.5, h * (0.35 + rand() * 0.3), env));
+      }
+    });
+  }
+
+  /** A standing stone with a rune that glows. */
+  function stoneMarkup(item, env) {
+    const { s } = env;
+    const { x, y, h } = item;
+    const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
+    const w = item.w;
+    const tip = { x: x + item.lean, y: y - h };
+    const stone = mix('#8d95a6', '#5a6172', item.tone);
+    const body = `M${P(x - w / 2, y)}L${P(tip.x - w * 0.42, tip.y + h * 0.16)}Q${P(tip.x, tip.y - 1.4)} ${P(tip.x + w * 0.42, tip.y + h * 0.2)}L${P(x + w / 2, y)}Z`;
+    return `<path d="${body}" fill="${stone}" stroke="${ink}" stroke-width="1" stroke-linejoin="round"/>
+      <path d="M${P(x + w * 0.1, y)}L${P(tip.x + w * 0.12, tip.y + h * 0.1)}L${P(tip.x + w * 0.42, tip.y + h * 0.2)}L${P(x + w / 2, y)}Z" fill="${mix(stone, '#101828', 0.3)}"/>
+      <path d="M${P(x - 0.2 + item.lean * 0.5, y - h * 0.3)}v${r1(-h * 0.34)}m-1.5 ${r1(h * 0.1)}l1.5 ${r1(-h * 0.1)}l1.5 ${r1(h * 0.1)}" fill="none" stroke="${item.color}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M${P(tip.x - w * 0.42, tip.y + h * 0.16)}Q${P(tip.x, tip.y - 2.6)} ${P(tip.x + w * 0.42, tip.y + h * 0.2)}Q${P(tip.x, tip.y + h * 0.08)} ${P(tip.x - w * 0.42, tip.y + h * 0.16)}Z" fill="${env.capSnow}"/>
+      <ellipse cx="${r1(x)}" cy="${r1(y + 0.5)}" rx="${r1(w * 0.8)}" ry="${r1(w * 0.26)}" fill="${env.bankSnow}"/>`;
+  }
+
+  const LOT_LOOKS = { sleighs: sleighYard, pond: frozenPond, crystals: crystalGarden };
+
+  /**
+   * A parking lot is never painted as one. `look` chooses what stands there
+   * instead: a yard of parked sleighs, a frozen pond with skaters, or a garden
+   * of glowing crystals.
+   */
+  function parkingLot(feature, env, out) {
+    if (!feature.points || feature.points.length < 3) return;
+    const shape = areaShape(feature, env);
+    if (shape.area < 400) return;
+    const rand = rng(hashStr(feature.id) ^ Math.imul(env.s.seed, 40503));
+    const tag = `skLot${out.defs.length}`;
+    out.defs.push(`<clipPath id="${tag}"><path d="${shape.d}"/></clipPath>`);
+    (LOT_LOOKS[feature.look] || sleighYard)(shape, env, out, rand, tag);
+  }
+
   /* --------------------------------- paint -------------------------------- */
 
   function environment(s, ctx, kit) {
@@ -2486,6 +3195,9 @@ const ParkSkinArt = (() => {
       onSnow: kit.onSnow,
       iceEdge: mix(s.cliffDeep, s.ice, 0.4),
       iceDeep: mix(s.ice, s.cliffDeep, 0.55),
+      icicle: mix(s.ice, '#ffffff', 0.66),
+      iceInk: mix(s.ink, s.cliffDeep, 0.6),
+      topShade: mix(s.shade, s.ice, 0.4),
       capSnow: mix(s.snow, '#ffffff', 0.6),
       bankSnow: mix(s.snow, s.shade, 0.3),
       shadowInk,
@@ -2516,16 +3228,19 @@ const ParkSkinArt = (() => {
   function paint(drawing, s, ctx, kit) {
     const env = environment(s, ctx, kit);
     const block = blockers(drawing, env);
-    const built = castle(drawing, ctx, env);
-    const trees = forest(drawing, ctx, env, block);
-    const huts = buildings(drawing, env);
-    const out = { flat: [], posts: [], pools: [], shade: [], glow: [] };
+    const out = { flat: [], posts: [], pools: [], shade: [], glow: [], defs: [], ice: [], sparks: [], inks: [] };
     drawing.features.forEach((f) => {
       if (f.type !== 'path' || f.style === 'ground' || f.style === 'wall') return;
       if (f.style === 'tubing') tubingHill(f, env, out);
+      else if (f.style === 'slide') iceSlide(f, env, out);
+      else if (f.style === 'parking') parkingLot(f, env, out);
       else if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
       else trail(f, env, out);
     });
+    // Slides bring their own turrets, which join the castle's.
+    const built = castle(drawing, ctx, env, out.ice);
+    const trees = forest(drawing, ctx, env, block);
+    const huts = buildings(drawing, env);
     lampPosts(drawing, env, out);
     sleighs(drawing, env, out);
     firePits(drawing, env, out);
@@ -2550,7 +3265,7 @@ const ParkSkinArt = (() => {
         shade.push(long
           ? cast(env, q.x, q.y, q.size * 0.4, q.size)
           : `<ellipse cx="${r1(q.x + q.size * 0.22)}" cy="${r1(q.y + 0.4)}" rx="${r1(q.size * 0.36)}" ry="${r1(Math.max(1, q.size * 0.1))}"/>`);
-      } else if (q.type === 'snowman') {
+      } else if (q.type === 'snowman' || (q.type === 'folk' && !q.lift)) {
         shade.push(long ? cast(env, q.x, q.y, q.w, q.h) : foot(q.x, q.y, q.w));
       } else if (q.type === 'sleigh') {
         shade.push(long ? castBox(env, q.x, q.y, q.w, q.h * 0.55) : foot(q.x, q.y, q.w));
@@ -2571,6 +3286,10 @@ const ParkSkinArt = (() => {
         case 'hut': return hutMarkup(item, env);
         case 'post': return postMarkup(item, env);
         case 'gate': return gateMarkup(item, env);
+        case 'folk': return folkMarkup(item, env);
+        case 'slide': return item.body;
+        case 'bales': return balesMarkup(item, env);
+        case 'stone': return stoneMarkup(item, env);
         case 'sleigh': return sleighMarkup(item, env);
         case 'fire': return fireMarkup(item, env);
         case 'snowman': return snowmanMarkup(item, env);
@@ -2579,6 +3298,9 @@ const ParkSkinArt = (() => {
     }).join('');
     const lamps = out.posts.filter((q) => q.type === 'post');
     const fires = out.posts.filter((q) => q.type === 'fire');
+    const sparks = out.sparks.length
+      ? `<g style="mix-blend-mode:screen" filter="url(#skArtGlow)" opacity="0.6">${out.sparks.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y)}" r="${r1(q.r)}" fill="${q.color}"/>`).join('')}</g>`
+      : '';
     const lanterns = (lamps.length || fires.length) && s.lampGlow > 0
       ? `<g style="mix-blend-mode:screen" filter="url(#skArtGlowSoft)" opacity="${r2(0.3 + s.lampGlow * 0.5)}">${lamps.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.size * 0.8)}" r="${r1(q.size * 0.5)}" fill="${q.aurora ? s.glow : s.lamp}"/>`).join('')}${fires.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.r * 0.6)}" r="${r1(q.r * 1.7)}" fill="#ffab4d"/>`).join('')}</g>`
       : '';
@@ -2589,7 +3311,7 @@ const ParkSkinArt = (() => {
     if (env.setting === 'forest') under = `${forestGround(ctx, env)}<g filter="url(#skArtHush)">${backdrop}</g>`;
     else if (env.setting === 'water') under = waterGround(ctx, env);
     return {
-      defs: `${blurDefs(env)}${iceDefs(env)}${lightDefs(ctx, env)}${settingDefs(env)}${mist.defs}${land.defs}`,
+      defs: `${blurDefs(env)}${iceDefs(env)}${lightDefs(ctx, env)}${settingDefs(env)}${mist.defs}${land.defs}${out.defs.join('')}`,
       mask: mist.mask,
       clip: land.clip,
       under,
@@ -2598,7 +3320,7 @@ const ParkSkinArt = (() => {
       floor: castleFloor(built, env),
       flat: `${underTrails(out, env)}${poolMarkup(out.pools)}${out.flat.join('')}`,
       shadows,
-      scene: `${castleInk(built, env)}${scene}${castleLights(built, env)}${windowGlow(huts, env)}${lanterns}`,
+      scene: `${castleInk(built, env)}${slideInk(out, env)}${scene}${castleLights(built, env)}${windowGlow(huts, env)}${lanterns}${sparks}`,
       haze: hazeLayer(env),
     };
   }

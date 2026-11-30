@@ -11,7 +11,14 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const MAPS_DIR = path.join(DATA_DIR, 'maps');
 
 const STAMPS = new Set(['fir1', 'fir2', 'fir3', 'hut', 'lamp', 'tower', 'tower2', 'turret', 'keep', 'wall', 'sleigh', 'firepit']);
-const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall', 'tubing']);
+const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall', 'tubing', 'slide', 'parking']);
+// Closed shapes, which need three corners.
+const AREA_STYLES = new Set(['ground', 'parking']);
+// Paths that come in more than one kind. Left off, the first is used.
+const PATH_LOOKS = {
+  slide: new Set(['single', 'double', 'single-covered', 'double-covered']),
+  parking: new Set(['sleighs', 'pond', 'crystals']),
+};
 // How the Skin tab paints a hut stamp. Left off, the skin chooses.
 const HUT_LOOKS = new Set(['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt']);
 const REF_EXTS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
@@ -53,7 +60,7 @@ function normalizeFeature(raw) {
   }
   if (raw.type === 'path' && PATH_STYLES.has(raw.style) && Array.isArray(raw.points)) {
     const points = raw.points.slice(0, 500).map((p) => ({ x: num(p?.x), y: num(p?.y) })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-    if (points.length < (raw.style === 'ground' ? 3 : 2)) return null;
+    if (points.length < (AREA_STYLES.has(raw.style) ? 3 : 2)) return null;
     const feature = {
       id,
       type: 'path',
@@ -62,6 +69,7 @@ function normalizeFeature(raw) {
       points,
     };
     if (raw.style === 'ground') feature.opacity = clamp(num(raw.opacity, 1), 0, 1);
+    if (PATH_LOOKS[raw.style]?.has(raw.look)) feature.look = raw.look;
     if (raw.style === 'wall' && Array.isArray(raw.tunnels)) {
       let length = 0;
       for (let i = 1; i < points.length; i += 1) {
