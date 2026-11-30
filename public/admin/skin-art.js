@@ -201,34 +201,96 @@ const ParkSkinArt = (() => {
   // footprint is drawn slightly flattened and height runs straight up the page.
   const SQUASH = 0.8;
 
-  /** The outline of a drum: its south face and its top together. */
-  function drumOutline(p) {
-    const base = p.cy - p.lift;
-    const top = base - p.h;
-    const cap = p.dome ? p.rt * p.dome : p.rt * p.squash;
-    // An overhanging top curves in quickly beneath its rim, then stands on a narrower foot.
-    const waist = p.rt > p.r * 1.03;
-    const down = waist ? `Q${P(p.x - p.r * 0.98, top + p.h * 0.34)} ${P(p.x - p.r, base)}` : `L${P(p.x - p.r, base)}`;
-    const up = waist ? `Q${P(p.x + p.r * 0.98, top + p.h * 0.34)} ${P(p.x + p.rt, top)}` : `L${P(p.x + p.rt, top)}`;
-    return `M${P(p.x - p.rt, top)}${down}A${r1(p.r)} ${r1(p.r * p.squash)} 0 0 0 ${P(p.x + p.r, base)}${up}A${r1(p.rt)} ${r1(cap)} 0 0 0 ${P(p.x - p.rt, top)}Z`;
+  /**
+   * A run through points that curves through the smooth ones and turns a corner
+   * at the sharp ones. It starts from wherever the path already is.
+   */
+  function trace(points, closed) {
+    const n = points.length;
+    const at = (i) => (closed ? points[((i % n) + n) % n] : points[clamp(i, 0, n - 1)]);
+    const last = closed ? n : n - 1;
+    let d = '';
+    for (let i = 0; i < last; i += 1) {
+      const p1 = at(i);
+      const p2 = at(i + 1);
+      if (p1.sharp || p2.sharp) {
+        d += `L${P(p2.x, p2.y)}`;
+      } else {
+        const p0 = at(i - 1);
+        const p3 = at(i + 2);
+        d += `C${P(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6)} ${P(p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6)} ${P(p2.x, p2.y)}`;
+      }
+    }
+    return d;
   }
 
   /**
-   * The castle is built from drums: round lumps of ice with a snowy top. Each
-   * shows its top and its south face. Set side by side they fuse into one
-   * frilled mass, the way the real walls look from the air. Stood on one
-   * another they make turrets. A drum can widen toward its top (`flare`), and
-   * then icicles hang off the overhanging rim.
+   * The plan of a lump of ice: how far its edge stands from its centre, all
+   * the way round. Ice is never a true circle. Here a rounded section juts
+   * out, there a corner sticks out or a face has sheared off flat. `rough`
+   * sets how far it strays. The points at 0 and at the halfway mark are its
+   * right and left sides, where the south face begins and ends.
+   */
+  function drumPlan(rand, r, rough) {
+    const n = r < 4 ? 6 : r < 9 ? 8 : r < 16 ? 10 : 12;
+    const slice = (Math.PI * 2) / n;
+    const plan = [];
+    for (let i = 0; i < n; i += 1) {
+      const side = i === 0 || i === n / 2;
+      plan.push({ a: i * slice + (side ? 0 : (rand() - 0.5) * slice * 0.5), m: 1 + (rand() - 0.5) * 0.2 * rough, sharp: false });
+    }
+    const apart = (a, b) => {
+      const d = Math.abs(a - b) % (Math.PI * 2);
+      return d > Math.PI ? Math.PI * 2 - d : d;
+    };
+    // Rounded sections that jut out.
+    const lobes = rand() < 0.4 + 0.4 * rough ? 1 + Math.floor(rand() * (r > 7 ? 2.4 : 1.5)) : 0;
+    for (let k = 0; k < lobes; k += 1) {
+      const where = rand() * Math.PI * 2;
+      const wide = 0.5 + rand() * 0.55;
+      const out = (0.2 + rand() * 0.34) * rough;
+      plan.forEach((q) => {
+        const d = apart(q.a, where);
+        if (d < wide) q.m += out * Math.pow(Math.cos((d / wide) * (Math.PI / 2)), 2);
+      });
+    }
+    // Angular bits: a corner that sticks out, or a face sheared off flat.
+    const breaks = rand() < 0.45 + 0.4 * rough ? 1 + Math.floor(rand() * (r > 7 ? 2.6 : 1.6)) : 0;
+    for (let k = 0; k < breaks; k += 1) {
+      const i = Math.floor(rand() * n);
+      const q = plan[i];
+      const next = plan[(i + 1) % n];
+      if (rand() < 0.62) {
+        q.m += (0.2 + rand() * 0.36) * rough;
+        q.sharp = true;
+      } else {
+        q.sharp = true;
+        next.sharp = true;
+        q.m -= rand() * 0.1 * rough;
+        next.m -= rand() * 0.1 * rough;
+      }
+    }
+    // However rough, a lump stays a lump: nothing thins to a spike or caves in.
+    plan.forEach((q) => { q.m = clamp(q.m, 0.62, 1.8); });
+    return plan;
+  }
+
+  /**
+   * The castle is built from drums: lumps of ice with a snowy top. Each shows
+   * its top and its south face. Set side by side they fuse into one frilled
+   * mass, the way the real walls look from the air. Stood on one another they
+   * make turrets. A drum can widen toward its top (`flare`), and then icicles
+   * hang off the overhanging rim.
    */
   function drum(rand, x, y, r, h, env, more = {}) {
     const flare = more.flare || 0;
     const rt = r * (1 + flare);
+    const plan = drumPlan(rand, r, env.rough * (more.rough || 1));
+    const half = plan.length / 2;
     const piece = {
       type: 'drum',
       x,
       cy: y,
-      // Painted in order of the front edge, so a near lump covers the one behind it.
-      y: more.key !== undefined ? more.key : y + Math.max(r, rt) * SQUASH,
       r,
       rt,
       h: Math.max(h, 1.5),
@@ -236,68 +298,115 @@ const ParkSkinArt = (() => {
       w: Math.max(r, rt) * 2,
       squash: SQUASH * (0.92 + rand() * 0.16),
       tint: env.light.index(x, y),
-      flutes: [],
-      icicles: [],
       ...more,
     };
-    // Frozen runs down the face.
-    if (piece.h > 6 && r > 3.2) {
-      const count = 1 + Math.floor(rand() * 3);
-      for (let i = 0; i < count; i += 1) piece.flutes.push([Math.PI * (0.14 + rand() * 0.72), 0.4 + rand() * 0.55, rand() < 0.7]);
+    // Painted in order of the front edge, so a near lump covers the one behind it.
+    const front = Math.max(...plan.map((q) => q.m * Math.sin(q.a)));
+    piece.y = more.key !== undefined ? more.key : y + Math.max(r, rt) * front * piece.squash;
+    const base = y - piece.lift;
+    const top = base - piece.h;
+    const ring = (radius, level) => plan.map((q) => ({
+      x: x + radius * q.m * Math.cos(q.a),
+      y: level + radius * q.m * Math.sin(q.a) * piece.squash,
+      sharp: q.sharp,
+    }));
+    const T = ring(rt, top);
+    const B = ring(r, base);
+    const start = (q) => `M${P(q.x, q.y)}`;
+    const frontOf = (pts) => pts.slice(0, half + 1);
+    const backOf = (pts) => [...pts.slice(half), pts[0]];
+    const right = T[0];
+    const left = T[half];
+    // An overhanging top curves in quickly beneath its rim, then stands on a narrower foot.
+    const waist = rt > r * 1.03;
+    const down = waist ? `Q${P(B[0].x, top + piece.h * 0.34)} ${P(B[0].x, B[0].y)}` : `L${P(B[0].x, B[0].y)}`;
+    const up = waist ? `Q${P(B[half].x, top + piece.h * 0.34)} ${P(left.x, left.y)}` : `L${P(left.x, left.y)}`;
+    const foot = `${down}${trace(frontOf(B), false)}${up}Z`;
+    if (piece.dome) {
+      // A cap of snow, heaped unevenly.
+      const cap = rt * piece.dome;
+      const heap = [left];
+      for (let k = 1; k < 6; k += 1) {
+        const a = Math.PI - (k / 6) * Math.PI;
+        const swell = 1 + (rand() - 0.5) * 0.26 * env.rough;
+        heap.push({ x: x + rt * Math.cos(a) * (0.94 + rand() * 0.1), y: top - cap * Math.sin(a) * swell, sharp: rand() < 0.12 * env.rough });
+      }
+      heap.push(right);
+      piece.d = `${start(left)}${trace(heap, false)}${foot}`;
+      piece.face = `${start(left)}${trace(heap, false)}${trace(frontOf(T), false)}Z`;
+      piece.peak = Math.min(...heap.map((q) => q.y));
+    } else {
+      piece.d = `${start(left)}${trace(backOf(T), false)}${foot}`;
+      piece.face = `${start(right)}${trace(T, true)}Z`;
+      piece.peak = top;
     }
-    // Icicles hang from a rim that overhangs.
-    if (flare > 0.04 && rt > 3 && piece.h > 5) {
+    piece.rim = `${start(right)}${trace(frontOf(T), false)}`;
+
+    // A point on the rim or the foot at any angle round the front.
+    const on = (pts, a) => {
+      let i = 0;
+      while (i < half - 1 && plan[i + 1].a < a) i += 1;
+      const t = clamp((a - plan[i].a) / (plan[i + 1].a - plan[i].a || 1), 0, 1);
+      return { x: lerp(pts[i].x, pts[i + 1].x, t), y: lerp(pts[i].y, pts[i + 1].y, t) };
+    };
+    // Frozen runs down the face, and a hard edge beneath every corner.
+    let pale = '';
+    let dark = '';
+    if (piece.h > 6 && r > 3.2) {
+      for (let i = 0; i < 1 + Math.floor(rand() * 3); i += 1) {
+        const a = Math.PI * (0.14 + rand() * 0.72);
+        const from = on(T, a);
+        const to = on(B, a);
+        const len = 0.4 + rand() * 0.55;
+        const mark = `M${P(from.x, from.y + 1)}L${P(lerp(from.x, to.x, len), lerp(from.y, to.y, len))}`;
+        if (rand() < 0.7) pale += mark;
+        else dark += mark;
+      }
+      for (let i = 1; i < half; i += 1) {
+        if (!plan[i].sharp) continue;
+        dark += `M${P(T[i].x, T[i].y)}L${P(B[i].x, B[i].y)}`;
+        pale += `M${P(T[i].x - 1, T[i].y + 1)}L${P(B[i].x - 1, B[i].y - 1)}`;
+      }
+    }
+    piece.pale = pale;
+    piece.dark = dark;
+    // Icicles hang from a rim that overhangs, and from anything that juts out in mid-air.
+    let hang = '';
+    if ((flare > 0.04 || piece.drip) && rt > 3 && piece.h > 5) {
       const count = clamp(Math.round(rt / 2.1), 3, 16);
       for (let i = 0; i < count; i += 1) {
         if (rand() < 0.18) continue;
+        const q = on(T, Math.PI * (0.05 + (0.9 * (i + rand() * 0.8)) / count));
         const long = rand();
-        piece.icicles.push([
-          Math.PI * (0.05 + (0.9 * (i + rand() * 0.8)) / count),
-          clamp(piece.h * (0.14 + long * long * 0.6) * (0.7 + flare * 1.6), 2, piece.h * 0.9),
-          clamp(rt * 0.085, 0.6, 2.1) * (0.7 + rand() * 0.6),
-        ]);
+        const reach = piece.drip ? piece.h * 1.5 : piece.h * 0.9;
+        const len = clamp(piece.h * (0.14 + long * long * 0.6) * (0.7 + flare * 1.6), 2, reach);
+        const wide = clamp(rt * 0.085, 0.6, 2.1) * (0.7 + rand() * 0.6);
+        hang += `M${P(q.x - wide, q.y - 0.5)}L${P(q.x + wide * 0.2, q.y + len)}L${P(q.x + wide, q.y - 0.5)}Z`;
       }
     }
-    piece.d = drumOutline(piece);
+    piece.hang = hang;
     return piece;
   }
 
   function drumMarkup(p, env) {
     const base = p.cy - p.lift;
     const top = base - p.h;
-    const ryt = p.rt * p.squash;
     const out = [`<path d="${p.d}" fill="url(#skIce${p.tint})"/>`];
-    if (p.flutes.length) {
-      const run = (light) => p.flutes.filter((f) => f[2] === light).map(([a, len]) => {
-        const x = p.x + lerp(p.rt, p.r, 0.5) * Math.cos(a);
-        const y = top + ryt * Math.sin(a);
-        return `M${P(x, y + 1)}V${r1(y + p.h * len)}`;
-      }).join('');
-      const width = r1(clamp(p.r * 0.13, 0.7, 2));
-      if (run(true)) out.push(`<path d="${run(true)}" fill="none" stroke="#ffffff" stroke-width="${width}" stroke-linecap="round" opacity="0.5"/>`);
-      if (run(false)) out.push(`<path d="${run(false)}" fill="none" stroke="${env.iceDeep}" stroke-width="${width}" stroke-linecap="round" opacity="0.3"/>`);
-    }
+    const width = r1(clamp(p.r * 0.13, 0.7, 2));
+    if (p.pale) out.push(`<path d="${p.pale}" fill="none" stroke="#ffffff" stroke-width="${width}" stroke-linecap="round" opacity="0.5"/>`);
+    if (p.dark) out.push(`<path d="${p.dark}" fill="none" stroke="${env.iceDeep}" stroke-width="${width}" stroke-linecap="round" opacity="0.32"/>`);
     if (p.rt > p.r * 1.03 && p.h > 6) {
       // The shade under an overhanging rim.
-      out.push(`<path d="M${P(p.x - p.rt * 0.94, top + ryt * 0.34)}A${r1(p.rt)} ${r1(ryt)} 0 0 0 ${P(p.x + p.rt * 0.94, top + ryt * 0.34)}" fill="none" stroke="${env.iceDeep}" stroke-width="${r1(clamp(p.h * 0.2, 1.4, 5))}" opacity="0.38" transform="translate(0 ${r1(clamp(p.h * 0.07, 0.8, 2.4))})"/>`);
+      out.push(`<path d="${p.rim}" fill="none" stroke="${env.iceDeep}" stroke-width="${r1(clamp(p.h * 0.2, 1.4, 5))}" stroke-linejoin="round" opacity="0.38" transform="translate(0 ${r1(clamp(p.h * 0.07, 0.8, 2.4))})"/>`);
     }
-    if (p.icicles.length) {
-      const hang = p.icicles.map(([a, len, hw]) => {
-        const x = p.x + p.rt * Math.cos(a);
-        const y = top + ryt * Math.sin(a) - 0.5;
-        return `M${P(x - hw, y)}L${P(x + hw * 0.2, y + len)}L${P(x + hw, y)}Z`;
-      }).join('');
-      out.push(`<path d="${hang}" fill="${env.icicle}" stroke="${env.iceEdge}" stroke-width="0.45" stroke-linejoin="round"/>`);
-    }
-    if (p.dome) {
-      const cap = p.rt * p.dome;
-      out.push(`<path d="M${P(p.x - p.rt, top)}A${r1(p.rt)} ${r1(cap)} 0 0 1 ${P(p.x + p.rt, top)}A${r1(p.rt)} ${r1(ryt)} 0 0 1 ${P(p.x - p.rt, top)}Z" fill="url(#skDome${p.tint})"/>`);
-    } else {
-      out.push(`<ellipse cx="${r1(p.x)}" cy="${r1(top)}" rx="${r1(p.rt)}" ry="${r1(ryt)}" fill="url(#skTop${p.tint})"/>`);
-      if (p.ring) out.push(`<ellipse cx="${r1(p.x)}" cy="${r1(top)}" rx="${r1(p.rt * 0.5)}" ry="${r1(ryt * 0.5)}" fill="#ffffff" fill-opacity="0.6" stroke="${env.topShade}" stroke-width="${r1(clamp(p.rt * 0.07, 0.6, 1.4))}"/>`);
+    if (p.hang) out.push(`<path d="${p.hang}" fill="${env.icicle}" stroke="${env.iceEdge}" stroke-width="0.45" stroke-linejoin="round"/>`);
+    out.push(`<path d="${p.face}" fill="url(#${p.dome ? 'skDome' : 'skTop'}${p.tint})"/>`);
+    if (p.ring && !p.dome) {
+      // The same outline again, smaller and shaded: the shallow hollow a turret keeps in its crown.
+      out.push(`<path d="${p.face}" transform="translate(${P(p.x, top)}) scale(0.52) translate(${P(-p.x, -top)})" fill="${env.topShade}" fill-opacity="0.3" stroke="${env.topShade}" stroke-opacity="0.55" stroke-width="${r1(clamp(p.rt * 0.08, 0.9, 1.8))}" stroke-linejoin="round"/>`);
     }
     if (p.flag) {
-      const tip = { x: p.x, y: top - (p.dome ? p.rt * p.dome : 0) };
+      const tip = { x: p.x, y: p.peak };
       const pole = 7 + p.flag.size * 4;
       const fly = (5 + p.flag.size * 4) * p.flag.side;
       const ink = env.s.outline > 0 ? env.s.ink : env.iceEdge;
@@ -330,8 +439,14 @@ const ParkSkinArt = (() => {
     around(opts.feet !== undefined ? opts.feet : (R > 5 ? 4 + Math.floor(rand() * 4) : 3), R * 0.92, (px, py) => {
       pieces.push(drum(rand, px, py, R * (0.36 + rand() * 0.2), H * (0.16 + rand() * 0.26), env, { edge: true }));
     });
+    // Rounded sections that jut from its side and stop short of the top, like shoulders.
+    if (R > 5.5 && opts.feet !== 0) {
+      around(Math.floor(rand() * (1.6 + env.rough * 1.6)), R * 0.8, (px, py) => {
+        pieces.push(drum(rand, px, py, R * (0.4 + rand() * 0.18), H * (0.5 + rand() * 0.42), env, { flare: flare * 0.7, edge: true }));
+      });
+    }
     // Whatever stands on the turret is painted after everything at its foot.
-    const above = y + R * (1 + flare) * 1.5 * SQUASH;
+    const above = y + R * (1 + flare) * 1.7 * SQUASH;
     let lift = 0;
     let r = R;
     let h = H;
@@ -355,6 +470,27 @@ const ParkSkinArt = (() => {
         // A single low cap in the middle.
         top.ring = false;
         pieces.push(drum(rand, x, y, top.rt * (0.4 + rand() * 0.14), h * 0.1 + 1.6, env, { lift: lift + h, key: top.y + 0.004, dome: rand() < 0.5 ? 0.4 : 0 }));
+      }
+      // Bits that come off it: a broken shelf of ice level with the top, all corners,
+      // or a rounded knob part-way up. Both drip.
+      if (r > 5.5) {
+        const juts = rand() < 0.4 + env.rough * 0.35 ? 1 + Math.floor(rand() * 2.4) : 0;
+        const order = k ? above + k * 0.01 : top.y;
+        for (let j = 0; j < juts; j += 1) {
+          const a = rand() * Math.PI * 2;
+          const near = Math.sin(a) > -0.15;
+          const shelf = rand() < 0.5;
+          const size = shelf ? top.rt * (0.34 + rand() * 0.2) : r * (0.3 + rand() * 0.16);
+          const tall = shelf ? clamp(h * 0.09, 1.6, 4) : h * (0.2 + rand() * 0.2);
+          const reach = shelf ? top.rt * (0.82 + rand() * 0.16) : (r + top.rt) * 0.5 * (0.86 + rand() * 0.12);
+          pieces.push(drum(rand, x + Math.cos(a) * reach, y + Math.sin(a) * reach * SQUASH, size, tall, env, {
+            lift: shelf ? lift + h - tall : lift + h * (0.3 + rand() * 0.34),
+            key: order + (near || shelf ? 0.006 + j * 0.0005 : -0.006),
+            drip: true,
+            flare: shelf ? 0 : 0.08 + rand() * 0.14,
+            rough: shelf ? 2.2 : 1.2,
+          }));
+        }
       }
       lift += h;
       r = top.rt * (0.54 + rand() * 0.12);
@@ -3195,6 +3331,8 @@ const ParkSkinArt = (() => {
       onSnow: kit.onSnow,
       iceEdge: mix(s.cliffDeep, s.ice, 0.4),
       iceDeep: mix(s.ice, s.cliffDeep, 0.55),
+      // How far the ice strays from round: rounded juts and broken corners.
+      rough: 0.35 + (Number(s.castleRagged) || 0) * 1.1,
       icicle: mix(s.ice, '#ffffff', 0.66),
       iceInk: mix(s.ink, s.cliffDeep, 0.6),
       topShade: mix(s.shade, s.ice, 0.4),

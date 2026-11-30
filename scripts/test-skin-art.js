@@ -132,6 +132,14 @@ assert.ok(first.shadows.length > bare.shadows.length, 'forest fill adds trees');
 assert.ok(first.scene.includes('url(#skTop'), 'castle walls have snowy tops');
 assert.ok(count(paint(drawing, { ...SKIN, turrets: 1 }).scene, 'url(#skTop') > count(paint(drawing, { ...SKIN, turrets: 0 }).scene, 'url(#skTop'), 'more turrets, more tops');
 assert.ok(first.scene.includes('url(#skDome'), 'spire stamps end in a dome');
+// No lump of ice is a true circle: tops are drawn as outlines of their own, never as ellipses.
+assert.ok(!/<ellipse[^>]*url\(#sk(Top|Dome)/.test(first.scene), 'no ice top is a plain ellipse');
+const tops = [...first.scene.matchAll(/<path d="([^"]+)" fill="url\(#skTop/g)].map((m) => m[1]);
+assert.ok(tops.length > 500, 'the castle has many lumps of ice');
+assert.ok(tops.some((d) => d.includes('L')) && tops.some((d) => d.includes('C')), 'outlines mix corners with curves');
+// Lumpy ice sets how rough the outlines are: more corners at the top of its range than the bottom.
+const corners = (skin) => count([...paint(drawing, skin).scene.matchAll(/<path d="([^"]+)" fill="url\(#skTop/g)].map((m) => m[1]).join(''), 'L');
+assert.ok(corners({ ...SKIN, castleRagged: 1 }) > corners({ ...SKIN, castleRagged: 0 }), 'lumpier ice has more broken corners');
 
 // The park's setting. A cliff island is painted only as far as the drawing; forest and water run past it.
 assert.strictEqual(first.under, '', 'a cliff island sits on nothing');
