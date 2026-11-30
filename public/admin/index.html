@@ -193,6 +193,10 @@
             <label>Scale<input id="drawStampScale" type="number" min="0.04" max="8" step="0.05" value="0.2"></label>
             <label>Rotation<input id="drawStampRotation" type="number" step="1" value="0"></label>
           </div>
+          <div id="drawStampLookRow" hidden>
+            <label>Building<select id="drawStampLook"></select></label>
+            <p class="pane__note drawNote">Sets how the Skin tab paints this hut. Auto lets the skin choose. Huts all look alike here.</p>
+          </div>
         </div>
 
         <div id="drawRefOptions">
@@ -376,8 +380,8 @@
 
 <script src="/vendor/leaflet.js"></script>
 <script src="/js/grid.js"></script>
-<script src="/admin/draw.js?v=51"></script>
-<script src="/admin/skin-art.js?v=1"></script>
+<script src="/admin/draw.js?v=52"></script>
+<script src="/admin/skin-art.js?v=2"></script>
 <script src="/admin/skin.js?v=4"></script>
 <script src="/admin/admin.js?v=6"></script>
 </body>

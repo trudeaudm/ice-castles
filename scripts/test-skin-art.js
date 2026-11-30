@@ -3,6 +3,9 @@
  * browser and checks the result is sound and repeatable.
  */
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const art = require('../public/admin/skin-art.js');
 const drawing = require('../server/bundled-maps/nh/document.json');
 
@@ -120,5 +123,55 @@ const odd = {
 };
 sound(paint(odd, SKIN), 'odd pieces');
 sound(paint({ width: 800, height: 600, features: [] }, SKIN), 'empty drawing');
+
+// A hut pinned to a look in the Draw tab is painted as that look, whatever the scatter number.
+const LOOKS = ['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt'];
+const huts = drawing.features.filter((f) => f.type === 'stamp' && f.kind === 'hut');
+assert.ok(huts.length >= LOOKS.length, 'the drawing has a hut for every look');
+const pin = (looks) => ({
+  ...drawing,
+  features: drawing.features.map((f) => {
+    const at = huts.indexOf(f);
+    return at >= 0 && looks[at] ? { ...f, look: looks[at] } : f;
+  }),
+});
+const allPinned = pin(LOOKS);
+[1, 2, 77].forEach((seed) => {
+  const looks = art.buildingLooks(allPinned, { ...SKIN, seed }, STAMP_SIZE);
+  LOOKS.forEach((look, i) => assert.strictEqual(looks[huts[i].id], look, `seed ${seed}: hut ${i} stays a ${look}`));
+});
+sound(paint(allPinned, SKIN), 'every look pinned');
+assert.strictEqual(art.buildingLooks(allPinned, { ...SKIN, variety: 0 }, STAMP_SIZE)[huts[1].id], 'lodge', 'a pinned look beats zero variety');
+
+// Pinning one hut leaves it the same building apart from its look: same place, same colours.
+const auto = art.buildingLooks(drawing, SKIN, STAMP_SIZE);
+LOOKS.forEach((look) => assert.ok(Object.values(auto).every((style) => LOOKS.includes(style)), `automatic huts use real looks (${look})`));
+const samePin = pin([auto[huts[0].id]]);
+assert.strictEqual(paint(samePin, SKIN).scene, first.scene, 'pinning a hut to the look it already had changes nothing');
+
+// A look the art does not know is ignored, not painted.
+const bogus = pin(['castle', 'constructor', '__proto__']);
+const bogusLooks = art.buildingLooks(bogus, SKIN, STAMP_SIZE);
+huts.slice(0, 3).forEach((f) => assert.ok(LOOKS.includes(bogusLooks[f.id]), 'an unknown look falls back to automatic'));
+sound(paint(bogus, SKIN), 'unknown looks');
+
+// The server keeps a hut's look when the drawing is saved, and nothing else by that name.
+process.env.DATA_DIR = process.env.DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'ic-skin-'));
+const { normalizeDocument } = require('../server/parkMap');
+const saved = normalizeDocument({
+  width: 900,
+  height: 700,
+  features: [
+    { id: 'a', type: 'stamp', kind: 'hut', x: 1, y: 2, rotation: 0, scale: 0.5, look: 'yurt' },
+    { id: 'b', type: 'stamp', kind: 'hut', x: 1, y: 2, rotation: 0, scale: 0.5, look: 'castle' },
+    { id: 'c', type: 'stamp', kind: 'fir1', x: 1, y: 2, rotation: 0, scale: 0.5, look: 'yurt' },
+    { id: 'd', type: 'stamp', kind: 'hut', x: 1, y: 2, rotation: 0, scale: 0.5 },
+  ],
+}, 'test-location');
+assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', undefined, undefined, undefined], 'only a hut keeps a known look');
+LOOKS.forEach((look) => {
+  const kept = normalizeDocument({ features: [{ id: 'h', type: 'stamp', kind: 'hut', x: 0, y: 0, look }] }, 'test-location');
+  assert.strictEqual(kept.features[0].look, look, `the server keeps the ${look} look`);
+});
 
 console.log('skin art checks passed');
