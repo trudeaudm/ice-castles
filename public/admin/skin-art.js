@@ -1,0 +1,1802 @@
+/* global window */
+
+/**
+ * Hand-painted art for the Skin tab.
+ *
+ * The Draw tab's pieces say where things are. This file decides what each one
+ * looks like. Every wall, tower, tree and building is painted from its own
+ * seed (the piece's id plus the skin's scatter number), so no two come out the
+ * same and a piece keeps its look while the rest of the drawing changes.
+ *
+ * Pure string building: no DOM and no fetches, so it runs anywhere.
+ */
+const ParkSkinArt = (() => {
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const r1 = (value) => Math.round(value * 10) / 10;
+  const r2 = (value) => Math.round(value * 100) / 100;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const P = (x, y) => `${r1(x)} ${r1(y)}`;
+
+  /* -------------------------------- numbers ------------------------------- */
+
+  function hashStr(text) {
+    let h = 2166136261;
+    const str = String(text);
+    for (let i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function rng(seed) {
+    let a = (seed >>> 0) || 1;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function cell(seed, i, j = 0) {
+    let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(seed | 0, 2246822519);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  /** Smooth 1D noise, 0..1. */
+  function noise1(seed) {
+    return (x) => {
+      const i = Math.floor(x);
+      const f = x - i;
+      const u = f * f * (3 - 2 * f);
+      return lerp(cell(seed, i), cell(seed, i + 1), u);
+    };
+  }
+
+  /** Smooth 2D noise, 0..1. */
+  function noise2(seed) {
+    return (x, y) => {
+      const i = Math.floor(x);
+      const j = Math.floor(y);
+      const fx = x - i;
+      const fy = y - j;
+      const u = fx * fx * (3 - 2 * fx);
+      const v = fy * fy * (3 - 2 * fy);
+      return lerp(
+        lerp(cell(seed, i, j), cell(seed, i + 1, j), u),
+        lerp(cell(seed, i, j + 1), cell(seed, i + 1, j + 1), u),
+        v,
+      );
+    };
+  }
+
+  const pick = (rand, list) => list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
+  const span = (rand, min, max) => min + rand() * (max - min);
+
+  /* -------------------------------- colours ------------------------------- */
+
+  function hexRgb(hex) {
+    const n = parseInt(String(hex).slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function mix(a, b, t) {
+    const from = hexRgb(a);
+    const to = hexRgb(b);
+    const k = clamp(t, 0, 1);
+    return `#${from.map((v, i) => Math.round(v + (to[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  function hsl(h, s, l) {
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => {
+      const k = (n + h / 30) % 12;
+      const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+      return Math.round(c * 255).toString(16).padStart(2, '0');
+    };
+    return `#${f(0)}${f(8)}${f(4)}`;
+  }
+
+  /* --------------------------------- curves ------------------------------- */
+
+  /** Cubic segments through every point after the first (Catmull-Rom). */
+  function through(points, closed) {
+    const n = points.length;
+    const at = (i) => (closed ? points[((i % n) + n) % n] : points[clamp(i, 0, n - 1)]);
+    const last = closed ? n : n - 1;
+    let d = '';
+    for (let i = 0; i < last; i += 1) {
+      const p0 = at(i - 1);
+      const p1 = at(i);
+      const p2 = at(i + 1);
+      const p3 = at(i + 2);
+      d += `C${P(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6)} ${P(p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6)} ${P(p2.x, p2.y)}`;
+    }
+    return d;
+  }
+
+  /** A soft closed shape through the points. */
+  const blob = (points) => `M${P(points[0].x, points[0].y)}${through(points, true)}Z`;
+  /** A soft open line through the points. */
+  const line = (points) => `M${P(points[0].x, points[0].y)}${through(points, false)}`;
+  const poly = (points) => `${points.map((p, i) => `${i ? 'L' : 'M'}${P(p.x, p.y)}`).join('')}Z`;
+
+  /** Even samples along a polyline, each with its tangent and normal. */
+  function resample(points, step) {
+    const out = [];
+    let total = 0;
+    const lens = [];
+    for (let i = 1; i < points.length; i += 1) {
+      const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+      lens.push(len);
+      total += len;
+    }
+    if (total < 0.5) return { samples: out, total: 0 };
+    const count = Math.max(1, Math.round(total / step));
+    let seg = 0;
+    let walked = 0;
+    for (let k = 0; k <= count; k += 1) {
+      const d = (k / count) * total;
+      while (seg < lens.length - 1 && d > walked + lens[seg]) {
+        walked += lens[seg];
+        seg += 1;
+      }
+      const a = points[seg];
+      const b = points[seg + 1];
+      const len = lens[seg] || 1;
+      const t = clamp((d - walked) / len, 0, 1);
+      const tx = (b.x - a.x) / len;
+      const ty = (b.y - a.y) / len;
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, tx, ty, nx: -ty, ny: tx, d });
+    }
+    // Soften the tangents so corners do not kink the pieces set along them.
+    const soft = out.map((s, i) => {
+      const p = out[Math.max(0, i - 1)];
+      const q = out[Math.min(out.length - 1, i + 1)];
+      let tx = p.tx + s.tx + q.tx;
+      let ty = p.ty + s.ty + q.ty;
+      const mag = Math.hypot(tx, ty) || 1;
+      tx /= mag;
+      ty /= mag;
+      return { ...s, tx, ty, nx: -ty, ny: tx };
+    });
+    return { samples: soft, total };
+  }
+
+  /* ------------------------------ castle light ---------------------------- */
+
+  const RAINBOW = ['#7ef3ff', '#b993ff', '#ff94d2', '#8dffc4', '#ffd27a'];
+
+  function lightStops(s) {
+    if (s.castleLights === 'rainbow') return RAINBOW;
+    if (s.castleLights === 'warm') return [s.lamp, mix(s.lamp, '#ff9a6b', 0.45), mix(s.lamp, '#fff2c4', 0.5)];
+    if (s.castleLights === 'ice') return [mix(s.ice, '#ffffff', 0.35), mix(s.ice, '#b7c0ff', 0.45)];
+    if (s.castleLights === 'off') return [s.ice];
+    return [s.glow, mix(s.glow, '#8f9bff', 0.65), mix(s.glow, '#7dffc0', 0.6), mix(s.glow, '#d9a6ff', 0.55)];
+  }
+
+  /** The castle's lights drift from colour to colour across the park. */
+  function lightField(s) {
+    const stops = lightStops(s);
+    const count = stops.length > 1 ? stops.length * 2 : 1;
+    const colors = Array.from({ length: count }, (_, k) => {
+      const f = (k / count) * stops.length;
+      const i = Math.floor(f);
+      return mix(stops[i % stops.length], stops[(i + 1) % stops.length], f - i);
+    });
+    const field = noise2(s.seed * 7 + 5);
+    const index = (x, y) => {
+      if (count === 1) return 0;
+      const v = field(x / 210, y / 210) * 2.6 + field(x / 70, y / 70) * 0.35;
+      return Math.floor((v % 1) * count) % count;
+    };
+    return { colors, index, lit: s.castleLights !== 'off' };
+  }
+
+  /* ---------------------------------- ice --------------------------------- */
+
+  /** Half-width of an ice piece at v (0 on the snow, 1 at its top). */
+  function iceHalf(piece, v) {
+    const belly = 1 + piece.belly * Math.sin(Math.PI * Math.min(1, v * 1.25));
+    if (piece.kind === 'spire') return piece.w * 0.5 * Math.pow(1 - v, piece.taper) * belly;
+    return piece.w * 0.5 * Math.sqrt(Math.max(0, 1 - Math.pow(v, piece.taper))) * belly;
+  }
+
+  const iceMid = (piece, v) => piece.x + piece.lean * piece.w * Math.pow(v, 1.5);
+
+  function iceOutline(piece) {
+    const { y, h } = piece;
+    const base = y - piece.lift;
+    const levels = piece.kind === 'spire' ? [0, 0.28, 0.56, 0.8, 0.94] : [0, 0.3, 0.58, 0.8, 0.93];
+    const left = levels.map((v, i) => ({
+      x: iceMid(piece, v) - iceHalf(piece, v) * piece.skew * (1 + piece.bumps[i]),
+      y: base - h * v,
+    }));
+    const right = levels.map((v, i) => ({
+      x: iceMid(piece, v) + iceHalf(piece, v) * (2 - piece.skew) * (1 + piece.bumps[i + 5]),
+      y: base - h * v,
+    })).reverse();
+    const tip = { x: iceMid(piece, 1), y: base - h };
+    const foot = { x: piece.x, y: base + piece.w * 0.26 };
+    if (piece.kind === 'spire') {
+      const up = [...left, tip];
+      const down = [tip, ...right];
+      return `M${P(up[0].x, up[0].y)}${through(up, false)}${through(down, false)}Q${P(foot.x, foot.y)} ${P(up[0].x, up[0].y)}Z`;
+    }
+    return blob([...left, tip, ...right, foot]);
+  }
+
+  function iceCap(piece) {
+    const { y, h } = piece;
+    const base = y - piece.lift;
+    const from = piece.kind === 'spire' ? 0.8 - piece.snow * 0.14 : 0.7 - piece.snow * 0.18;
+    const inset = 0.9;
+    const at = (v, side) => ({ x: iceMid(piece, v) + side * iceHalf(piece, v) * inset, y: base - h * v });
+    const mid = (from + 1) / 2;
+    const half = iceHalf(piece, from);
+    const sag = h * 0.1;
+    return blob([
+      at(from, -1),
+      at(mid, -1),
+      at(0.95, -1),
+      { x: iceMid(piece, 1), y: base - h + (piece.kind === 'spire' ? h * 0.01 : h * 0.02) },
+      at(0.95, 1),
+      at(mid, 1),
+      at(from, 1),
+      { x: iceMid(piece, from) + half * 0.35, y: base - h * from + sag * piece.drip },
+      { x: iceMid(piece, from) - half * 0.25, y: base - h * from - sag * 0.4 },
+    ]);
+  }
+
+  function iceMarkup(piece, env) {
+    const { y, h, w } = piece;
+    const base = y - piece.lift;
+    const d = piece.d || (piece.d = iceOutline(piece));
+    const edge = clamp(w * 0.08, 0.55, 1.15);
+    const at = (v, k) => ({ x: iceMid(piece, v) + iceHalf(piece, v) * k, y: base - h * v });
+    const out = [`<path d="${d}" fill="url(#skIce${piece.tint})" stroke="${env.iceEdge}" stroke-width="${r1(edge)}" stroke-linejoin="round"/>`];
+    if (w > 5) {
+      out.push(`<path d="${line([at(0.16, -0.5), at(0.48, -0.6), at(0.78, -0.42)])}" fill="none" stroke="#ffffff" stroke-width="${r1(w * 0.15)}" stroke-linecap="round" opacity="0.6"/>`);
+      out.push(`<path d="${line([at(0.08, 0.52), at(0.4, 0.6), at(0.7, 0.45)])}" fill="none" stroke="${env.iceDeep}" stroke-width="${r1(w * 0.2)}" stroke-linecap="round" opacity="0.3"/>`);
+    }
+    if (w > 11 && piece.kind === 'mound') {
+      // Frozen runs down the face of the bigger mounds, the way real walls are grown from icicles.
+      const runs = piece.runs.map(([k, from, to]) => `M${P(at(from, k).x, at(from, k).y)}L${P(at(to, k * 0.96).x, at(to, k * 0.96).y)}`).join('');
+      out.push(`<path d="${runs}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.05, 0.6, 1.6))}" stroke-linecap="round" opacity="0.5"/>`);
+    }
+    if (piece.snow > 0.05) out.push(`<path d="${iceCap(piece)}" fill="${env.capSnow}"/>`);
+    if (!piece.lift) {
+      out.push(`<ellipse cx="${r1(piece.x + w * piece.bank)}" cy="${r1(base + w * 0.2)}" rx="${r1(w * (0.5 + piece.drip * 0.14))}" ry="${r1(w * (0.15 + piece.drip * 0.05))}" fill="${env.bankSnow}"/>`);
+    }
+    return out.join('');
+  }
+
+  /** One ice formation: a tall pointed spire or a rounded mound. */
+  function icePiece(rand, x, y, w, h, kind, env, more = {}) {
+    return {
+      type: 'ice',
+      kind,
+      x,
+      y,
+      w,
+      h: Math.max(h, w * 0.6),
+      lift: 0,
+      lean: (rand() - 0.5) * 0.5,
+      skew: 0.9 + rand() * 0.2,
+      belly: kind === 'spire' ? 0.06 + rand() * 0.14 : 0.04 + rand() * 0.1,
+      taper: kind === 'spire' ? 0.7 + rand() * 0.35 : 2 + rand() * 1.2,
+      bumps: Array.from({ length: 10 }, () => (rand() - 0.5) * 0.16),
+      snow: clamp(0.2 + rand() * 0.8, 0, 1),
+      drip: 0.4 + rand() * 1.2,
+      bank: (rand() - 0.5) * 0.3,
+      runs: Array.from({ length: 3 }, (_, i) => [(i - 1) * 0.42 + (rand() - 0.5) * 0.3, 0.5 + rand() * 0.22, 0.12 + rand() * 0.25]),
+      tint: env.light.index(x, y),
+      ...more,
+    };
+  }
+
+  /** A faceted crystal, the kind that stands at the castle's open ends. */
+  function shardPiece(rand, x, y, h, env) {
+    const w = h * (0.3 + rand() * 0.14);
+    const lean = (rand() - 0.5) * 0.7;
+    const tip = { x: x + lean * w, y: y - h };
+    const shoulder = y - h * (0.5 + rand() * 0.2);
+    const foot = w * (0.45 + rand() * 0.2);
+    const pts = [
+      tip,
+      { x: x + w * 0.5 + lean * w * 0.5, y: shoulder },
+      { x: x + foot * 0.5, y },
+      { x: x - foot * 0.5, y },
+      { x: x - w * 0.5 + lean * w * 0.5, y: shoulder },
+    ];
+    return { type: 'shard', x, y, w, h, lift: 0, pts, d: poly(pts), tint: env.light.index(x, y), ridge: 0.35 + rand() * 0.3 };
+  }
+
+  function shardMarkup(piece, env) {
+    const [tip, r, fr, fl, l] = piece.pts;
+    const color = env.light.colors[piece.tint];
+    const ridge = { x: lerp(l.x, r.x, piece.ridge), y: lerp(l.y, r.y, 0.5) + piece.h * 0.06 };
+    const foot = { x: lerp(fl.x, fr.x, piece.ridge), y: fl.y };
+    const bright = env.light.lit ? mix(color, env.s.glow, 0.25) : env.s.ice;
+    return `<path d="${piece.d}" fill="${mix(bright, env.s.cliffDeep, 0.38)}"/>
+      <path d="${poly([tip, ridge, foot, fl, l])}" fill="${mix(bright, '#ffffff', 0.5)}"/>
+      <path d="${poly([tip, r, ridge])}" fill="${mix(bright, '#ffffff', 0.12)}"/>
+      <path d="M${P(lerp(l.x, tip.x, 0.25), lerp(l.y, tip.y, 0.25))}L${P(lerp(l.x, tip.x, 0.7), lerp(l.y, tip.y, 0.7))}" stroke="#ffffff" stroke-width="${r1(Math.max(0.8, piece.w * 0.13))}" stroke-linecap="round" opacity="0.9"/>
+      <path d="${piece.d}" fill="none" stroke="${env.iceEdge}" stroke-width="${r1(clamp(piece.w * 0.09, 0.6, 1.2))}" stroke-linejoin="round"/>
+      <ellipse cx="${r1(piece.x)}" cy="${r1(piece.y + piece.w * 0.08)}" rx="${r1(piece.w * 0.6)}" ry="${r1(piece.w * 0.17)}" fill="${env.bankSnow}"/>`;
+  }
+
+  /** The glowing mouth of a tunnel and the ice arch over it. */
+  function archPieces(rand, at, gap, height, env) {
+    const { x, y } = at;
+    const rise = height;
+    const mouth = `M${P(x - gap * 0.86, y)}L${P(x - gap * 0.86, y - rise * 0.42)}Q${P(x - gap * 0.7, y - rise * 0.82)} ${P(x, y - rise * 0.84)}Q${P(x + gap * 0.7, y - rise * 0.82)} ${P(x + gap * 0.86, y - rise * 0.42)}L${P(x + gap * 0.86, y)}Z`;
+    const thick = Math.max(3.5, gap * 0.55);
+    const outer = [
+      { x: x - gap - thick, y: y - rise * 0.3 },
+      { x: x - gap * 0.95 - thick * 0.5, y: y - rise * 0.86 },
+      { x: x - gap * 0.4, y: y - rise * 1.14 },
+      { x: x + rand() * 2 - 1, y: y - rise * 1.2 },
+      { x: x + gap * 0.4, y: y - rise * 1.14 },
+      { x: x + gap * 0.95 + thick * 0.5, y: y - rise * 0.86 },
+      { x: x + gap + thick, y: y - rise * 0.3 },
+    ];
+    const inner = [
+      { x: x + gap * 0.84, y: y - rise * 0.34 },
+      { x: x + gap * 0.6, y: y - rise * 0.74 },
+      { x, y: y - rise * 0.84 },
+      { x: x - gap * 0.6, y: y - rise * 0.74 },
+      { x: x - gap * 0.84, y: y - rise * 0.34 },
+    ];
+    const lintel = `M${P(outer[0].x, outer[0].y)}${through(outer, false)}L${P(inner[0].x, inner[0].y)}${through(inner, false)}Z`;
+    const cap = blob([
+      { x: x - gap * 0.95 - thick * 0.3, y: y - rise * 0.9 },
+      { x: x - gap * 0.4, y: y - rise * 1.13 },
+      { x, y: y - rise * 1.19 },
+      { x: x + gap * 0.4, y: y - rise * 1.13 },
+      { x: x + gap * 0.95 + thick * 0.3, y: y - rise * 0.9 },
+      { x: x + gap * 0.5, y: y - rise * 0.98 },
+      { x, y: y - rise * 1.06 },
+      { x: x - gap * 0.5, y: y - rise * 0.99 },
+    ]);
+    const tint = env.light.index(x, y);
+    return [
+      { type: 'mouth', x, y: y - 0.6, w: gap * 2, h: rise, lift: 0, d: mouth, tint },
+      { type: 'lintel', x, y: y + 0.4, w: gap * 2 + thick * 2, h: rise * 1.2, lift: 0, d: lintel, cap, tint },
+    ];
+  }
+
+  function archMarkup(piece, env) {
+    if (piece.type === 'mouth') {
+      return `<path d="${piece.d}" fill="url(#skMouth${piece.tint})"/>`;
+    }
+    return `<path d="${piece.d}" fill="url(#skIce${piece.tint})" stroke="${env.iceEdge}" stroke-width="0.9" stroke-linejoin="round"/>
+      <path d="${piece.cap}" fill="${env.capSnow}"/>`;
+  }
+
+  /** A castle wall grows into a ragged ridge of fused icicles. */
+  function wallPieces(feature, env) {
+    const { s, geo } = env;
+    const thick = Math.max(4, feature.width);
+    const id = hashStr(feature.id);
+    const rand = rng(id ^ Math.imul(s.seed, 40503));
+    const rounded = geo.roundCorners(feature.points, Math.max(8, thick));
+    const bw = clamp(thick * 1.7, 8, 30);
+    const { samples, total } = resample(rounded, bw * 0.56);
+    if (total < 4 || samples.length < 2) return [];
+    const rag = s.castleRagged;
+    const tall = (thick * 1.5 + 6) * s.castleHeight;
+    const swell = noise1(id + 17);
+    const ripple = noise1(id + 91);
+    const mood = noise1(id + 133);
+    const rawLen = geo.polyLength(feature.points) || 1;
+    const gap = Math.max(thick * 1.05, 5.5);
+    const tunnels = (feature.tunnels || []).map((dist) => (dist / rawLen) * total);
+    const pieces = [];
+
+    samples.forEach((at) => {
+      if (tunnels.some((dist) => Math.abs(dist - at.d) < gap + bw * 0.3)) return;
+      const big = swell(at.d / (thick * 6 + 30));
+      const fine = ripple(at.d / (bw * 1.3));
+      // Stretches of a wall take turns being spiky and being smooth, snowed-over humps.
+      const spiky = clamp((mood(at.d / (thick * 9 + 50)) - 0.5) * 2.4 + rag * 0.9 - 0.25, 0, 1);
+      const ends = Math.min(at.d, total - at.d) < bw * 0.7 ? 1.15 : 1;
+      let h = tall * ends * (1 - rag * 0.42 + rag * (0.9 * big + 0.4 * fine + 0.35 * rand()));
+      let kind = rand() < spiky * 0.6 ? 'spire' : 'mound';
+      let w = bw * (0.7 + rand() * 0.6);
+      if (kind === 'spire') w *= 0.8;
+      if (big > 0.6 && rand() < 0.1 + rag * 0.22) {
+        h *= 1.3 + rand() * 0.35;
+        kind = 'spire';
+      }
+      h = Math.min(h, w * (kind === 'spire' ? 3 : 1.9));
+      const side = (rand() - 0.5) * thick * 0.7;
+      const x = at.x + at.nx * side;
+      const y = at.y + at.ny * side + Math.min(h * 0.3, thick * 0.6);
+      pieces.push(icePiece(rand, x, y, w, h, kind, env));
+      // A small companion tucked beside the big ones keeps the ridge from reading as a row.
+      if (rand() < 0.18 + spiky * 0.22) {
+        const off = (rand() < 0.5 ? -1 : 1) * w * (0.35 + rand() * 0.3);
+        pieces.push(icePiece(rand, x + off, y + 1 + rand() * thick * 0.35, w * (0.4 + rand() * 0.25), h * (0.3 + rand() * 0.3), rand() < 0.65 ? 'spire' : 'mound', env));
+      }
+    });
+
+    tunnels.forEach((dist) => {
+      const at = samples.reduce((best, sample) => (Math.abs(sample.d - dist) < Math.abs(best.d - dist) ? sample : best), samples[0]);
+      const facing = 0.6 + 0.4 * Math.abs(at.tx);
+      const rise = tall * (1.2 + rag * 0.25);
+      const base = { x: at.x, y: at.y + Math.min(rise * 0.3, thick * 0.6) };
+      const half = gap * facing;
+      pieces.push(...archPieces(rand, base, half, rise, env));
+      [-1, 1].forEach((sign) => {
+        pieces.push(icePiece(rand, base.x + sign * (half + bw * 0.4), base.y + 0.2, bw * 0.8, rise * (1.15 + rand() * 0.3), 'spire', env));
+      });
+    });
+    return pieces;
+  }
+
+  /** Tower stamps become clusters of spires; no two clusters match. */
+  function towerPieces(feature, env) {
+    const { s } = env;
+    const rand = rng(hashStr(feature.id) ^ Math.imul(s.seed, 40503));
+    const [sw, sh] = env.STAMP_SIZE[feature.kind].map((v) => v * feature.scale);
+    const grow = Math.pow(s.castleHeight, 0.75);
+    const base = feature.y + sh * 0.46;
+    const lean = clamp(feature.rotation / 40, -0.8, 0.8);
+    const pieces = [];
+    const add = (dx, dy, w, h, kind, more) => {
+      const piece = icePiece(rand, feature.x + dx, base + dy, w, h, kind, env, more);
+      piece.lean += lean;
+      pieces.push(piece);
+      return piece;
+    };
+    const ring = (count, rx, ry, make) => {
+      const turn = rand() * Math.PI * 2;
+      for (let i = 0; i < count; i += 1) {
+        const a = turn + (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.5;
+        make(Math.cos(a) * rx, Math.sin(a) * ry, i);
+      }
+    };
+
+    if (feature.kind === 'tower' || feature.kind === 'tower2') {
+      const slim = feature.kind === 'tower2';
+      const H = sh * grow;
+      add(0, 0, sw * (slim ? 0.42 : 0.52), H, 'spire', { taper: 0.6 + rand() * 0.2 });
+      if (slim || rand() < 0.4) add((rand() < 0.5 ? -1 : 1) * sw * 0.22, sw * 0.04, sw * 0.34, H * (0.62 + rand() * 0.2), 'spire');
+      ring(3 + Math.floor(rand() * 4), sw * 0.38, sw * 0.15, (dx, dy) => {
+        add(dx, dy, sw * (0.24 + rand() * 0.2), H * (0.22 + rand() * 0.34), rand() < 0.72 ? 'spire' : 'mound');
+      });
+      return pieces;
+    }
+
+    if (feature.kind === 'turret') {
+      const H = sh * 0.72 * grow;
+      const style = pick(rand, ['dome', 'dome', 'crown', 'bulb']);
+      if (style === 'crown') {
+        add(0, 0, sw * 0.5, H * 0.5, 'mound');
+        ring(7 + Math.floor(rand() * 4), sw * 0.36, sw * 0.14, (dx, dy) => {
+          add(dx, dy, sw * (0.2 + rand() * 0.12), H * (0.55 + rand() * 0.6), 'spire');
+        });
+      } else if (style === 'bulb') {
+        ring(2 + Math.floor(rand() * 2), sw * 0.3, sw * 0.08, (dx, dy) => {
+          add(dx, -Math.abs(dy) - sw * 0.05, sw * (0.2 + rand() * 0.1), H * (0.5 + rand() * 0.4), 'spire');
+        });
+        add(0, 0, sw * 0.58, H * (1.05 + rand() * 0.25), 'mound', { taper: 3 + rand(), belly: 0.16 + rand() * 0.1 });
+        ring(4 + Math.floor(rand() * 3), sw * 0.38, sw * 0.13, (dx, dy) => {
+          add(dx, Math.abs(dy) + sw * 0.03, sw * (0.18 + rand() * 0.12), H * (0.2 + rand() * 0.3), rand() < 0.6 ? 'spire' : 'mound');
+        });
+      } else {
+        ring(3, sw * 0.3, sw * 0.08, (dx, dy) => {
+          add(dx, -Math.abs(dy) - sw * 0.06, sw * (0.2 + rand() * 0.1), H * (0.75 + rand() * 0.45), 'spire');
+        });
+        add(0, 0, sw * 0.8, H * (0.7 + rand() * 0.2), 'mound', { taper: 2.2 + rand() });
+        ring(4 + Math.floor(rand() * 4), sw * 0.4, sw * 0.13, (dx, dy) => {
+          add(dx, Math.abs(dy) + sw * 0.03, sw * (0.16 + rand() * 0.1), H * (0.22 + rand() * 0.3), rand() < 0.7 ? 'spire' : 'mound');
+        });
+      }
+      return pieces;
+    }
+
+    if (feature.kind === 'keep') {
+      const H = sh * 0.9 * grow;
+      add(0, 0, sw * 0.3, H, 'spire', { taper: 0.6 });
+      [-1, 1].forEach((side) => {
+        add(side * sw * 0.3, sw * 0.03, sw * 0.2, H * (0.55 + rand() * 0.2), 'spire');
+        add(side * sw * 0.14, sw * 0.02, sw * 0.2, H * (0.7 + rand() * 0.15), 'spire');
+      });
+      for (let i = 0; i < 12; i += 1) {
+        const t = i / 11 - 0.5;
+        add(t * sw * 0.85, sw * 0.08 + Math.abs(t) * -sw * 0.05, sw * (0.13 + rand() * 0.06), H * (0.2 + rand() * 0.2), rand() < 0.5 ? 'spire' : 'mound');
+      }
+      return pieces;
+    }
+
+    // The loose curved wall stamp: a short arc of ice.
+    const H = sh * 0.6 * grow;
+    for (let i = 0; i < 9; i += 1) {
+      const t = i / 8 - 0.5;
+      add(t * sw * 0.9, -Math.cos(t * Math.PI) * sw * 0.12 + sw * 0.08, sw * (0.17 + rand() * 0.08), H * (0.6 + rand() * 0.6), rand() < 0.55 ? 'spire' : 'mound');
+    }
+    return pieces;
+  }
+
+  function crystalPieces(ctx, env) {
+    const pieces = [];
+    ctx.crystals.forEach((crystal) => {
+      const rand = rng(hashStr(`c${Math.round(crystal.x)}_${Math.round(crystal.y)}`) ^ Math.imul(env.s.seed, 40503));
+      const h = crystal.h * 0.9 * Math.pow(env.s.castleHeight, 0.6);
+      const y = crystal.y + 3;
+      pieces.push(shardPiece(rand, crystal.x, y, h, env));
+      const extra = 1 + Math.floor(rand() * 3);
+      for (let i = 0; i < extra; i += 1) {
+        const side = i % 2 ? 1 : -1;
+        pieces.push(shardPiece(rand, crystal.x + side * h * (0.2 + rand() * 0.16), y + rand() * 2.5, h * (0.35 + rand() * 0.3), env));
+      }
+    });
+    return pieces;
+  }
+
+  function pieceMarkup(piece, env) {
+    if (piece.type === 'ice') return iceMarkup(piece, env);
+    if (piece.type === 'shard') return shardMarkup(piece, env);
+    return archMarkup(piece, env);
+  }
+
+  const CASTLE_STAMPS = new Set(['tower', 'tower2', 'turret', 'keep', 'wall']);
+
+  function castle(drawing, ctx, env) {
+    const { s } = env;
+    const pieces = [];
+    const shade = [];
+    const glow = [];
+    drawing.features.forEach((f) => {
+      if (f.type === 'path' && f.style === 'wall') {
+        const made = wallPieces(f, env);
+        if (!made.length) return;
+        pieces.push(...made);
+        const thick = Math.max(4, f.width);
+        const d = env.geo.pathD(env.geo.roundCorners(f.points, Math.max(8, thick)));
+        const tall = (thick * 1.55 + 5) * s.castleHeight;
+        shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(thick * 1.5)}" transform="translate(${r1(thick * 0.4 + tall * 0.2)} ${r1(thick * 0.5 + tall * 0.12)})"/>`);
+        const mid = f.points[Math.floor(f.points.length / 2)];
+        glow.push({ d, width: thick * 3 + 42, color: env.light.colors[env.light.index(mid.x, mid.y)] });
+      } else if (f.type === 'stamp' && CASTLE_STAMPS.has(f.kind)) {
+        pieces.push(...towerPieces(f, env));
+        const [sw, sh] = env.STAMP_SIZE[f.kind].map((v) => v * f.scale);
+        shade.push(`<ellipse cx="${r1(f.x + sw * 0.16)}" cy="${r1(f.y + sh * 0.48)}" rx="${r1(sw * 0.56)}" ry="${r1(Math.max(2, sw * 0.2))}"/>`);
+      }
+    });
+    pieces.push(...crystalPieces(ctx, env));
+    pieces.forEach((piece) => {
+      if (!piece.d) piece.d = iceOutline(piece);
+    });
+    pieces.sort((a, b) => a.y - b.y);
+    return { pieces, shade, glow };
+  }
+
+  // One dark silhouette under the whole castle: ink shows around the mass, never between pieces.
+  function castleInk(built, env) {
+    const { s } = env;
+    if (s.outline <= 0 || !built.pieces.length) return '';
+    const weight = (p) => r1(clamp(p.w * 0.16, 0.9, Math.max(1, s.outline * 0.6)));
+    return `<g fill="${s.ink}" stroke="${s.ink}" stroke-linejoin="round">${built.pieces.filter((p) => p.type !== 'mouth').map((p) => `<path d="${p.d}" stroke-width="${weight(p)}"/>`).join('')}</g>`;
+  }
+
+  /** The glow of the lights frozen inside the ice. */
+  function castleLights(built, env) {
+    const { s } = env;
+    if (!env.light.lit || s.castleGlow <= 0 || !built.pieces.length) return '';
+    const shards = built.pieces.filter((p) => p.type === 'shard' && p.h > 12)
+      .map((p) => `<circle cx="${r1(p.x)}" cy="${r1(p.y - p.h * 0.5)}" r="${r1(p.h * 0.7)}" fill="${env.light.colors[p.tint]}"/>`).join('');
+    const inner = built.glow.map((g) => `<path d="${g.d}" fill="none" stroke="${g.color}" stroke-width="${r1(g.width * 0.42)}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+    return `<g style="mix-blend-mode:screen" filter="url(#skArtGlowSoft)" opacity="${r2(0.1 + s.castleGlow * 0.3)}">${inner}</g>
+      <g style="mix-blend-mode:screen" filter="url(#skArtGlow)" opacity="${r2(0.2 + s.castleGlow * 0.5)}">${shards}</g>`;
+  }
+
+  /** Coloured light pooled on the snow around the walls. */
+  function castleFloor(built, env) {
+    const { s } = env;
+    if (!env.light.lit || s.castleGlow <= 0 || !built.glow.length) return '';
+    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#skArtGlow)" opacity="${r2(Math.min(1, 0.35 + s.castleGlow * 0.75))}">${built.glow.map((g) => `<path d="${g.d}" stroke="${g.color}" stroke-width="${r1(g.width)}"/>`).join('')}</g>`;
+  }
+
+  /**
+   * Blurs sized to the whole picture. A blur sized to its own piece gets cut
+   * off square when that piece is small or thin, like one lantern or a short bridge.
+   */
+  function blurDefs(ctx) {
+    const whole = `filterUnits="userSpaceOnUse" x="0" y="0" width="${ctx.W}" height="${ctx.H}"`;
+    return [['skArtSoft', 2.4], ['skArtGlowSoft', 5], ['skArtEdge', 13], ['skArtGlow', 14]]
+      .map(([id, blur]) => `<filter id="${id}" ${whole}><feGaussianBlur stdDeviation="${blur}"/></filter>`).join('');
+  }
+
+  function iceDefs(env) {
+    const { s, light } = env;
+    return light.colors.map((color, k) => {
+      const lit = light.lit ? s.castleGlow : 0;
+      const body = mix(s.ice, color, lit * 0.8);
+      const deep = mix(mix(body, color, lit * 0.5), s.cliffDeep, 0.3);
+      return `<linearGradient id="skIce${k}" x1="0.25" y1="0" x2="0.6" y2="1">
+          <stop offset="0" stop-color="${mix(body, '#ffffff', 0.74)}"/>
+          <stop offset="0.3" stop-color="${mix(body, '#ffffff', 0.32)}"/>
+          <stop offset="0.7" stop-color="${mix(body, color, lit * 0.45)}"/>
+          <stop offset="1" stop-color="${deep}"/>
+        </linearGradient>
+        <linearGradient id="skMouth${k}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="${mix(s.cliffDeep, s.ink, 0.55)}"/>
+          <stop offset="0.6" stop-color="${mix(s.cliffDeep, light.lit ? color : s.ice, 0.3)}"/>
+          <stop offset="1" stop-color="${light.lit ? mix(color, '#ffffff', 0.2) : mix(s.ice, s.cliffDeep, 0.3)}"/>
+        </linearGradient>`;
+    }).join('');
+  }
+
+
+  /* --------------------------------- trees -------------------------------- */
+
+  const SPECIES = ['spruce', 'fir', 'jagged', 'pine', 'bare', 'buried'];
+  const SPECIES_ODDS = [3, 3, 2.2, 1.6, 0.5, 0.6];
+  const STAMP_SPECIES = { fir1: 'spruce', fir2: 'fir', fir3: 'pine' };
+
+  function anySpecies(rand) {
+    const total = SPECIES_ODDS.reduce((sum, v) => sum + v, 0);
+    let roll = rand() * total;
+    for (let i = 0; i < SPECIES.length; i += 1) {
+      roll -= SPECIES_ODDS[i];
+      if (roll <= 0) return SPECIES[i];
+    }
+    return SPECIES[0];
+  }
+
+  function treeColors(rand, env) {
+    const green = hsl(span(rand, 128, 166), span(rand, 0.36, 0.56), span(rand, 0.26, 0.38));
+    return {
+      green,
+      dark: mix(green, '#0b2630', 0.45),
+      bark: mix('#6b4a34', '#3d2c22', rand() * 0.6),
+      snow: env.capSnow,
+      snowShade: mix(env.s.snow, env.s.shade, 0.75),
+    };
+  }
+
+  /** Stacked skirts of branches. Soft and rounded, or pointed, by species. */
+  function conifer(tree, env) {
+    const { x, y, w, h, rand } = tree;
+    const c = treeColors(rand, env);
+    const jagged = tree.species === 'jagged';
+    const broad = tree.species === 'fir';
+    const tiers = broad ? 2 + Math.floor(rand() * 2) : 3 + Math.floor(rand() * 2) + (h > 34 ? 1 : 0);
+    const trunk = h * span(rand, 0.07, 0.15);
+    const top = y - h;
+    const bottom = y - trunk;
+    const lean = (rand() - 0.5) * 0.5;
+    const snowy = clamp(span(rand, 0.35, 1) * (0.6 + env.s.variety * 0.4) + (1 - env.s.variety) * 0.25, 0.3, 1);
+    const shapes = [];
+    for (let k = 0; k < tiers; k += 1) {
+      const f1 = (k + 1) / tiers;
+      const f0 = (k / tiers) * 0.8;
+      const yTop = lerp(top, bottom, f0);
+      const yBot = lerp(top, bottom, f1);
+      const T = yBot - yTop;
+      const cx = x + lean * w * 0.3 * (1 - f1);
+      const half = (w / 2) * Math.pow(f1, broad ? 0.6 : 0.85);
+      const hl = half * span(rand, 0.86, 1.14);
+      const hr = half * span(rand, 0.86, 1.14);
+      const droop = T * span(rand, 0.04, 0.14);
+      let body;
+      let snow;
+      if (jagged) {
+        body = poly([
+          { x: cx, y: yTop },
+          { x: cx + hr, y: yBot },
+          { x: cx + hr * 0.45, y: yBot - T * 0.12 },
+          { x: cx + hr * 0.1, y: yBot + droop },
+          { x: cx - hl * 0.4, y: yBot - T * 0.1 },
+          { x: cx - hl, y: yBot },
+        ]);
+        snow = poly([
+          { x: cx, y: yTop },
+          { x: cx + hr * 0.4 * snowy, y: yTop + T * 0.5 },
+          { x: cx - hl * 0.1, y: yBot - T * 0.34 },
+          { x: cx - hl * 0.5, y: yBot - T * 0.16 },
+          { x: cx - hl * 0.96, y: yBot - T * 0.02 },
+        ]);
+      } else {
+        body = blob([
+          { x: cx, y: yTop },
+          { x: cx + hr * 0.5, y: yTop + T * 0.45 },
+          { x: cx + hr, y: yBot - T * 0.1 },
+          { x: cx + hr * 0.45, y: yBot + droop },
+          { x: cx, y: yBot - T * 0.08 },
+          { x: cx - hl * 0.45, y: yBot + droop },
+          { x: cx - hl, y: yBot - T * 0.1 },
+          { x: cx - hl * 0.5, y: yTop + T * 0.45 },
+        ]);
+        snow = blob([
+          { x: cx, y: yTop + T * 0.02 },
+          { x: cx + hr * 0.42, y: yTop + T * 0.42 },
+          { x: cx + hr * 0.82 * snowy, y: yBot - T * 0.24 },
+          { x: cx + hr * 0.2, y: yBot - T * (0.3 + rand() * 0.12) },
+          { x: cx - hl * 0.3, y: yBot - T * (0.14 + rand() * 0.1) },
+          { x: cx - hl * 0.9, y: yBot - T * 0.16 },
+          { x: cx - hl * 0.5, y: yTop + T * 0.44 },
+        ]);
+      }
+      shapes.push({ body, snow });
+    }
+    const tw = Math.max(1.3, w * 0.13);
+    const trunkD = `M${P(x - tw / 2, y - trunk - 1)}H${r1(x + tw / 2)}V${r1(y)}H${r1(x - tw / 2)}Z`;
+    const ink = `${trunkD}${shapes.map((sh) => sh.body).join('')}`;
+    const edge = r1(clamp(w * 0.03, 0.4, 0.8));
+    // Lower skirts first, so each one tucks under the one above it.
+    const body = shapes.slice().reverse().map((sh) => `<path d="${sh.body}" fill="${c.green}" stroke="${c.dark}" stroke-width="${edge}"/><path d="${sh.snow}" fill="${c.snow}"/>`).join('');
+    return { ink, body: `<path d="${trunkD}" fill="${c.bark}"/>${body}` };
+  }
+
+  /** A bare trunk with a round, snow-topped crown. */
+  function pine(tree, env) {
+    const { x, y, w, h, rand } = tree;
+    const c = treeColors(rand, env);
+    const R = w * 0.5;
+    const cy = y - h + R * 0.95;
+    const tw = Math.max(1.3, w * 0.14);
+    const lean = (rand() - 0.5) * w * 0.2;
+    const trunkD = `M${P(x - tw / 2, y)}L${P(x - tw * 0.35 + lean, cy)}H${r1(x + tw * 0.35 + lean)}L${P(x + tw / 2, y)}Z`;
+    const puffs = [{ x: x + lean, y: cy, r: R * 0.72 }];
+    const count = 3 + Math.floor(rand() * 3);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2 + rand();
+      puffs.push({ x: x + lean + Math.cos(a) * R * 0.48, y: cy + Math.sin(a) * R * 0.38, r: R * span(rand, 0.42, 0.62) });
+    }
+    const ring = (q, k = 1) => `M${P(q.x - q.r * k, q.y)}a${r1(q.r * k)} ${r1(q.r * k)} 0 1 0 ${r1(q.r * k * 2)} 0a${r1(q.r * k)} ${r1(q.r * k)} 0 1 0 ${r1(-q.r * k * 2)} 0Z`;
+    const crown = puffs.map((q) => ring(q)).join('');
+    const snow = puffs.filter((q) => q.y <= cy + R * 0.12).map((q) => `<ellipse cx="${r1(q.x - q.r * 0.12)}" cy="${r1(q.y - q.r * 0.42)}" rx="${r1(q.r * 0.82)}" ry="${r1(q.r * 0.5)}"/>`).join('');
+    return {
+      ink: `${trunkD}${crown}`,
+      body: `<path d="${trunkD}" fill="${c.bark}"/><path d="${crown}" fill="${c.green}"/>
+        <path d="${puffs.slice(1).map((q) => ring({ x: q.x + q.r * 0.2, y: q.y + q.r * 0.3, r: q.r }, 0.6)).join('')}" fill="${c.dark}" opacity="0.4"/>
+        <g fill="${c.snow}">${snow}</g>`,
+    };
+  }
+
+  /** A leafless hardwood, branches dusted white. */
+  function bare(tree, env) {
+    const { x, y, w, h, rand } = tree;
+    const bark = pick(rand, ['#c9bfb2', '#a08a78', '#b8a694', '#ddd6cb']);
+    const lean = (rand() - 0.5) * w * 0.5;
+    const tip = { x: x + lean, y: y - h };
+    const at = (t) => ({ x: lerp(x, tip.x, t) + Math.sin(t * 3) * w * 0.05, y: lerp(y, tip.y, t) });
+    const limbs = [];
+    const dots = [];
+    const count = 4 + Math.floor(rand() * 3);
+    for (let i = 0; i < count; i += 1) {
+      const from = at(span(rand, 0.35, 0.86));
+      const side = i % 2 ? 1 : -1;
+      const reach = h * span(rand, 0.18, 0.36);
+      const angle = -Math.PI / 2 + side * span(rand, 0.55, 1.05);
+      const end = { x: from.x + Math.cos(angle) * reach, y: from.y + Math.sin(angle) * reach };
+      const bend = { x: lerp(from.x, end.x, 0.5) + side * reach * 0.12, y: lerp(from.y, end.y, 0.5) + reach * 0.1 };
+      limbs.push(`M${P(from.x, from.y)}Q${P(bend.x, bend.y)} ${P(end.x, end.y)}`);
+      dots.push(end);
+      if (rand() < 0.6) {
+        const twig = { x: bend.x - side * reach * 0.1, y: bend.y - reach * 0.45 };
+        limbs.push(`M${P(bend.x, bend.y)}L${P(twig.x, twig.y)}`);
+        dots.push(twig);
+      }
+    }
+    const trunkD = line([at(0), at(0.35), at(0.7), tip]);
+    const tw = Math.max(0.9, w * 0.075);
+    const all = `${trunkD}${limbs.join('')}`;
+    return {
+      inkStroke: { d: all, width: tw },
+      ink: '',
+      body: `<path d="${trunkD}" fill="none" stroke="${bark}" stroke-width="${r1(tw)}" stroke-linecap="round"/>
+        <path d="${limbs.join('')}" fill="none" stroke="${bark}" stroke-width="${r1(tw * 0.6)}" stroke-linecap="round"/>
+        <g fill="${env.capSnow}">${dots.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y)}" r="${r1(Math.max(0.7, tw * 0.7))}"/>`).join('')}</g>`,
+    };
+  }
+
+  /** A young tree so loaded with snow that only its skirt shows green. */
+  function buried(tree, env) {
+    const { x, y, w, rand } = tree;
+    const h = tree.h * 0.7;
+    const c = treeColors(rand, env);
+    const half = w * 0.5;
+    const skirt = poly([
+      { x: x - half, y: y - h * 0.04 },
+      { x: x - half * 0.6, y: y - h * 0.2 },
+      { x: x - half * 0.32, y },
+      { x, y: y - h * 0.16 },
+      { x: x + half * 0.36, y },
+      { x: x + half * 0.62, y: y - h * 0.2 },
+      { x: x + half, y: y - h * 0.04 },
+      { x: x + half * 0.5, y: y - h * 0.6 },
+      { x: x - half * 0.5, y: y - h * 0.6 },
+    ]);
+    const lean = (rand() - 0.5) * w * 0.25;
+    const mound = blob([
+      { x: x + lean, y: y - h },
+      { x: x + half * 0.5 + lean * 0.5, y: y - h * 0.74 },
+      { x: x + half * 0.74, y: y - h * 0.4 },
+      { x: x + half * 0.25, y: y - h * 0.3 },
+      { x: x - half * 0.2, y: y - h * 0.42 },
+      { x: x - half * 0.78, y: y - h * 0.36 },
+      { x: x - half * 0.5 + lean * 0.5, y: y - h * 0.72 },
+    ]);
+    return {
+      ink: `${skirt}${mound}`,
+      body: `<path d="${skirt}" fill="${c.green}"/><path d="${mound}" fill="${c.snow}"/>
+        <path d="${line([{ x: x + half * 0.2, y: y - h * 0.75 }, { x: x + half * 0.6, y: y - h * 0.42 }, { x: x + half * 0.55, y: y - h * 0.24 }])}" fill="none" stroke="${c.snowShade}" stroke-width="${r1(Math.max(0.8, w * 0.1))}" stroke-linecap="round" opacity="0.8"/>`,
+    };
+  }
+
+  function treeMarkup(tree, env) {
+    const made = tree.species === 'pine' ? pine(tree, env)
+      : tree.species === 'bare' ? bare(tree, env)
+        : tree.species === 'buried' ? buried(tree, env)
+          : conifer(tree, env);
+    const o = env.s.outline;
+    const weight = r1(clamp(tree.w * 0.09, 0.7, Math.max(0.7, o * 0.5)));
+    let ink = '';
+    if (o > 0) {
+      ink = made.inkStroke
+        ? `<path d="${made.inkStroke.d}" fill="none" stroke="${env.s.ink}" stroke-width="${r1(made.inkStroke.width + Math.min(weight, 1) * 1.2)}" stroke-linecap="round"/>`
+        : `<path d="${made.ink}" fill="${env.s.ink}" stroke="${env.s.ink}" stroke-width="${weight}" stroke-linejoin="round"/>`;
+    }
+    return `${ink}${made.body}`;
+  }
+
+  /** Blue shade pooled under the trees, so a stand of them reads as one wood. */
+  function forestFloor(trees, env) {
+    if (!trees.length || env.s.shadows <= 0) return '';
+    return `<g fill="${mix(env.s.shade, env.s.cliff, 0.35)}" opacity="${r2(0.25 + env.s.shadows * 0.4)}" filter="url(#skArtEdge)">${trees.map((t) => `<ellipse cx="${r1(t.x)}" cy="${r1(t.y - t.h * 0.1)}" rx="${r1(t.w * 1.5)}" ry="${r1(t.w * 1.05)}"/>`).join('')}</g>`;
+  }
+
+  /** Things a fill-in tree must not grow on: trails, walls, buildings, lamps. */
+  function blockers(drawing, env) {
+    const { s } = env;
+    const segs = [];
+    const dots = [];
+    drawing.features.forEach((f) => {
+      if (f.type === 'stamp') {
+        if (STAMP_SPECIES[f.kind]) return;
+        const [sw, sh] = env.STAMP_SIZE[f.kind].map((v) => v * f.scale);
+        dots.push({ x: f.x, y: f.y + sh * 0.15, r: Math.max(sw, sh) * 0.62 });
+      } else if (f.type === 'path' && f.style !== 'ground') {
+        const r = f.style === 'wall'
+          ? f.width * 0.9 + (f.width * 1.5 + 6) * s.castleHeight * 0.7
+          : (f.width * s.trailScale) / 2 + 5;
+        for (let i = 1; i < f.points.length; i += 1) segs.push({ a: f.points[i - 1], b: f.points[i], r });
+      }
+    });
+    return { segs, dots };
+  }
+
+  function blocked(block, x, y, pad, env) {
+    for (const dot of block.dots) if (Math.hypot(x - dot.x, y - dot.y) < dot.r + pad) return true;
+    for (const seg of block.segs) if (env.geo.distToSeg(x, y, seg.a, seg.b) < seg.r + pad) return true;
+    return false;
+  }
+
+  /**
+   * Each fir stamp becomes one tree of its own, then seeds a few neighbours,
+   * so a sprinkle of stamps grows into a wood.
+   */
+  function forest(drawing, ctx, env, block) {
+    const { s } = env;
+    const stamps = drawing.features.filter((f) => f.type === 'stamp' && STAMP_SPECIES[f.kind]);
+    if (!stamps.length) return [];
+    const trees = [];
+    // Each tree carries its own dice, so it keeps its look when a neighbour comes or goes.
+    const grow = (rand, x, y, w, h, species) => {
+      const own = rng(Math.floor(rand() * 4294967296));
+      const size = Math.exp((own() - 0.5) * (0.35 + s.variety * 0.75));
+      const tall = species === 'spruce' || species === 'jagged' ? span(own, 1, 1.25) : 1;
+      trees.push({ type: 'tree', x, y, w: w * size, h: h * size * tall, species, rand: own });
+    };
+    const speciesFor = (rand, home) => (rand() < s.variety * 0.5 ? anySpecies(rand) : home);
+
+    const planted = stamps.map((f) => {
+      const rand = rng(hashStr(f.id) ^ Math.imul(s.seed, 40503));
+      const [sw, sh] = env.STAMP_SIZE[f.kind].map((v) => v * f.scale);
+      const w = sw * s.treeSize;
+      const h = sh * s.treeSize;
+      const home = STAMP_SPECIES[f.kind];
+      const base = f.y + sh * 0.45;
+      grow(rand, f.x, base, w, h, speciesFor(rand, home));
+      return { f, rand, w, h, home, base };
+    });
+
+    if (s.forestFill > 0) {
+      const tooClose = (x, y, w) => trees.some((t) => Math.hypot(t.x - x, (t.y - y) * 1.5) < (t.w + w) * 0.34);
+      planted.forEach(({ f, rand, w, h, home, base }) => {
+        const count = Math.floor(s.forestFill * 4.2 + rand());
+        for (let i = 0; i < count; i += 1) {
+          const angle = rand() * Math.PI * 2;
+          const reach = w * (0.75 + rand() * (1.3 + s.forestFill * 1.5));
+          const x = f.x + Math.cos(angle) * reach;
+          const y = base + Math.sin(angle) * reach * 0.8;
+          const scale = span(rand, 0.5, 1.05);
+          const species = rand() < s.variety * 0.7 ? anySpecies(rand) : home;
+          if (!env.onSnow(ctx, x, y, 12)) continue;
+          if (blocked(block, x, y - h * scale * 0.25, w * scale * 0.35, env)) continue;
+          if (tooClose(x, y, w * scale)) continue;
+          grow(rand, x, y, w * scale, h * scale, species);
+        }
+      });
+    }
+    return trees;
+  }
+
+
+  /* ------------------------------- buildings ------------------------------ */
+
+  const WALLS = [
+    { wall: '#8a5a3a', kind: 'log' },
+    { wall: '#7a4b2e', kind: 'log' },
+    { wall: '#a06f48', kind: 'log' },
+    { wall: '#9e3b32', kind: 'plank' },
+    { wall: '#3f6b52', kind: 'plank' },
+    { wall: '#4d6485', kind: 'plank' },
+    { wall: '#c2903d', kind: 'plank' },
+    { wall: '#6d5a52', kind: 'plank' },
+  ];
+  const ROOFS = ['#3d6b55', '#8c3a33', '#5a4a42', '#39577a'];
+  const DOORS = ['#5b3a26', '#a8443a', '#2f7a7a', '#e2b04a', '#3d4f6b'];
+  const TENTS = ['#e8d9b8', '#d9c7a0', '#c9d6dd'];
+
+  const pt = (x, y) => ({ x, y });
+  const add = (a, b, k = 1) => ({ x: a.x + b.x * k, y: a.y + b.y * k });
+  const between = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
+
+  /** Shared pieces every building is put together from. */
+  function hutKit(b, env) {
+    const { W, rand } = b;
+    const thin = r1(clamp(W * 0.012, 0.5, 0.9));
+    const lit = mix(env.s.lamp, '#fff6d8', 0.45);
+    const kit = {
+      thin,
+      lines: mix(b.c.wall, '#1c120c', 0.45),
+      window(cx, cy, ww, wh, skew = 0) {
+        const quad = poly([pt(cx - ww / 2, cy - wh / 2), pt(cx + ww / 2, cy - wh / 2 + skew), pt(cx + ww / 2, cy + wh / 2 + skew), pt(cx - ww / 2, cy + wh / 2)]);
+        b.glows.push({ x: cx, y: cy + skew / 2, r: Math.max(ww, wh) * 1.2 });
+        return `<path d="${quad}" fill="${lit}" stroke="${b.c.trim}" stroke-width="${r1(thin * 1.5)}" stroke-linejoin="round"/>
+          <path d="M${P(cx, cy - wh / 2 + skew / 2)}V${r1(cy + wh / 2 + skew / 2)}M${P(cx - ww / 2, cy)}L${P(cx + ww / 2, cy + skew)}" stroke="${b.c.trim}" stroke-width="${thin}" fill="none"/>`;
+      },
+      door(cx, dw, dh, arched) {
+        const top = arched
+          ? `Q${P(cx - dw / 2, -dh * 1.12)} ${P(cx, -dh * 1.12)}Q${P(cx + dw / 2, -dh * 1.12)} ${P(cx + dw / 2, -dh * 0.82)}`
+          : `L${P(cx - dw / 2, -dh)}L${P(cx + dw / 2, -dh)}`;
+        return `<path d="M${P(cx - dw / 2, 0)}L${P(cx - dw / 2, -dh * 0.82)}${top}L${P(cx + dw / 2, 0)}Z" fill="${b.c.door}" stroke="${mix(b.c.door, '#150d08', 0.55)}" stroke-width="${thin}"/>
+          <circle cx="${r1(cx + dw * 0.26)}" cy="${r1(-dh * 0.45)}" r="${r1(Math.max(0.5, dw * 0.08))}" fill="${env.s.lamp}"/>`;
+      },
+      /** Boards or logs across a flat wall running from x0 to x1. */
+      siding(x0, x1, yTop, yBot, kind, slope = 0) {
+        const out = [];
+        if (kind === 'log') {
+          const rows = Math.max(2, Math.round((yBot - yTop) / clamp(W * 0.075, 2.2, 5)));
+          for (let i = 1; i < rows; i += 1) {
+            const y = lerp(yBot, yTop, i / rows);
+            out.push(`M${P(x0, y)}L${P(x1, y + slope)}`);
+          }
+        } else {
+          const cols = Math.max(2, Math.round(Math.abs(x1 - x0) / clamp(W * 0.085, 2.4, 6)));
+          for (let i = 1; i < cols; i += 1) {
+            const x = lerp(x0, x1, i / cols);
+            const dy = slope * (i / cols);
+            out.push(`M${P(x, yTop + dy)}L${P(x, yBot + dy)}`);
+          }
+        }
+        return `<path d="${out.join('')}" stroke="${kit.lines}" stroke-width="${thin}" fill="none" opacity="0.55"/>`;
+      },
+      logEnds(x, yTop, yBot) {
+        const rows = Math.max(2, Math.round((yBot - yTop) / clamp(W * 0.075, 2.2, 5)));
+        const r = (yBot - yTop) / rows / 2;
+        let out = '';
+        for (let i = 0; i < rows; i += 1) {
+          out += `<circle cx="${r1(x)}" cy="${r1(yBot - r - i * r * 2)}" r="${r1(r * 0.92)}" fill="${mix(b.c.wall, '#e8c9a0', 0.4)}" stroke="${kit.lines}" stroke-width="${thin}"/>`;
+        }
+        return out;
+      },
+      /** Icicles hanging from a line of snow. */
+      icicles(from, to, size) {
+        const len = Math.hypot(to.x - from.x, to.y - from.y);
+        const count = Math.max(2, Math.round(len / (size * 1.5)));
+        let d = '';
+        for (let i = 0; i < count; i += 1) {
+          if (rand() < 0.3) continue;
+          const at = between(from, to, (i + 0.2 + rand() * 0.6) / count);
+          const drop = size * (0.7 + rand() * 1.3);
+          d += `M${P(at.x - size * 0.3, at.y - 0.4)}L${P(at.x, at.y + drop)}L${P(at.x + size * 0.3, at.y - 0.4)}Z`;
+        }
+        return d ? `<path d="${d}" fill="${mix(env.s.ice, '#ffffff', 0.6)}" stroke="${env.iceEdge}" stroke-width="${r1(thin * 0.6)}" stroke-linejoin="round"/>` : '';
+      },
+      chimney(at, cw, ch) {
+        const side = cw * 0.4;
+        const body = poly([pt(at.x - cw / 2, at.y), pt(at.x - cw / 2, at.y - ch), pt(at.x + cw / 2, at.y - ch), pt(at.x + cw / 2 + side, at.y - ch - side * 0.6), pt(at.x + cw / 2 + side, at.y - side * 0.6), pt(at.x + cw / 2, at.y)]);
+        const cap = blob([pt(at.x - cw * 0.7, at.y - ch), pt(at.x - cw * 0.3, at.y - ch - cw * 0.5), pt(at.x + cw * 0.5, at.y - ch - cw * 0.75), pt(at.x + cw * 1.05, at.y - ch - cw * 0.5), pt(at.x + cw * 0.7, at.y - ch + cw * 0.05), pt(at.x, at.y - ch + cw * 0.2)]);
+        b.ink.push(body, cap);
+        b.smoke = { x: at.x + cw * 0.2, y: at.y - ch - cw * 0.8, r: cw * 0.55 };
+        return `<path d="${body}" fill="${b.c.stone}"/>
+          <path d="${poly([pt(at.x + cw / 2, at.y - ch), pt(at.x + cw / 2 + side, at.y - ch - side * 0.6), pt(at.x + cw / 2 + side, at.y - side * 0.6), pt(at.x + cw / 2, at.y)])}" fill="${mix(b.c.stone, '#17110f', 0.35)}"/>
+          <path d="${cap}" fill="${env.capSnow}"/>`;
+      },
+      /** A drift of snow banked against the foot of the walls. */
+      drift(points) {
+        const d = blob(points);
+        return `<path d="${d}" fill="${env.bankSnow}"/>`;
+      },
+    };
+    return kit;
+  }
+
+  /** A pillow of snow lying on a roof, bright on top and shaded where it turns away. */
+  function snowRoof(b, env, outline, shadeFace, band) {
+    const out = [`<path d="${outline}" fill="${env.capSnow}"/>`];
+    if (shadeFace) out.push(`<path d="${shadeFace}" fill="${env.s.shade}" opacity="0.55"/>`);
+    if (band) out.push(`<path d="${band}" fill="${mix(env.s.shade, env.s.cliff, 0.2)}" opacity="0.7"/>`);
+    b.ink.push(outline);
+    return out.join('');
+  }
+
+  /** Log cabin with its gable to the front. */
+  function cabin(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const wallH = W * span(rand, 0.34, 0.42);
+    const rise = W * span(rand, 0.36, 0.5);
+    const ov = W * 0.09;
+    const D = pt(W * span(rand, 0.28, 0.38), -W * span(rand, 0.16, 0.22));
+    const t = W * span(rand, 0.1, 0.15);
+    const FL = pt(-W / 2, 0);
+    const FR = pt(W / 2, 0);
+    const TL = pt(-W / 2, -wallH);
+    const TR = pt(W / 2, -wallH);
+    const A = pt(0, -wallH - rise);
+    const drop = ov * (rise / (W / 2));
+    const E = pt(-W / 2 - ov, -wallH + drop);
+    const C = pt(W / 2 + ov, -wallH + drop);
+    const B = add(A, D);
+    const CD = add(C, D);
+    const ED = add(E, D);
+    const front = poly([FL, TL, A, TR, FR]);
+    const side = poly([FR, add(FR, D), add(TR, D), TR]);
+    b.ink.push(front, side);
+    const up = (q, n = 1) => pt(q.x, q.y - t * n);
+    const snow = blob([
+      pt(E.x - t * 0.5, E.y + t * 0.55),
+      pt(lerp(E.x, A.x, 0.5), lerp(E.y, A.y, 0.5) + t * (0.6 + rand() * 0.5)),
+      pt(A.x, A.y + t * 0.5),
+      pt(lerp(A.x, C.x, 0.5), lerp(A.y, C.y, 0.5) + t * (0.6 + rand() * 0.5)),
+      pt(C.x + t * 0.3, C.y + t * 0.6),
+      pt(lerp(C.x, CD.x, 0.5) + t * 0.6, lerp(C.y, CD.y, 0.5) + t * 0.2),
+      pt(CD.x + t * 0.5, CD.y - t * 0.1),
+      up(between(CD, B, 0.5), 0.9),
+      up(B, 1.2),
+      up(between(B, ED, 0.5), 1.1),
+      pt(ED.x - t * 0.5, ED.y - t * 0.6),
+      pt(E.x - t * 0.9, E.y - t * 0.2),
+    ]);
+    const facing = poly([up(A, 0.2), up(B, 0.9), pt(CD.x + t * 0.2, CD.y), pt(C.x, C.y + t * 0.3)]);
+    const parts = [
+      `<path d="${side}" fill="${c.wallDark}"/>`,
+      k.siding(FR.x, FR.x + D.x, -wallH, 0, c.kind === 'log' ? 'log' : 'plank', D.y),
+      `<path d="${front}" fill="${c.wall}"/>`,
+      k.siding(-W / 2, W / 2, -wallH, 0, c.kind),
+      c.kind === 'log' ? k.logEnds(-W / 2, -wallH, 0) + k.logEnds(W / 2, -wallH, 0) : '',
+      `<path d="M${P(E.x, E.y + t * 0.5)}L${P(A.x, A.y + t * 0.6)}L${P(C.x, C.y + t * 0.5)}" fill="none" stroke="${c.roof}" stroke-width="${r1(W * 0.055)}" stroke-linejoin="round" stroke-linecap="round"/>`,
+    ];
+    const doorW = W * span(rand, 0.18, 0.24);
+    const doorX = rand() < 0.5 ? 0 : W * span(rand, -0.2, 0.2);
+    parts.push(k.door(doorX, doorW, wallH * span(rand, 0.68, 0.8), rand() < 0.4));
+    const ww = W * span(rand, 0.13, 0.17);
+    [-1, 1].forEach((sideSign) => {
+      const wx = sideSign * W * 0.32;
+      if (Math.abs(wx - doorX) > doorW / 2 + ww * 0.7) parts.push(k.window(wx, -wallH * 0.55, ww, ww));
+    });
+    if (rand() < 0.6) parts.push(k.window(0, -wallH - rise * 0.38, ww * 0.8, ww * 0.8));
+    if (rand() < 0.75) parts.push(k.chimney(add(between(A, between(C, A, 0.55), 0.5), D, span(rand, 0.4, 0.7)), W * 0.11, W * 0.2));
+    parts.push(snowRoof(b, env, snow, facing));
+    parts.push(k.icicles(pt(E.x, E.y + t * 0.75), pt(lerp(E.x, A.x, 0.55), lerp(E.y, A.y, 0.55) + t * 0.9), W * 0.03));
+    parts.push(k.icicles(pt(lerp(A.x, C.x, 0.4), lerp(A.y, C.y, 0.4) + t * 0.9), pt(C.x, C.y + t * 0.8), W * 0.03));
+    parts.push(k.drift([pt(-W * 0.62, 0), pt(-W * 0.3, -W * 0.05), pt(W * 0.1, -W * 0.02), pt(W * 0.5, -W * 0.05), add(FR, D, 0.6), pt(FR.x + D.x + W * 0.1, D.y + W * 0.04), pt(W * 0.6, W * 0.07), pt(0, W * 0.09), pt(-W * 0.5, W * 0.07)]));
+    return parts.join('');
+  }
+
+  /** Long lodge with its ridge running along the front. */
+  function lodge(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const wallH = W * span(rand, 0.24, 0.3);
+    const rise = W * span(rand, 0.22, 0.3);
+    const ov = W * 0.06;
+    const D = pt(W * span(rand, 0.18, 0.24), -W * span(rand, 0.1, 0.14));
+    const t = W * span(rand, 0.06, 0.09);
+    const FL = pt(-W / 2, 0);
+    const FR = pt(W / 2, 0);
+    const TL = pt(-W / 2, -wallH);
+    const TR = pt(W / 2, -wallH);
+    const G = pt(W / 2 + D.x / 2, -wallH + D.y / 2 - rise);
+    const R1 = pt(-W / 2 + D.x / 2 - ov, G.y);
+    const R2 = pt(G.x + ov * 0.6, G.y);
+    const F1 = pt(-W / 2 - ov, -wallH + ov * 0.6);
+    const F2 = pt(W / 2 + ov * 0.7, -wallH + ov * 0.6);
+    const front = poly([FL, TL, TR, FR]);
+    const end = poly([FR, add(FR, D), add(TR, D), G, TR]);
+    const roof = poly([F1, R1, R2, F2]);
+    b.ink.push(front, end, roof);
+    // Snow has slid off the lower roof here and there, showing the metal underneath.
+    const slip = rand() < 0.6;
+    const lower = [];
+    const steps = 7;
+    for (let i = 0; i <= steps; i += 1) {
+      const u = i / steps;
+      const down = slip ? clamp(0.72 + (rand() - 0.35) * 0.5, 0.5, 1.04) : 1.03;
+      lower.push(between(between(R2, R1, u), between(F2, F1, u), down));
+    }
+    const snow = blob([
+      pt(R1.x - t * 0.6, R1.y - t * 0.4),
+      pt(lerp(R1.x, R2.x, 0.3), R1.y - t * (1 + rand() * 0.5)),
+      pt(lerp(R1.x, R2.x, 0.7), R1.y - t * (1 + rand() * 0.5)),
+      pt(R2.x + t * 0.6, R2.y - t * 0.3),
+      ...lower.map((q) => pt(q.x, q.y + t * 0.5)),
+    ]);
+    const band = `M${lower.map((q) => P(q.x, q.y - t * 0.1)).join('L')}L${lower.slice().reverse().map((q) => P(q.x, q.y + t * 0.5)).join('L')}Z`;
+    const rake = `M${P(G.x, G.y)}L${P(TR.x + D.x + ov * 0.3, -wallH + D.y + ov * 0.3)}`;
+    const parts = [
+      `<path d="${end}" fill="${c.wallDark}"/>`,
+      k.siding(FR.x, FR.x + D.x, -wallH, 0, 'plank', D.y),
+      `<path d="${front}" fill="${c.wall}"/>`,
+      k.siding(-W / 2, W / 2, -wallH, 0, c.kind),
+      c.kind === 'log' ? k.logEnds(-W / 2, -wallH, 0) + k.logEnds(W / 2, -wallH, 0) : '',
+      `<path d="${roof}" fill="${c.roof}"/>`,
+      `<path d="M${P(F1.x, F1.y)}L${P(F2.x, F2.y)}" stroke="${mix(c.roof, '#120c0a', 0.4)}" stroke-width="${r1(W * 0.022)}" stroke-linecap="round"/>`,
+      `<path d="${rake}" stroke="${env.capSnow}" stroke-width="${r1(t * 1.3)}" stroke-linecap="round"/>`,
+    ];
+    b.inkStrokes.push({ d: rake, width: t * 1.3 });
+    const doorW = W * span(rand, 0.1, 0.13);
+    const slots = 3 + Math.floor(rand() * 2);
+    const doorSlot = Math.floor(rand() * slots);
+    const ww = W * span(rand, 0.085, 0.11);
+    for (let i = 0; i < slots; i += 1) {
+      const x = lerp(-W / 2, W / 2, (i + 0.5) / slots);
+      parts.push(i === doorSlot ? k.door(x, doorW, wallH * 0.78, rand() < 0.3) : k.window(x, -wallH * 0.56, ww, ww * span(rand, 1, 1.3)));
+    }
+    if (rand() < 0.7) parts.push(k.window(G.x - D.x * 0.02, G.y + rise * 0.62, ww * 0.7, ww * 0.7, D.y * 0.12));
+    parts.push(k.chimney(pt(lerp(R1.x, R2.x, span(rand, 0.2, 0.75)), R1.y + rise * 0.2), W * 0.065, W * 0.13));
+    parts.push(snowRoof(b, env, snow, null, band));
+    parts.push(k.icicles(lower[steps], lower[Math.floor(steps / 2)], W * 0.018));
+    parts.push(k.icicles(lower[Math.floor(steps / 2)], lower[0], W * 0.018));
+    parts.push(k.drift([pt(-W * 0.56, 0), pt(-W * 0.2, -W * 0.03), pt(W * 0.2, -W * 0.015), pt(W * 0.5, -W * 0.03), add(FR, D, 0.6), pt(FR.x + D.x + W * 0.06, D.y + W * 0.03), pt(W * 0.56, W * 0.05), pt(0, W * 0.06), pt(-W * 0.5, W * 0.05)]));
+    return parts.join('');
+  }
+
+  /** Small stand with a lean-to roof: a striped serving hatch, or a plain door. */
+  function booth(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const hL = W * span(rand, 0.62, 0.74);
+    const hR = hL - W * span(rand, 0.1, 0.18);
+    const ov = W * 0.1;
+    const D = pt(W * span(rand, 0.26, 0.34), -W * span(rand, 0.15, 0.2));
+    const t = W * span(rand, 0.1, 0.14);
+    const FL = pt(-W / 2, 0);
+    const FR = pt(W / 2, 0);
+    const TL = pt(-W / 2, -hL);
+    const TR = pt(W / 2, -hR);
+    const P1 = pt(-W / 2 - ov, -hL - ov * 0.1);
+    const P2 = pt(W / 2 + ov, -hR + ov * 0.12);
+    const front = poly([FL, TL, TR, FR]);
+    const side = poly([FR, add(FR, D), add(TR, D), TR]);
+    b.ink.push(front, side);
+    const snow = blob([
+      pt(P1.x - t * 0.3, P1.y + t * 0.6),
+      pt(lerp(P1.x, P2.x, 0.35), lerp(P1.y, P2.y, 0.35) + t * (0.7 + rand() * 0.5)),
+      pt(lerp(P1.x, P2.x, 0.7), lerp(P1.y, P2.y, 0.7) + t * (0.6 + rand() * 0.5)),
+      pt(P2.x + t * 0.3, P2.y + t * 0.6),
+      pt(P2.x + D.x * 0.6 + t * 0.5, P2.y + D.y * 0.6),
+      pt(P2.x + D.x * 1.1, P2.y + D.y * 1.1 - t * 0.6),
+      pt(lerp(P1.x, P2.x, 0.5) + D.x * 1.1, lerp(P1.y, P2.y, 0.5) + D.y * 1.1 - t * 1.2),
+      pt(P1.x + D.x * 1.1, P1.y + D.y * 1.1 - t),
+      pt(P1.x + D.x * 0.4 - t * 0.6, P1.y + D.y * 0.4 - t * 0.5),
+    ]);
+    const band = poly([pt(P1.x, P1.y + t * 0.05), pt(P2.x, P2.y + t * 0.05), pt(P2.x, P2.y + t * 0.7), pt(P1.x, P1.y + t * 0.7)]);
+    const parts = [
+      `<path d="${side}" fill="${c.wallDark}"/>`,
+      `<path d="${front}" fill="${c.wall}"/>`,
+      k.siding(-W / 2, W / 2, -hL, 0, 'plank'),
+    ];
+    if (b.style === 'stall') {
+      const top = -hR * 0.84;
+      const sill = -hR * 0.4;
+      const half = W * 0.34;
+      parts.push(`<path d="${poly([pt(-half, top), pt(half, top), pt(half, sill), pt(-half, sill)])}" fill="${mix(env.s.lamp, '#3a2415', 0.25)}"/>`);
+      parts.push(`<path d="${poly([pt(-half * 0.9, top + (sill - top) * 0.35), pt(half * 0.9, top + (sill - top) * 0.35), pt(half * 0.9, sill), pt(-half * 0.9, sill)])}" fill="${mix(env.s.lamp, '#fff6d8', 0.5)}"/>`);
+      b.glows.push({ x: 0, y: (top + sill) / 2, r: half * 0.9 });
+      parts.push(`<path d="M${P(-half - W * 0.05, sill)}H${r1(half + W * 0.05)}" stroke="${mix(c.wall, '#f0d9b0', 0.5)}" stroke-width="${r1(W * 0.05)}" stroke-linecap="round"/>`);
+      const stripes = 5 + Math.floor(rand() * 2);
+      const a0 = pt(-half - W * 0.04, top - W * 0.02);
+      const a1 = pt(half + W * 0.04, top - W * 0.02);
+      const b0 = pt(-half - W * 0.1, top + W * 0.14);
+      const b1 = pt(half + W * 0.1, top + W * 0.14);
+      for (let i = 0; i < stripes; i += 1) {
+        const u0 = i / stripes;
+        const u1 = (i + 1) / stripes;
+        parts.push(`<path d="${poly([between(a0, a1, u0), between(a0, a1, u1), between(b0, b1, u1), between(b0, b1, u0)])}" fill="${i % 2 ? '#f7efe2' : c.door}"/>`);
+      }
+      parts.push(`<path d="${poly([a0, a1, b1, b0])}" fill="none" stroke="${k.lines}" stroke-width="${k.thin}" stroke-linejoin="round"/>`);
+    } else {
+      parts.push(k.door(-W * 0.12, W * 0.26, hR * 0.72, false));
+      parts.push(k.window(W * 0.26, -hR * 0.58, W * 0.17, W * 0.17));
+    }
+    parts.push(snowRoof(b, env, snow, null, band));
+    parts.push(k.icicles(pt(P1.x, P1.y + t * 0.7), pt(P2.x, P2.y + t * 0.7), W * 0.035));
+    parts.push(k.drift([pt(-W * 0.62, 0), pt(-W * 0.2, -W * 0.05), pt(W * 0.3, -W * 0.03), add(FR, D, 0.6), pt(FR.x + D.x + W * 0.1, D.y + W * 0.05), pt(W * 0.6, W * 0.08), pt(0, W * 0.1), pt(-W * 0.5, W * 0.08)]));
+    return parts.join('');
+  }
+
+  /** Steep A-frame, all roof. */
+  function aFrame(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const H = W * span(rand, 0.95, 1.18);
+    const ov = W * 0.1;
+    const D = pt(W * span(rand, 0.28, 0.36), -W * span(rand, 0.16, 0.2));
+    const A = pt(0, -H);
+    const FL = pt(-W / 2, 0);
+    const FR = pt(W / 2, 0);
+    const front = poly([FL, A, FR]);
+    const AO = pt(0, -H - ov * 1.3);
+    const LO = pt(-W / 2 - ov, W * 0.03);
+    const RO = pt(W / 2 + ov, W * 0.03);
+    const snow = `M${P(LO.x, LO.y)}Q${P(lerp(LO.x, AO.x, 0.5) - ov * 0.3, lerp(LO.y, AO.y, 0.5) - ov * 0.2)} ${P(AO.x, AO.y)}Q${P(AO.x + D.x * 0.5, AO.y + D.y * 0.5 - ov * 0.5)} ${P(AO.x + D.x, AO.y + D.y)}Q${P(RO.x + D.x * 1.02, lerp(AO.y, RO.y, 0.55) + D.y)} ${P(RO.x + D.x, RO.y + D.y)}L${P(RO.x, RO.y)}L${P(FR.x - ov * 0.25, FR.y)}L${P(0, -H + ov * 1.5)}L${P(FL.x + ov * 0.25, FL.y)}Z`;
+    const facing = poly([AO, add(AO, D), add(RO, D), RO]);
+    b.ink.push(front, snow);
+    const parts = [
+      `<path d="${front}" fill="${c.wall}"/>`,
+      k.siding(-W * 0.4, W * 0.4, -H * 0.86, 0, 'plank'),
+      `<path d="${snow}" fill="${env.capSnow}"/>`,
+      `<path d="${facing}" fill="${env.s.shade}" opacity="0.55"/>`,
+      `<path d="M${P(FL.x + ov * 0.25, 0)}L${P(0, -H + ov * 1.5)}L${P(FR.x - ov * 0.25, 0)}" fill="none" stroke="${c.roof}" stroke-width="${r1(W * 0.035)}" stroke-linejoin="round"/>`,
+      k.door(0, W * 0.2, H * 0.3, rand() < 0.5),
+    ];
+    const ww = W * 0.15;
+    parts.push(k.window(0, -H * 0.52, ww, ww * 1.1));
+    if (rand() < 0.5) {
+      parts.push(k.window(-W * 0.22, -H * 0.17, ww * 0.8, ww * 0.8));
+      parts.push(k.window(W * 0.22, -H * 0.17, ww * 0.8, ww * 0.8));
+    }
+    parts.push(k.icicles(between(LO, AO, 0.1), between(LO, AO, 0.5), W * 0.03));
+    parts.push(k.drift([pt(-W * 0.66, 0), pt(-W * 0.25, -W * 0.05), pt(W * 0.25, -W * 0.03), pt(W * 0.6, -W * 0.05), pt(RO.x + D.x, D.y + W * 0.05), pt(W * 0.62, W * 0.08), pt(0, W * 0.1), pt(-W * 0.5, W * 0.08)]));
+    return parts.join('');
+  }
+
+  /** Round warming tent with a cone of snow on top and a stovepipe. */
+  function yurt(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const wh = W * span(rand, 0.28, 0.34);
+    const rx = W / 2;
+    const ry = W * 0.1;
+    const ov = W * 0.06;
+    const peak = -wh - W * span(rand, 0.34, 0.46);
+    const wall = `M${P(-rx, -wh)}L${P(-rx, 0)}Q${P(0, ry * 2)} ${P(rx, 0)}L${P(rx, -wh)}Z`;
+    const ro = rx + ov;
+    const cone = `M${P(-ro, -wh)}Q${P(-ro * 0.42, lerp(-wh, peak, 0.72))} ${P(0, peak)}Q${P(ro * 0.42, lerp(-wh, peak, 0.72))} ${P(ro, -wh)}Q${P(0, -wh + ry * 2.8)} ${P(-ro, -wh)}Z`;
+    const shadeFace = `M${P(0, peak)}Q${P(ro * 0.42, lerp(-wh, peak, 0.72))} ${P(ro, -wh)}Q${P(ro * 0.6, -wh + ry * 1.2)} ${P(ro * 0.25, -wh + ry * 1.36)}Q${P(ro * 0.2, lerp(-wh, peak, 0.5))} ${P(0, peak)}Z`;
+    b.ink.push(wall);
+    const tent = pick(rand, TENTS);
+    const parts = [
+      `<path d="${wall}" fill="${tent}"/>`,
+      `<path d="M${P(rx * 0.45, -wh)}L${P(rx * 0.45, ry * 0.8)}L${P(rx, 0)}L${P(rx, -wh)}Z" fill="${mix(tent, '#3b3a4a', 0.28)}"/>`,
+      `<path d="M${P(-rx, -wh * 0.52)}Q${P(0, -wh * 0.52 + ry * 2)} ${P(rx, -wh * 0.52)}" fill="none" stroke="${c.door}" stroke-width="${r1(W * 0.05)}"/>`,
+      `<path d="M${P(-rx * 0.55, -wh)}V${r1(ry * 0.75)}M${P(rx * 0.55, -wh)}V${r1(ry * 0.75)}" stroke="${mix(tent, '#3b3a4a', 0.4)}" stroke-width="${k.thin}" fill="none"/>`,
+      k.door(0, W * 0.2, wh * 0.95, true),
+    ];
+    if (rand() < 0.6) parts.push(k.window(-rx * 0.56, -wh * 0.68, W * 0.11, W * 0.11));
+    const pipe = pt(ro * 0.36, lerp(-wh, peak, 0.6));
+    const pipeD = `M${P(pipe.x, pipe.y)}V${r1(pipe.y - W * 0.2)}`;
+    parts.push(`<path d="${pipeD}" stroke="#4a4850" stroke-width="${r1(W * 0.05)}" stroke-linecap="round"/>`);
+    b.inkStrokes.push({ d: pipeD, width: W * 0.05 });
+    b.smoke = { x: pipe.x, y: pipe.y - W * 0.24, r: W * 0.05 };
+    parts.push(snowRoof(b, env, cone, shadeFace));
+    parts.push(`<ellipse cx="0" cy="${r1(peak + W * 0.02)}" rx="${r1(W * 0.06)}" ry="${r1(W * 0.03)}" fill="${c.door}" stroke="${k.lines}" stroke-width="${k.thin}"/>`);
+    parts.push(k.icicles(pt(-ro * 0.9, -wh + ry * 0.9), pt(-ro * 0.1, -wh + ry * 1.5), W * 0.028));
+    parts.push(k.icicles(pt(ro * 0.1, -wh + ry * 1.5), pt(ro * 0.9, -wh + ry * 0.9), W * 0.028));
+    parts.push(k.drift([pt(-W * 0.62, 0), pt(-W * 0.3, W * 0.02), pt(0, W * 0.06), pt(W * 0.3, W * 0.02), pt(W * 0.62, 0), pt(W * 0.4, W * 0.14), pt(0, W * 0.17), pt(-W * 0.4, W * 0.14)]));
+    return parts.join('');
+  }
+
+  const HUT_STYLES = { cabin, lodge, booth, stall: booth, aframe: aFrame, yurt };
+
+  /** Which kinds of building suit a hut stamp of this size. */
+  function hutChoices(W) {
+    if (W > 58) return ['lodge', 'cabin', 'lodge', 'aframe'];
+    if (W > 40) return ['cabin', 'aframe', 'yurt', 'lodge', 'stall'];
+    return ['stall', 'yurt', 'booth', 'cabin', 'aframe'];
+  }
+
+  function buildings(drawing, env) {
+    const { s } = env;
+    const stamps = drawing.features.filter((f) => f.type === 'stamp' && f.kind === 'hut');
+    const used = {};
+    const palettes = {};
+    return stamps
+      .map((f) => ({ f, key: hashStr(f.id) ^ Math.imul(s.seed, 40503) }))
+      .sort((a, b) => a.key - b.key)
+      .map(({ f, key }) => {
+        const rand = rng(key);
+        const [sw, sh] = env.STAMP_SIZE.hut.map((v) => v * f.scale);
+        const W = sw * 0.94;
+        // With variety up, each new hut takes the style and colours used least so far.
+        const leastUsed = (list, tally, id) => {
+          const low = Math.min(...list.map((item) => tally[id(item)] || 0));
+          const open = list.filter((item) => (tally[id(item)] || 0) === low);
+          const choice = pick(rand, rand() < s.variety ? open : list);
+          tally[id(choice)] = (tally[id(choice)] || 0) + 1;
+          return choice;
+        };
+        const style = s.variety <= 0 ? 'cabin' : leastUsed(hutChoices(W), used, (item) => item);
+        const wall = s.variety <= 0 ? WALLS[0] : leastUsed(WALLS, palettes, (item) => item.wall);
+        const b = {
+          type: 'hut',
+          x: f.x,
+          y: f.y + sh * 0.44,
+          W,
+          rand,
+          style,
+          flip: rand() < 0.5 * Math.min(1, s.variety * 2),
+          c: {
+            wall: wall.wall,
+            kind: wall.kind,
+            wallDark: mix(wall.wall, '#1a1014', 0.38),
+            roof: pick(rand, ROOFS),
+            door: pick(rand, DOORS),
+            trim: mix(wall.wall, '#1c120c', 0.6),
+            stone: pick(rand, ['#8a8580', '#7a6a62', '#9a5a4a']),
+          },
+          ink: [],
+          inkStrokes: [],
+          glows: [],
+          smoke: null,
+        };
+        b.body = HUT_STYLES[style](b, env);
+        return b;
+      });
+  }
+
+  function hutMarkup(b, env) {
+    const { s } = env;
+    const weight = r1(clamp(b.W * 0.045, 1.2, Math.max(1.2, s.outline * 0.8)));
+    const ink = s.outline > 0
+      ? `<path d="${b.ink.join('')}" fill="${s.ink}" stroke="${s.ink}" stroke-width="${weight}" stroke-linejoin="round"/>${b.inkStrokes.map((k) => `<path d="${k.d}" fill="none" stroke="${s.ink}" stroke-width="${r1(k.width + weight)}" stroke-linecap="round"/>`).join('')}`
+      : '';
+    let smoke = '';
+    if (b.smoke) {
+      const { x, y, r } = b.smoke;
+      smoke = `<g fill="#ffffff">${[0, 1, 2, 3].map((i) => `<circle cx="${r1(x + i * r * (0.9 + i * 0.25))}" cy="${r1(y - i * r * 1.9)}" r="${r1(r * (0.8 + i * 0.42))}" opacity="${r2(0.8 - i * 0.19)}"/>`).join('')}</g>`;
+    }
+    return `<g transform="translate(${P(b.x, b.y)})${b.flip ? ' scale(-1 1)' : ''}">${ink}${b.body}${smoke}</g>`;
+  }
+
+  /** Warm light spilling from every window, painted over the scene. */
+  function windowGlow(huts, env) {
+    const { s } = env;
+    if (s.lampGlow <= 0) return '';
+    const spots = [];
+    huts.forEach((b) => {
+      b.glows.forEach((g) => {
+        spots.push(`<circle cx="${r1(b.x + (b.flip ? -g.x : g.x))}" cy="${r1(b.y + g.y)}" r="${r1(g.r)}"/>`);
+      });
+    });
+    return spots.length
+      ? `<g fill="${s.lamp}" style="mix-blend-mode:screen" filter="url(#skArtGlowSoft)" opacity="${r2(0.12 + s.lampGlow * 0.3)}">${spots.join('')}</g>`
+      : '';
+  }
+
+
+  /* ---------------------------- trails and wood --------------------------- */
+
+  /** A band along a path whose edges wander, so it never reads as a tube. */
+  function ribbon(samples, half, id, wander, lane = 1) {
+    const nl = noise1(id + 3);
+    const nr = noise1(id + 4);
+    const left = [];
+    const right = [];
+    samples.forEach((at) => {
+      const wl = half * lane * (1 + wander * ((nl(at.d / 46) - 0.5) * 0.6 + (nl(at.d / 13) - 0.5) * 0.28));
+      const wr = half * lane * (1 + wander * ((nr(at.d / 46) - 0.5) * 0.6 + (nr(at.d / 13) - 0.5) * 0.28));
+      left.push({ x: at.x + at.nx * wl, y: at.y + at.ny * wl });
+      right.push({ x: at.x - at.nx * wr, y: at.y - at.ny * wr });
+    });
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    const capA = { x: last.x + last.tx * half * lane * 0.9, y: last.y + last.ty * half * lane * 0.9 };
+    const capB = { x: first.x - first.tx * half * lane * 0.9, y: first.y - first.ty * half * lane * 0.9 };
+    return { d: blob([...left, capA, ...right.slice().reverse(), capB]), left, right };
+  }
+
+  const lanternPost = (x, y, size, aurora) => ({ type: 'post', x, y, w: size * 0.5, h: size, size, aurora });
+
+  function postMarkup(post, env) {
+    const { x, y, size } = post;
+    const { s } = env;
+    const light = post.aurora ? mix(s.glow, '#ffffff', 0.35) : mix(s.lamp, '#fff3cf', 0.3);
+    const w = size * 0.3;
+    const head = y - size;
+    const box = `M${P(x - w / 2, head + w * 1.25)}V${r1(head + w * 0.3)}Q${P(x, head - w * 0.25)} ${P(x + w / 2, head + w * 0.3)}V${r1(head + w * 1.25)}Z`;
+    const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
+    return `<path d="M${P(x, y)}V${r1(head + w)}" stroke="${ink}" stroke-width="${r1(Math.max(1.3, size * 0.15))}" stroke-linecap="round"/>
+      <path d="${box}" fill="${light}" stroke="${ink}" stroke-width="${r1(Math.max(0.7, size * 0.07))}" stroke-linejoin="round"/>
+      <ellipse cx="${r1(x)}" cy="${r1(head + w * 0.12)}" rx="${r1(w * 0.72)}" ry="${r1(w * 0.34)}" fill="${env.capSnow}" stroke="${ink}" stroke-width="${r1(Math.max(0.5, size * 0.04))}"/>
+      <ellipse cx="${r1(x)}" cy="${r1(y + 0.4)}" rx="${r1(w * 0.8)}" ry="${r1(w * 0.3)}" fill="${env.bankSnow}"/>`;
+  }
+
+  /** A packed-snow trail with wandering edges, scuffs, and snow drifting over its sides. */
+  function trail(feature, env, out) {
+    const { s, geo } = env;
+    const id = hashStr(feature.id);
+    const rand = rng(id ^ Math.imul(s.seed, 40503));
+    const points = geo.roundCorners(feature.points, 18 + s.smooth * 70);
+    const w = Math.max(3, feature.width * s.trailScale);
+    const { samples, total } = resample(points, 6);
+    if (total < 4 || samples.length < 2) return;
+    const wander = 0.55 + s.wobble * 0.9;
+    const outer = ribbon(samples, w / 2, id, wander);
+    const inner = ribbon(samples, w / 2, id + 40, wander * 1.6, 0.5);
+    const aurora = s.trailStyle === 'aurora';
+    const trodden = s.trailStyle === 'trodden';
+    const tone = aurora
+      ? { edge: mix(s.glow, s.cliffDeep, 0.55), body: mix(s.glow, '#ffffff', 0.5), light: '#ffffff', mark: mix(s.glow, s.cliffDeep, 0.4) }
+      : trodden
+        ? { edge: mix(s.shade, s.cliffDeep, 0.22), body: mix(s.shade, s.snow, 0.3), light: mix(s.shade, s.snow, 0.7), mark: mix(s.shade, s.cliffDeep, 0.35) }
+        : { edge: mix(s.trail, s.ink, 0.72), body: s.trail, light: mix(s.trail, '#ffffff', 0.55), mark: mix(s.trail, '#6b4a30', 0.55) };
+    const o = s.outline;
+    const flat = [];
+    if (aurora) out.glow.push(`<path d="${outer.d}" stroke-width="${r1(w * 1.4)}"/>`);
+    if (s.shadows > 0) out.shade.push(`<path d="${outer.d}" opacity="${r2(0.3 + s.shadows * 0.35)}" transform="translate(1.5 2.5)"/>`);
+    flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(trodden ? 1.6 : Math.max(1.4, o * 0.75))}" stroke-linejoin="round" opacity="${trodden ? 0.6 : 1}"/>`);
+    flat.push(`<path d="${outer.d}" fill="${tone.body}"/>`);
+    flat.push(`<path d="${inner.d}" fill="${tone.light}" opacity="0.7"/>`);
+
+    // Scuffs and boot prints worn into the snow.
+    let marks = '';
+    for (let i = 1; i < samples.length - 1; i += 1) {
+      if (rand() > 0.55) continue;
+      const at = samples[i];
+      const off = (rand() - 0.5) * w * 0.62;
+      const len = 1.6 + rand() * 3.6;
+      const x = at.x + at.nx * off;
+      const y = at.y + at.ny * off;
+      marks += `M${P(x - at.tx * len, y - at.ty * len)}L${P(x + at.tx * len, y + at.ty * len)}`;
+    }
+    if (marks) flat.push(`<path d="${marks}" fill="none" stroke="${tone.mark}" stroke-width="${r1(clamp(w * 0.07, 0.8, 1.6))}" stroke-linecap="round" opacity="0.32"/>`);
+
+    // Snow slumping over the edges breaks up the outline.
+    let banks = '';
+    let next = 20 + rand() * 60;
+    let side = rand() < 0.5 ? 1 : -1;
+    samples.forEach((at, i) => {
+      if (at.d < next) return;
+      next = at.d + 30 + rand() * 120;
+      side = rand() < 0.7 ? -side : side;
+      const edge = side > 0 ? outer.left[i] : outer.right[i];
+      const rx = 3 + rand() * rand() * (7 + w * 0.5);
+      const ry = rx * (0.34 + rand() * 0.22);
+      const turn = (Math.atan2(at.ty, at.tx) * 180) / Math.PI;
+      banks += `<ellipse cx="${r1(edge.x + at.nx * side * ry * 0.5)}" cy="${r1(edge.y + at.ny * side * ry * 0.5)}" rx="${r1(rx)}" ry="${r1(ry)}" transform="rotate(${r1(turn)} ${P(edge.x, edge.y)})"/>`;
+    });
+    if (banks) flat.push(`<g fill="${mix(s.snow, s.shade, 0.18)}">${banks}</g>`);
+    out.flat.push(`<g>${flat.join('')}</g>`);
+
+    if (s.trailLights > 0) {
+      const spacing = 300 - s.trailLights * 220;
+      let turn = rand() < 0.5 ? 1 : -1;
+      for (let d = spacing * (0.3 + rand() * 0.4); d < total; d += spacing * (0.8 + rand() * 0.4)) {
+        const at = samples[Math.min(samples.length - 1, Math.round((d / total) * (samples.length - 1)))];
+        const x = at.x + at.nx * turn * (w / 2 + 7);
+        const y = at.y + at.ny * turn * (w / 2 + 7);
+        turn = -turn;
+        if (!env.onSnow(env.ctx, x, y, 6)) continue;
+        out.pools.push({ x, y: y - 2, r: 26, aurora });
+        out.posts.push(lanternPost(x, y, 11 + rand() * 3, aurora));
+      }
+    }
+  }
+
+  const PLANKS = ['#b98a58', '#a87a4b', '#c79a66', '#9a6c42', '#b48555'];
+
+  /** A boardwalk or bridge laid one board at a time. */
+  function boardwalk(feature, env, out) {
+    const { s, geo } = env;
+    const id = hashStr(feature.id);
+    const rand = rng(id ^ Math.imul(s.seed, 40503));
+    const points = geo.roundCorners(feature.points, 14 + s.smooth * 50);
+    const d = geo.pathD(points);
+    const w = Math.max(4, feature.width * s.trailScale);
+    const board = clamp(w * 0.36, 2.8, 7);
+    const { samples, total } = resample(points, board);
+    if (total < 4 || samples.length < 2) return;
+    const bridge = feature.style === 'bridge';
+    const o = s.outline;
+    const round = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
+    const flat = [];
+    if (s.shadows > 0) {
+      out.shade.push(`<path d="${d}" fill="none" stroke-width="${r1(w + (bridge ? 12 : 4))}" opacity="${r2(s.shadows * (bridge ? 1 : 0.6))}" transform="translate(${bridge ? '4 8' : '2 3'})"/>`);
+    }
+    flat.push(`<path d="${d}" ${round} stroke="${o > 0 ? s.ink : '#3a2415'}" stroke-width="${r1(w * 0.92 + Math.max(1.6, o * 1.1))}"/>`);
+    flat.push(`<path d="${d}" ${round} stroke="#5d3f28" stroke-width="${r1(w * 0.8)}"/>`);
+    const byColor = PLANKS.map(() => '');
+    let dust = '';
+    samples.forEach((at) => {
+      const tilt = (rand() - 0.5) * 0.16;
+      const cos = Math.cos(tilt);
+      const sin = Math.sin(tilt);
+      const tx = at.tx * cos - at.ty * sin;
+      const ty = at.tx * sin + at.ty * cos;
+      const nx = -ty;
+      const ny = tx;
+      const reach = (w / 2) * (0.93 + rand() * 0.14);
+      const slide = (rand() - 0.5) * w * 0.07;
+      const half = board * 0.42;
+      const cx = at.x + nx * slide;
+      const cy = at.y + ny * slide;
+      const quad = `M${P(cx - tx * half + nx * reach, cy - ty * half + ny * reach)}L${P(cx + tx * half + nx * reach, cy + ty * half + ny * reach)}L${P(cx + tx * half - nx * reach, cy + ty * half - ny * reach)}L${P(cx - tx * half - nx * reach, cy - ty * half - ny * reach)}Z`;
+      byColor[Math.floor(rand() * PLANKS.length)] += quad;
+      if (rand() < 0.16) {
+        const end = rand() < 0.5 ? 1 : -1;
+        dust += `<ellipse cx="${r1(cx + nx * end * reach * 0.8)}" cy="${r1(cy + ny * end * reach * 0.8)}" rx="${r1(board * (0.7 + rand() * 0.9))}" ry="${r1(board * (0.4 + rand() * 0.4))}"/>`;
+      }
+    });
+    byColor.forEach((quads, i) => {
+      if (quads) flat.push(`<path d="${quads}" fill="${PLANKS[i]}"/>`);
+    });
+    if (dust) flat.push(`<g fill="${mix(s.snow, s.shade, 0.12)}" opacity="0.95">${dust}</g>`);
+    if (bridge) {
+      const rail = (sign) => line(samples.filter((_, i) => i % 3 === 0).map((at) => ({ x: at.x + at.nx * sign * (w / 2 + 1), y: at.y + at.ny * sign * (w / 2 + 1) - 3 })));
+      [-1, 1].forEach((sign) => {
+        flat.push(`<path d="${rail(sign)}" ${round} stroke="${o > 0 ? s.ink : '#3a2415'}" stroke-width="3.4"/>`);
+        flat.push(`<path d="${rail(sign)}" ${round} stroke="#8a623f" stroke-width="1.8"/>`);
+      });
+    }
+    out.flat.push(`<g>${flat.join('')}</g>`);
+  }
+
+  /** Lamp stamps: a taller post, each a little different. */
+  function lampPosts(drawing, env, out) {
+    drawing.features.forEach((f) => {
+      if (f.type !== 'stamp' || f.kind !== 'lamp') return;
+      const rand = rng(hashStr(f.id) ^ Math.imul(env.s.seed, 40503));
+      const sh = env.STAMP_SIZE.lamp[1] * f.scale;
+      out.posts.push(lanternPost(f.x, f.y + sh * 0.42, sh * (0.78 + rand() * 0.3), false));
+    });
+  }
+
+  /** Soft shadows and glows that lie under every trail and boardwalk. */
+  function underTrails(out, env) {
+    const { s } = env;
+    const shade = out.shade.length
+      ? `<g fill="${env.shadowInk}" stroke="${env.shadowInk}" stroke-linecap="round" stroke-linejoin="round" opacity="0.34" filter="url(#skArtSoft)">${out.shade.join('')}</g>`
+      : '';
+    const glow = out.glow.length
+      ? `<g fill="${s.glow}" stroke="${s.glow}" stroke-linejoin="round" opacity="0.4" filter="url(#skArtGlowSoft)">${out.glow.join('')}</g>`
+      : '';
+    return `${shade}${glow}`;
+  }
+
+  function poolMarkup(pools) {
+    if (!pools.length) return '';
+    const dots = (list) => list.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y)}" r="${r1(q.r)}"/>`).join('');
+    const warm = pools.filter((q) => !q.aurora);
+    const cool = pools.filter((q) => q.aurora);
+    return `${warm.length ? `<g fill="url(#skPool)">${dots(warm)}</g>` : ''}${cool.length ? `<g fill="url(#skPoolGlow)">${dots(cool)}</g>` : ''}`;
+  }
+
+  /* ------------------------------- open snow ------------------------------ */
+
+  /** Hummocks, wind streaks, half-buried rocks and animal tracks on the open snow. */
+  function snowDetail(drawing, ctx, env, block) {
+    const { s } = env;
+    if (s.drifts <= 0 || !ctx.islands.length) return '';
+    const rand = rng(s.seed * 31 + 13);
+    const { x0, y0, x1, y1 } = ctx.box;
+    const spot = (pad, clear) => {
+      for (let tries = 0; tries < 12; tries += 1) {
+        const x = x0 + rand() * (x1 - x0);
+        const y = y0 + rand() * (y1 - y0);
+        if (env.onSnow(ctx, x, y, pad) && !blocked(block, x, y, clear, env)) return { x, y };
+      }
+      return null;
+    };
+    const shade = mix(s.shade, s.cliff, 0.3);
+    const soft = [];
+    const marks = [];
+    const lights = [];
+
+    const hummocks = Math.round((s.drifts * ctx.area) / 15000);
+    for (let i = 0; i < hummocks; i += 1) {
+      const at = spot(24, 10);
+      if (!at) continue;
+      const rx = 8 + rand() * rand() * 30;
+      const ry = rx * span(rand, 0.28, 0.46);
+      const tilt = (rand() - 0.5) * 0.5;
+      const lop = span(rand, -0.35, 0.35);
+      const sag = span(rand, 0.5, 1.25);
+      const a = { x: at.x - rx, y: at.y - tilt * rx * 0.3 };
+      const b = { x: at.x + rx, y: at.y + tilt * rx * 0.3 };
+      const mid = at.x + lop * rx;
+      marks.push(`<path d="M${P(a.x, a.y)}Q${P(mid, at.y + ry * sag)} ${P(b.x, b.y)}Q${P(mid, at.y + ry * sag * span(rand, 0.25, 0.5))} ${P(a.x, a.y)}Z"/>`);
+      soft.push(`<ellipse cx="${r1(at.x + rx * 0.1)}" cy="${r1(at.y + ry * 0.6)}" rx="${r1(rx * 1.05)}" ry="${r1(ry * 0.8)}"/>`);
+      lights.push(`<ellipse cx="${r1(at.x - rx * 0.1)}" cy="${r1(at.y - ry * 0.55)}" rx="${r1(rx * 0.8)}" ry="${r1(ry * 0.7)}"/>`);
+      if (rand() < 0.4) {
+        const r2x = rx * span(rand, 0.35, 0.6);
+        const side = rand() < 0.5 ? -1 : 1;
+        const cx = at.x + side * rx * span(rand, 0.9, 1.3);
+        const cy = at.y - ry * span(rand, -0.3, 0.5);
+        marks.push(`<path d="M${P(cx - r2x, cy)}Q${P(cx, cy + r2x * 0.5)} ${P(cx + r2x, cy)}Q${P(cx, cy + r2x * 0.18)} ${P(cx - r2x, cy)}Z"/>`);
+      }
+    }
+
+    // Long streaks the wind has combed across the open snow.
+    const streaks = Math.round((s.drifts * ctx.area) / 30000);
+    const wind = span(rand, -0.22, 0.05);
+    for (let i = 0; i < streaks; i += 1) {
+      const at = spot(30, 14);
+      if (!at) continue;
+      const len = 22 + rand() * 70;
+      const angle = wind + (rand() - 0.5) * 0.2;
+      const dx = Math.cos(angle) * len * 0.5;
+      const dy = Math.sin(angle) * len * 0.5;
+      const bow = span(rand, -0.14, 0.14) * len;
+      const fat = 0.8 + rand() * 1.8;
+      const cx = at.x - Math.sin(angle) * bow;
+      const cy = at.y + Math.cos(angle) * bow;
+      marks.push(`<path d="M${P(at.x - dx, at.y - dy)}Q${P(cx, cy - fat)} ${P(at.x + dx, at.y + dy)}Q${P(cx, cy + fat)} ${P(at.x - dx, at.y - dy)}Z" opacity="0.7"/>`);
+    }
+
+    // A few rocks poking through, each wearing a cap of snow.
+    const rocks = [];
+    const rockCount = Math.round((s.drifts * ctx.area) / 150000);
+    for (let i = 0; i < rockCount; i += 1) {
+      const at = spot(22, 12);
+      if (!at) continue;
+      const group = 1 + Math.floor(rand() * 2.4);
+      for (let g = 0; g < group; g += 1) {
+        const r = (3.5 + rand() * 5.5) * (g ? 0.6 : 1);
+        const cx = at.x + (g ? (rand() - 0.5) * 22 : 0);
+        const cy = at.y + (g ? rand() * 6 : 0);
+        const sides = 5 + Math.floor(rand() * 3);
+        const ring = Array.from({ length: sides }, (_, k) => {
+          const a = Math.PI + (k / (sides - 1)) * Math.PI;
+          const rr = r * span(rand, 0.78, 1.15);
+          return { x: cx + Math.cos(a) * rr * 1.25, y: cy + Math.sin(a) * rr * 0.95 };
+        });
+        const body = poly(ring);
+        const stone = mix('#7d8aa0', s.cliffDeep, rand() * 0.4);
+        const cap = blob([
+          { x: ring[0].x + r * 0.15, y: ring[0].y - r * 0.5 },
+          ...ring.slice(1, -1).map((q) => ({ x: q.x, y: q.y - r * 0.12 })),
+          { x: ring[sides - 1].x - r * 0.15, y: ring[sides - 1].y - r * 0.55 },
+          { x: cx + r * 0.2, y: cy - r * 0.5 },
+          { x: cx - r * 0.3, y: cy - r * 0.38 },
+        ]);
+        rocks.push(`${s.outline > 0 ? `<path d="${body}${cap}" fill="${s.ink}" stroke="${s.ink}" stroke-width="${r1(clamp(r * 0.22, 0.8, Math.max(0.8, s.outline * 0.5)))}" stroke-linejoin="round"/>` : ''}
+          <path d="${body}" fill="${stone}"/>
+          <path d="${poly([ring[sides - 1], ring[sides - 2], { x: cx + r * 0.2, y: cy - r * 0.3 }, { x: cx + r * 0.4, y: cy }])}" fill="${mix(stone, '#101828', 0.35)}"/>
+          <path d="${cap}" fill="${env.capSnow}"/>
+          <ellipse cx="${r1(cx)}" cy="${r1(cy + 0.6)}" rx="${r1(r * 1.5)}" ry="${r1(r * 0.36)}" fill="${env.bankSnow}"/>`);
+      }
+    }
+
+    // Something small has crossed the snow in the night.
+    const tracks = [];
+    const trackCount = Math.round((s.drifts * ctx.area) / 500000);
+    for (let i = 0; i < trackCount; i += 1) {
+      const start = spot(30, 16);
+      if (!start) continue;
+      let heading = rand() * Math.PI * 2;
+      const path = [start];
+      for (let step = 0; step < 9; step += 1) {
+        heading += (rand() - 0.5) * 1.1;
+        const last = path[path.length - 1];
+        const next = { x: last.x + Math.cos(heading) * 34, y: last.y + Math.sin(heading) * 26 };
+        if (!env.onSnow(ctx, next.x, next.y, 18) || blocked(block, next.x, next.y, 8, env)) break;
+        path.push(next);
+      }
+      if (path.length < 4) continue;
+      const d = line(path);
+      tracks.push(`<path d="${d}" stroke-dasharray="0.1 6.5"/><path d="${d}" stroke-dasharray="0.1 6.5" stroke-dashoffset="3.2" transform="translate(1.8 1.6)"/>`);
+    }
+
+    return `<g fill="${s.shade}" opacity="0.45" filter="url(#skArtSoft)">${soft.join('')}</g>
+      <g fill="${mix(s.snow, '#ffffff', 0.7)}" opacity="0.6" filter="url(#skArtSoft)">${lights.join('')}</g>
+      <g fill="${shade}">${marks.join('')}</g>
+      ${tracks.length ? `<g fill="none" stroke="${mix(s.shade, s.cliffDeep, 0.3)}" stroke-width="2" stroke-linecap="round" opacity="0.55">${tracks.join('')}</g>` : ''}
+      ${rocks.join('')}`;
+  }
+
+  /* --------------------------------- paint -------------------------------- */
+
+  function environment(s, ctx, kit) {
+    const light = lightField(s);
+    return {
+      s,
+      ctx,
+      light,
+      geo: kit.geo,
+      STAMP_SIZE: kit.STAMP_SIZE,
+      onSnow: kit.onSnow,
+      iceEdge: mix(s.cliffDeep, s.ice, 0.4),
+      iceDeep: mix(s.ice, s.cliffDeep, 0.55),
+      capSnow: mix(s.snow, '#ffffff', 0.6),
+      bankSnow: mix(s.snow, s.shade, 0.3),
+      shadowInk: mix(s.cliffDeep, '#0a1a33', 0.45),
+    };
+  }
+
+  /**
+   * Returns the painted layers for a drawing. `ctx` is the Skin tab's scene
+   * plan (islands, crystals) and `kit` lends it the Draw tab's geometry.
+   *
+   *   defs    gradients the layers use
+   *   ground  marks on the open snow
+   *   floor   coloured light the castle throws on the snow
+   *   flat    trails, boardwalks and bridges, in drawing order
+   *   shadows cast by everything that stands up
+   *   scene   the castle, trees, buildings and lamps, painted back to front
+   */
+  function paint(drawing, s, ctx, kit) {
+    const env = environment(s, ctx, kit);
+    const block = blockers(drawing, env);
+    const built = castle(drawing, ctx, env);
+    const trees = forest(drawing, ctx, env, block);
+    const huts = buildings(drawing, env);
+    const out = { flat: [], posts: [], pools: [], shade: [], glow: [] };
+    drawing.features.forEach((f) => {
+      if (f.type !== 'path' || f.style === 'ground' || f.style === 'wall') return;
+      if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
+      else trail(f, env, out);
+    });
+    lampPosts(drawing, env, out);
+
+    const shade = [...built.shade];
+    trees.forEach((t) => {
+      shade.push(`<ellipse cx="${r1(t.x + t.w * 0.22)}" cy="${r1(t.y + 0.5)}" rx="${r1(t.w * 0.5)}" ry="${r1(Math.max(1.2, t.w * 0.17))}"/>`);
+    });
+    huts.forEach((b) => {
+      shade.push(`<ellipse cx="${r1(b.x + b.W * (b.flip ? -0.2 : 0.2))}" cy="${r1(b.y - b.W * 0.02)}" rx="${r1(b.W * 0.78)}" ry="${r1(b.W * 0.2)}"/>`);
+    });
+    out.posts.forEach((q) => {
+      shade.push(`<ellipse cx="${r1(q.x + q.size * 0.22)}" cy="${r1(q.y + 0.4)}" rx="${r1(q.size * 0.36)}" ry="${r1(Math.max(1, q.size * 0.1))}"/>`);
+    });
+    const shadows = s.shadows > 0 && shade.length
+      ? `<g fill="${env.shadowInk}" stroke="${env.shadowInk}" opacity="${r2(s.shadows * 0.36)}" filter="url(#skArtSoft)">${shade.join('')}</g>`
+      : '';
+
+    // Everything that stands up is painted back to front, so nearer pieces overlap farther ones.
+    const standing = [...built.pieces, ...trees, ...huts, ...out.posts].sort((a, b) => a.y - b.y);
+    const scene = standing.map((item) => {
+      if (item.type === 'tree') return treeMarkup(item, env);
+      if (item.type === 'hut') return hutMarkup(item, env);
+      if (item.type === 'post') return postMarkup(item, env);
+      return pieceMarkup(item, env);
+    }).join('');
+    const lanterns = out.posts.length && s.lampGlow > 0
+      ? `<g style="mix-blend-mode:screen" filter="url(#skArtGlowSoft)" opacity="${r2(0.3 + s.lampGlow * 0.5)}">${out.posts.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.size * 0.8)}" r="${r1(q.size * 0.5)}" fill="${q.aurora ? s.glow : s.lamp}"/>`).join('')}</g>`
+      : '';
+    return {
+      defs: `${blurDefs(ctx)}${iceDefs(env)}`,
+      ground: `${forestFloor(trees, env)}${snowDetail(drawing, ctx, env, block)}`,
+      floor: castleFloor(built, env),
+      flat: `${underTrails(out, env)}${poolMarkup(out.pools)}${out.flat.join('')}`,
+      shadows,
+      scene: `${castleInk(built, env)}${scene}${castleLights(built, env)}${windowGlow(huts, env)}${lanterns}`,
+    };
+  }
+
+  return { paint };
+})();
+
+if (typeof window !== 'undefined') window.ParkSkinArt = ParkSkinArt;
+if (typeof module !== 'undefined') module.exports = ParkSkinArt;
