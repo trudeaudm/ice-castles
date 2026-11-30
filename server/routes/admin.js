@@ -16,6 +16,7 @@ const {
 const {
   getParkMap,
   saveParkMap,
+  saveSkin,
   saveReference,
   readReference,
   clearReference,
@@ -892,6 +893,12 @@ router.get('/locations/:id/map', async (req, res) => {
 
 router.put('/locations/:id/map', async (req, res) => {
   const map = await saveParkMap(req.params.id, req.body?.document || req.body);
+  if (!map) return res.status(404).json({ error: 'not_found' });
+  res.json(map);
+});
+
+router.put('/locations/:id/map/skin', async (req, res) => {
+  const map = await saveSkin(req.params.id, req.body?.skin);
   if (!map) return res.status(404).json({ error: 'not_found' });
   res.json(map);
 });

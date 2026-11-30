@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600;1,9..144,700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/admin/admin.css?v=5">
+<link rel="stylesheet" href="/admin/admin.css?v=6">
 </head>
 <body>
 
@@ -48,6 +48,7 @@
     <nav class="tabs" id="tabs">
       <button class="tab is-active" data-tab="map" type="button">Map</button>
       <button class="tab" data-tab="draw" type="button">Draw</button>
+      <button class="tab" data-tab="skin" type="button">Skin</button>
       <button class="tab" data-tab="markers" type="button">Markers</button>
       <button class="tab" data-tab="trails" type="button">Trails</button>
       <button class="tab" data-tab="journey" type="button">Journey</button>
@@ -228,6 +229,43 @@
     </aside>
   </section>
 
+  <!-- ------------------------------- SKIN TAB ------------------------------ -->
+  <section class="view" data-view="skin">
+    <div class="mapWrap skinStage" id="skinStage">
+      <div id="skinViewport"><canvas id="skinCanvas" width="1" height="1"></canvas></div>
+      <div class="skinPins" id="skinPins"></div>
+      <div class="skinTools">
+        <label class="skinToggle"><input type="checkbox" id="skinShowPins" checked><span>Pins</span></label>
+        <button class="ghostButton" id="skinFit" type="button">Fit</button>
+      </div>
+      <p class="skinBusy" id="skinBusy" hidden>Painting…</p>
+      <div class="mapHint" id="skinHint">
+        <strong>This is the guest map with this skin.</strong>
+        The sky around it is the guest app’s own page. Drag to move. Scroll to zoom.
+      </div>
+    </div>
+    <aside class="inspector" id="skinInspector">
+      <div class="form" id="skinForm">
+        <div class="form__head">
+          <h2 class="drawTitle">Create a skin</h2>
+        </div>
+        <p class="pane__note drawNote">
+          Paints a finished picture from the pieces in the Draw tab. Pins keep their places. Settings save by themselves.
+        </p>
+        <p class="skinStatus" id="skinStatus"></p>
+        <div id="skinFields"></div>
+        <div class="form__foot">
+          <button class="primaryButton" id="skinPublish" type="button">Publish to guests</button>
+          <button class="ghostButton" id="skinDownload" type="button">Download picture</button>
+        </div>
+        <div class="form__foot">
+          <button class="ghostButton" id="skinReset" type="button">Reset to preset</button>
+          <button class="ghostButton" id="skinPlain" type="button">Publish plain drawing</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+
   <!-- ----------------------------- MARKERS TAB ----------------------------- -->
   <section class="view" data-view="markers">
     <div class="pane">
@@ -315,7 +353,7 @@
 
         <h3 class="form__section">Map artwork</h3>
         <p class="pane__note" style="margin:0 0 14px">
-          The Draw tab builds this picture for the whole park. Publishing there updates every season. Marker positions are pixels on the image.
+          The Draw tab builds this picture for the whole park, and the Skin tab paints its finished look. Publishing from either updates every season. Marker positions are pixels on the image.
         </p>
         <label>Image URL<input name="map_image_url" maxlength="500"></label>
         <div class="form__row">
@@ -338,7 +376,8 @@
 
 <script src="/vendor/leaflet.js"></script>
 <script src="/js/grid.js"></script>
-<script src="/admin/draw.js?v=50"></script>
-<script src="/admin/admin.js?v=5"></script>
+<script src="/admin/draw.js?v=51"></script>
+<script src="/admin/skin.js?v=3"></script>
+<script src="/admin/admin.js?v=6"></script>
 </body>
 </html>

@@ -20,6 +20,29 @@ const ParkDraw = (() => {
   STAMP_LABEL.keep = 'Castle';
   const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall' };
   const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55 };
+  const STAMP_SIZE = {
+    fir1: [71.6, 88],
+    fir2: [74.3, 72],
+    fir3: [41.4, 52],
+    hut: [100, 97.9],
+    lamp: [62.2, 78],
+    tower: [62.8, 110],
+    tower2: [51.9, 110],
+    turret: [96, 83.3],
+    keep: [168, 150],
+    wall: [110, 68.9],
+  };
+  const WALL_PAINT = {
+    ink: '#2c241f',
+    ice: '#7ec4ee',
+    snow: '#f7fbff',
+    flute: '#e7f7ff',
+    spot: '#d5e9f4',
+    mouthDeep: '#16324c',
+    mouthLit: '#3e6d8f',
+    shadow: '#06101c',
+    shadowOpacity: 0.16,
+  };
   const PATH_WIDTH = 6;
   const WALL_WIDTH = 11;
   const ISLAND_CURVES = [
@@ -53,14 +76,14 @@ const ParkDraw = (() => {
     </linearGradient>
     <radialGradient id="lampGlow"><stop offset="0" stop-color="#ffc978" stop-opacity=".55"/><stop offset="1" stop-color="#ffc978" stop-opacity="0"/></radialGradient>
     <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
-    <g id="fir1">${stampImage('fir1', 71.6, 88)}</g>
-    <g id="fir2">${stampImage('fir2', 74.3, 72)}</g>
-    <g id="fir3">${stampImage('fir3', 41.4, 52)}</g>
-    <g id="hut">${stampImage('hut', 100, 97.9)}</g>
-    <g id="lamp">${stampImage('lamp', 62.2, 78)}</g>
-    <g id="tower">${stampImage('tower', 62.8, 110)}</g>
-    <g id="tower2">${stampImage('tower2', 51.9, 110)}</g>
-    <g id="turret">${stampImage('turret', 96, 83.3)}</g>
+    <g id="fir1">${stampImage('fir1')}</g>
+    <g id="fir2">${stampImage('fir2')}</g>
+    <g id="fir3">${stampImage('fir3')}</g>
+    <g id="hut">${stampImage('hut')}</g>
+    <g id="lamp">${stampImage('lamp')}</g>
+    <g id="tower">${stampImage('tower')}</g>
+    <g id="tower2">${stampImage('tower2')}</g>
+    <g id="turret">${stampImage('turret')}</g>
     <g id="keep">
       <ellipse cx="0" cy="48" rx="84" ry="14" fill="#071422" opacity=".25"/>
       <use href="#tower" xlink:href="#tower" transform="translate(0 -16) scale(0.82)"/>
@@ -70,7 +93,7 @@ const ParkDraw = (() => {
       <use href="#tower" xlink:href="#tower" transform="translate(-52 14) scale(0.46)"/>
       <use href="#tower" xlink:href="#tower" transform="translate(56 16) scale(0.4)"/>
     </g>
-    <g id="wall">${stampImage('wall', 110, 68.9)}</g>
+    <g id="wall">${stampImage('wall')}</g>
   `;
 
   const HINTS = {
@@ -384,7 +407,7 @@ const ParkDraw = (() => {
     return { dome, shape: `${dome} Z` };
   }
 
-  function wallMarkup(feature) {
+  function wallMarkup(feature, paint = WALL_PAINT) {
     const thick = Math.max(feature.width, 4);
     const rounded = roundCorners(feature.points, Math.max(8, thick * 0.65));
     const total = polyLength(rounded);
@@ -452,7 +475,7 @@ const ParkDraw = (() => {
       };
     });
     const clip = `wall-${feature.id || 'draft'}`;
-    const ink = '#2c241f';
+    const { ink } = paint;
     const stroke = r1(Math.max(2.2, thick * 0.1));
     const flutes = [];
     const spots = [];
@@ -463,20 +486,20 @@ const ParkDraw = (() => {
       if (tunnelPts.some((opening) => Math.abs(opening.dist - dist) < span)) continue;
       const index = nearest(dist);
       const low = left[index].y >= right[index].y ? left[index] : right[index];
-      flutes.push(`<path d="M${r1(low.x)} ${r1(low.y)} L${r1(low.x)} ${r1(low.y + faceH)}" fill="none" stroke="#e7f7ff" stroke-width="${r1(Math.max(1.5, thick * 0.12))}" stroke-linecap="round" opacity="0.75"/>`);
+      flutes.push(`<path d="M${r1(low.x)} ${r1(low.y)} L${r1(low.x)} ${r1(low.y + faceH)}" fill="none" stroke="${paint.flute}" stroke-width="${r1(Math.max(1.5, thick * 0.12))}" stroke-linecap="round" opacity="0.75"/>`);
     }
     for (let dist = thick * 0.85; dist < total - thick * 0.2; dist += Math.max(28, thick * 1.8)) {
       const index = nearest(dist);
       const midX = (left[index].x + right[index].x) / 2;
       const midY = (left[index].y + right[index].y) / 2;
-      spots.push(`<ellipse cx="${r1(midX)}" cy="${r1(midY)}" rx="${r1(thick * 0.18)}" ry="${r1(Math.max(1.3, thick * 0.07))}" fill="#d5e9f4" opacity="0.5"/>`);
+      spots.push(`<ellipse cx="${r1(midX)}" cy="${r1(midY)}" rx="${r1(thick * 0.18)}" ry="${r1(Math.max(1.3, thick * 0.07))}" fill="${paint.spot}" opacity="0.5"/>`);
     }
     const shadow = pathD(samples.map((s) => ({ x: s.x, y: s.y + faceH + half * 0.35 })));
     const hole = `${clip}-hole`;
     const holes = arches.map((arch) => `<path d="${arch.shape}" fill="black"/>`).join('');
     const mouths = arches.map((arch) => `<linearGradient id="${arch.id}" gradientUnits="userSpaceOnUse" x1="${r1(arch.cx - arch.ox * arch.radius)}" y1="${r1(arch.cy - arch.oy * arch.radius)}" x2="${r1(arch.cx)}" y2="${r1(arch.cy)}">
-        <stop offset="0" stop-color="#16324c"/>
-        <stop offset="1" stop-color="#3e6d8f"/>
+        <stop offset="0" stop-color="${paint.mouthDeep}"/>
+        <stop offset="1" stop-color="${paint.mouthLit}"/>
       </linearGradient>
       <path d="${arch.shape}" fill="url(#${arch.id})"/>`).join('');
     const lips = arches.map((arch) => `<path d="${arch.dome}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="round"/>`).join('');
@@ -489,12 +512,12 @@ const ParkDraw = (() => {
           ${holes}
         </mask>
       </defs>
-      <path d="${shadow}" fill="none" stroke="#06101c" stroke-width="${r1(thick * 0.45)}" stroke-linecap="round" opacity="0.16" filter="url(#soft)"/>
+      <path d="${shadow}" fill="none" stroke="${paint.shadow}" stroke-width="${r1(thick * 0.45)}" stroke-linecap="round" opacity="${paint.shadowOpacity}" filter="url(#soft)"/>
       <g mask="url(#${hole})">
         <path d="${ice}" fill="${ink}" stroke="${ink}" stroke-width="${stroke}" stroke-linejoin="round" stroke-linecap="round"/>
         <path d="${snow}" fill="${ink}" stroke="${ink}" stroke-width="${stroke}" stroke-linejoin="round" stroke-linecap="round"/>
-        <path d="${ice}" fill="#7ec4ee"/>
-        <path d="${snow}" fill="#f7fbff"/>
+        <path d="${ice}" fill="${paint.ice}"/>
+        <path d="${snow}" fill="${paint.snow}"/>
         <g clip-path="url(#${clip})">
           ${flutes.join('')}
           ${spots.join('')}
@@ -1004,18 +1027,22 @@ const ParkDraw = (() => {
 
   const stampData = new Map();
 
-  function stampImage(kind, width, height) {
+  function stampImage(kind) {
+    const [width, height] = STAMP_SIZE[kind];
     const href = `/admin/stamps/${kind}.png`;
     const x = Math.round((-width / 2) * 10) / 10;
     const y = Math.round((-height / 2) * 10) / 10;
     return `<image href="${href}" xlink:href="${href}" x="${x}" y="${y}" width="${width}" height="${height}"/>`;
   }
 
+  // An SVG drawn into a canvas cannot fetch, so every picture it uses goes in as data.
+  const LOCAL_ART = /\/(?:admin\/stamps|assets\/art)\/[a-z0-9-]+\.(?:png|svg)(?:\?v=\d+)?/g;
+
   async function inlineStampArt(markup) {
-    const names = [...new Set([...markup.matchAll(/\/admin\/stamps\/([a-z0-9]+)\.png/g)].map((match) => match[1]))];
-    await Promise.all(names.map(async (name) => {
-      if (stampData.has(name)) return;
-      const response = await fetch(`/admin/stamps/${name}.png`);
+    const urls = [...new Set(markup.match(LOCAL_ART) || [])];
+    await Promise.all(urls.map(async (url) => {
+      if (stampData.has(url)) return;
+      const response = await fetch(url);
       if (!response.ok) throw new Error('stamp');
       const blob = await response.blob();
       const data = await new Promise((resolve, reject) => {
@@ -1024,9 +1051,9 @@ const ParkDraw = (() => {
         reader.onerror = () => reject(new Error('stamp'));
         reader.readAsDataURL(blob);
       });
-      stampData.set(name, data);
+      stampData.set(url, data);
     }));
-    return markup.replace(/\/admin\/stamps\/([a-z0-9]+)\.png/g, (href, name) => stampData.get(name) || href);
+    return markup.replace(LOCAL_ART, (url) => stampData.get(url) || url);
   }
 
   async function rasterize(svgMarkup, width, height) {
@@ -1054,19 +1081,29 @@ const ParkDraw = (() => {
     });
   }
 
+  function plainImage(drawing) {
+    return rasterize(exportSvg(drawing), drawing.width, drawing.height);
+  }
+
   async function publish() {
     if (!doc || !currentId) return;
-    const ok = window.confirm('Publish this picture to every season at this park? The drone photo stays off the guest map.');
+    const ok = window.confirm(doc.skin?.active && window.ParkSkin
+      ? 'Publish this drawing with the look from the Skin tab to every season at this park? The drone photo stays off the guest map.'
+      : 'Publish this picture to every season at this park? The drone photo stays off the guest map.');
     if (!ok) return;
     const button = $('drawPublish');
     button.disabled = true;
     try {
       await flush();
-      const image = await rasterize(exportSvg(doc), doc.width, doc.height);
+      const id = currentId;
+      const drawing = doc;
+      const skinned = Boolean(drawing.skin?.active && window.ParkSkin);
+      const image = skinned ? await window.ParkSkin.bake(drawing, drawing.skin) : await plainImage(drawing);
       const type = image.type === 'image/png' ? 'image/png' : 'image/webp';
-      await postBinary(`/locations/${currentId}/map/publish`, image, type);
+      await postBinary(`/locations/${id}/map/publish`, image, type);
+      if (skinned) await window.ParkSkin.recordBake(id, drawing).catch(() => {});
       await deps.onPublished?.();
-      deps.toast('Published. Guests at this park now see this map.');
+      deps.toast(skinned ? 'Published with the skin. Guests at this park now see this map.' : 'Published. Guests at this park now see this map.');
     } catch (err) {
       deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : 'Couldn’t publish that map.', true);
     } finally {
@@ -1464,6 +1501,16 @@ const ParkDraw = (() => {
   return {
     attach(next) { deps = next; },
     open,
+    flush,
+    plainImage,
+    inlineArt: inlineStampArt,
+    postBinary,
+    wallMarkup,
+    defs: () => DEFS,
+    STAMP_R,
+    STAMP_SIZE,
+    WALL_PAINT,
+    geometry: { pathD, polyLength, pointAlong, roundCorners, pointInPoly, distToSeg, isGround },
   };
 })();
 

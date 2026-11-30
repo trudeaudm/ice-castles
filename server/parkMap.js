@@ -13,6 +13,10 @@ const MAPS_DIR = path.join(DATA_DIR, 'maps');
 const STAMPS = new Set(['fir1', 'fir2', 'fir3', 'hut', 'lamp', 'tower', 'tower2', 'turret', 'keep', 'wall']);
 const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall']);
 const REF_EXTS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const SKIN_KEY = /^[A-Za-z][A-Za-z0-9]{0,23}$/;
+const SKIN_WORD = /^[a-z0-9-]{1,32}$/;
+const SKIN_HEX = /^#[0-9a-f]{6}$/i;
+const SKIN_TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]{8,15}Z$/;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -70,6 +74,22 @@ function normalizeFeature(raw) {
   return null;
 }
 
+// The Skin tab owns its settings and ranges. The server keeps only flat
+// numbers, booleans, colours, and short words.
+function normalizeSkin(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const skin = {};
+  Object.entries(raw).slice(0, 80).forEach(([key, value]) => {
+    if (!SKIN_KEY.test(key)) return;
+    if (typeof value === 'boolean') skin[key] = value;
+    else if (typeof value === 'number' && Number.isFinite(value)) skin[key] = clamp(value, -100000, 100000);
+    else if (typeof value === 'string' && (SKIN_HEX.test(value) || SKIN_WORD.test(value) || SKIN_TIME.test(value))) {
+      skin[key] = SKIN_TIME.test(value) ? value : value.toLowerCase();
+    }
+  });
+  return Object.keys(skin).length ? skin : null;
+}
+
 function normalizeDocument(input, locationId) {
   const src = input && typeof input === 'object' ? input : {};
   const width = clamp(Math.round(num(src.width, 2000)), 400, 8000);
@@ -97,6 +117,8 @@ function normalizeDocument(input, locationId) {
   const document = { width, height, reference, features, baseSeeded: Boolean(src.baseSeeded) };
   if (bundleRevision) document.bundleRevision = bundleRevision;
   if (pictureRevision) document.pictureRevision = pictureRevision;
+  const skin = normalizeSkin(src.skin);
+  if (skin) document.skin = skin;
   return document;
 }
 
@@ -155,6 +177,19 @@ async function saveParkMap(locationId, input) {
   if (document.reference && !(await referenceFile(locationId))) {
     document.reference = null;
   }
+  // The Draw tab can hold an older skin. Only saveSkin changes it.
+  delete document.skin;
+  if (current.document.skin) document.skin = current.document.skin;
+  return writeRow(locationId, document);
+}
+
+async function saveSkin(locationId, input) {
+  const current = await getParkMap(locationId);
+  if (!current) return null;
+  const document = { ...current.document };
+  const skin = normalizeSkin(input);
+  if (skin) document.skin = skin;
+  else delete document.skin;
   return writeRow(locationId, document);
 }
 
@@ -265,6 +300,7 @@ module.exports = {
   normalizeDocument,
   getParkMap,
   saveParkMap,
+  saveSkin,
   saveReference,
   readReference,
   clearReference,

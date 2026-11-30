@@ -140,6 +140,7 @@ el('tabs').addEventListener('click', (event) => {
   });
   if (tab.dataset.tab === 'map' && map) setTimeout(() => map.invalidateSize(), 60);
   if (tab.dataset.tab === 'draw' && window.ParkDraw) window.ParkDraw.open();
+  if (tab.dataset.tab === 'skin' && window.ParkSkin) window.ParkSkin.open();
   if (tab.dataset.tab === 'signs') renderSigns();
   if (tab.dataset.tab === 'journey') renderTouchpoints();
   if (tab.dataset.tab === 'settings') loadStats();
@@ -1094,9 +1095,9 @@ async function loadAdventure(id) {
     setTimeout(() => map.invalidateSize(), 60);
   }
   loadStats();
-  if (document.querySelector('.tab.is-active')?.dataset.tab === 'draw' && window.ParkDraw) {
-    window.ParkDraw.open();
-  }
+  const activeTab = document.querySelector('.tab.is-active')?.dataset.tab;
+  if (activeTab === 'draw' && window.ParkDraw) window.ParkDraw.open();
+  if (activeTab === 'skin' && window.ParkSkin) window.ParkSkin.open();
 }
 
 el('locationSelect').addEventListener('change', async () => {
@@ -1186,6 +1187,29 @@ if (window.ParkDraw) {
     toast,
     flashSaved,
     onAuthFail: signOut,
+    onPublished: async () => {
+      if (adventureId()) await loadAdventure(adventureId());
+    },
+  });
+}
+
+if (window.ParkSkin) {
+  window.ParkSkin.attach({
+    api,
+    toast,
+    flashSaved,
+    locationId: () => el('locationSelect')?.value || state.adventure?.location_id || null,
+    pins: () => state.pois.map((poi) => {
+      const kind = effectiveMarker(poi);
+      return {
+        x: poi.x,
+        y: poi.y,
+        name: poi.name,
+        src: markerSrc(kind),
+        realm: REALM_MARKERS.includes(kind),
+        published: poi.published === 1 || poi.published === true,
+      };
+    }),
     onPublished: async () => {
       if (adventureId()) await loadAdventure(adventureId());
     },
