@@ -157,7 +157,7 @@ const ParkSkin = (() => {
 
   const HINTS = {
     look: 'A preset fills in every colour. Change any swatch after that.',
-    art: 'Hand-painted draws every wall, tree and building from scratch, so no two look alike. Castle walls are fused round ice with turrets: Turrets sets how many rise along a wall, Lumpy ice how uneven it stands. Resort-map feel adds long blue shadows, sunlit snow, haze, mountains, flags and snowmen. Fir stamps grow into woods; Forest fill sets how far. Shuffle, under Scenery, repaints them all.',
+    art: 'Hand-painted draws every wall, tree and building from scratch, so no two look alike. Castle walls are fused lumps of ice with turrets: Turrets sets how many rise along a wall, Lumpy ice how uneven it stands and how rough its edges are, from smooth and rounded to broken and jutting. Resort-map feel adds long blue shadows, sunlit snow, haze, mountains, flags and snowmen. Fir stamps grow into woods; Forest fill sets how far. Shuffle, under Scenery, repaints them all.',
     island: 'Deep forest and Open water paint past the edge of the drawing by the Border, so the park never ends in a hard line. No pin moves. Cliff island floats the park on the page. In water, Cliff height is the ice bank at the shore.',
     snow: 'Texture adds wind ripples and soft hollows. Drifts are the hummocks and wind marks; hand-painted art adds rocks and animal tracks.',
     trails: 'Packed-snow paths use this style. Boardwalks and bridges stay wooden.',
