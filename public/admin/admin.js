@@ -1337,6 +1337,7 @@ if (window.ParkDraw) {
 if (window.ParkSkin) {
   window.ParkSkin.attach({
     api,
+    getToken: () => token,
     me: () => me,
     toast,
     flashSaved,
