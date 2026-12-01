@@ -1192,6 +1192,106 @@ const ParkSkin = (() => {
     viewport.appendChild(svg);
   }
 
+  /* ----------------------- previews that are kept ------------------------ */
+
+  // Painting a park's preview holds up the whole page for seconds, longer on a phone: the browser
+  // reads tens of thousands of shapes and paints them in one go. So a preview is painted only when
+  // something in it has changed, and the last one is kept on this device for the next visit.
+
+  // The art code is part of what a preview looks like: a new version of it paints afresh.
+  const CODE = [...document.querySelectorAll('script[src]')]
+    .map((script) => script.getAttribute('src'))
+    .filter((src) => /\/(skin|skin-art|draw|map-motion)\.js/.test(src))
+    .join(' ');
+  let paintedKey = null;
+
+  /** Everything a preview depends on. Two paints with the same key look the same. */
+  function paintKey(drawing, s) {
+    return `${currentId}|${mapId}|${signature(drawing, s)}|${moves(s) ? 'moving' : 'still'}|${borderOf(s)}|${CODE}`;
+  }
+
+  const KEPT = 8;
+  let keptDb = null;
+  function previewStore(mode) {
+    if (!keptDb) {
+      keptDb = new Promise((resolve, reject) => {
+        const req = indexedDB.open('ic-skin-previews', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('previews');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      keptDb.catch(() => { keptDb = null; });
+    }
+    return keptDb.then((db) => db.transaction('previews', mode).objectStore('previews'));
+  }
+  const ask = (req) => new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+
+  /** The preview kept on this device for this map, if it is still what would be painted. */
+  async function keptPreview(key) {
+    try {
+      const kept = await ask((await previewStore('readonly')).get(`${currentId}|${mapId}`));
+      if (!kept || kept.key !== key || !(kept.image instanceof Blob)) return null;
+      return { image: await createImageBitmap(kept.image), motion: kept.motion || null };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keeps a freshly painted preview for next time. Only the few most recent maps are kept. */
+  function keepPreview(key, canvas, motion) {
+    const slot = `${currentId}|${mapId}`;
+    canvas.toBlob(async (image) => {
+      if (!image) return;
+      try {
+        const store = await previewStore('readwrite');
+        store.put({ key, image, motion: motion || null, at: Date.now() }, slot);
+        const all = await ask(store.getAll());
+        const slots = await ask(store.getAllKeys());
+        const old = slots.map((id, i) => [id, all[i].at || 0]).sort((a, b) => b[1] - a[1]).slice(KEPT);
+        old.forEach(([id]) => store.delete(id));
+      } catch {
+        /* A device that keeps nothing just paints again next time. */
+      }
+    }, 'image/webp', 0.92);
+  }
+
+  /**
+   * The live picture, when it is exactly what this map would paint: the same
+   * drawing and skin, published from this map. Saves painting it on a device
+   * that has nothing kept yet. Null when it is not, or does not come.
+   */
+  async function livePreview(drawing, s) {
+    if (!live || live.map_id !== mapId || !live.skinned || live.sig !== signature(drawing, s) || !deps?.getToken) return null;
+    try {
+      const res = await fetch(`/api/admin/locations/${currentId}/map/history/${live.build}/image`, {
+        headers: { Authorization: `Bearer ${deps.getToken()}` },
+      });
+      if (!res.ok) return null;
+      let motion = null;
+      if (moves(s)) {
+        const moving = await fetch(`/maps/${currentId}/motion/${live.build}.json`);
+        if (!moving.ok) return null;
+        motion = await moving.json();
+      }
+      const image = await createImageBitmap(await res.blob());
+      // A live picture that came out empty is no preview: paint it properly instead.
+      const probe = document.createElement('canvas');
+      probe.width = image.width;
+      probe.height = image.height;
+      probe.getContext('2d').drawImage(image, 0, 0);
+      if (looksBlank(probe)) return null;
+      return { image, motion };
+    } catch {
+      return null;
+    }
+  }
+
+  // Lets "Painting…" show before the browser is tied up painting.
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 30)));
+
   // One paint at a time. Slider drags would otherwise stack up full repaints.
   async function renderPreview() {
     if (!doc || !canvasEl) return;
@@ -1199,22 +1299,37 @@ const ParkSkin = (() => {
       renderAgain = true;
       return;
     }
-    rendering = true;
     const drawing = doc;
     const s = { ...settings };
+    const key = paintKey(drawing, s);
+    // Nothing has changed since it was painted: the preview on screen is already right.
+    if (key === paintedKey && canvasEl.width > 10) return;
+    rendering = true;
     setBusy(true);
     try {
-      const wants = { motion: moves(s) };
-      const offscreen = await paintCanvas(drawing, s, 1, null, wants);
+      let shown = await keptPreview(key);
+      const kept = Boolean(shown);
+      if (!shown) shown = await livePreview(drawing, s);
       if (drawing !== doc) return;
-      showMotion(wants.list, drawing, s);
-      canvasEl.width = offscreen.width;
-      canvasEl.height = offscreen.height;
+      if (!shown) {
+        await nextFrame();
+        const wants = { motion: moves(s) };
+        const image = await paintCanvas(drawing, s, 1, null, wants);
+        if (drawing !== doc) return;
+        shown = { image, motion: wants.list || null, fresh: true };
+      }
       const border = borderOf(s);
-      canvasEl.style.width = `${drawing.width + border * 2}px`;
-      canvasEl.style.height = `${drawing.height + border * 2}px`;
+      const fw = drawing.width + border * 2;
+      const fh = drawing.height + border * 2;
+      showMotion(shown.motion, drawing, s);
+      canvasEl.width = Math.round(fw);
+      canvasEl.height = Math.round(fh);
+      canvasEl.style.width = `${fw}px`;
+      canvasEl.style.height = `${fh}px`;
       canvasEl.style.margin = `${-border}px 0 0 ${-border}px`;
-      canvasEl.getContext('2d').drawImage(offscreen, 0, 0);
+      canvasEl.getContext('2d').drawImage(shown.image, 0, 0, canvasEl.width, canvasEl.height);
+      paintedKey = key;
+      if (!kept) keepPreview(key, canvasEl, shown.motion);
     } catch (err) {
       console.error('[skin]', err);
       deps?.toast?.('Couldn’t paint the preview.', true);
