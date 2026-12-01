@@ -111,7 +111,7 @@ async function installPicture(bundle, locationId, existing) {
   const src = path.join(bundle.dir, 'published.webp');
   if (!bundle.pictureRevision || !fs.existsSync(src)) return;
   if (existing?.pictureRevision === bundle.pictureRevision) return;
-  const published = await publishMap(locationId, fs.readFileSync(src), 'image/webp');
+  const published = await publishMap(locationId, fs.readFileSync(src), 'image/webp', 0, { note: 'The map the site shipped with.', by: 'Ice Castles site' });
   if (!published) throw new Error(`bundled ${bundle.venue} picture did not publish`);
   const saved = await saveParkMap(locationId, { ...(existing || {}), pictureRevision: bundle.pictureRevision });
   if (saved?.document?.pictureRevision !== bundle.pictureRevision) {

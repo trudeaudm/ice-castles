@@ -26,6 +26,8 @@ const escapeHtml = (value) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let token = sessionStorage.getItem(KEY) || '';
+// Who is signed in: { name, username, role, recovery, can: { publish, users } }.
+let me = null;
 let state = { settings: {}, pois: [], hunts: [], touchpoints: [], tree: [], adventure: null };
 let stats = { perPoi: [], perHunt: [], guests: 0, scans: 0 };
 let selectedId = null;
@@ -69,7 +71,8 @@ async function api(path, options = {}) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `http_${res.status}`);
+    // The status and the whole answer go with the error: a refused publish PIN says how many tries are left.
+    throw Object.assign(new Error(body.error || `http_${res.status}`), { status: res.status, body });
   }
   return res.json();
 }
@@ -105,15 +108,20 @@ el('loginForm').addEventListener('submit', async (event) => {
     const res = await fetch('/api/admin/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: el('password').value }),
+      body: JSON.stringify({ username: el('username').value, password: el('password').value }),
     });
-    if (!res.ok) throw new Error('bad');
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'bad'), { body: data });
     token = data.token;
+    me = data.user;
     sessionStorage.setItem(KEY, token);
+    el('password').value = '';
     await start();
-  } catch {
-    error.textContent = 'That password didn’t work.';
+  } catch (err) {
+    const minutes = Math.max(1, Math.ceil((Number(err.body?.wait) || 60) / 60));
+    error.textContent = err.body?.error === 'locked'
+      ? `Too many wrong tries. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`
+      : 'That name and password didn’t work.';
     error.hidden = false;
   }
 });
@@ -121,10 +129,19 @@ el('loginForm').addEventListener('submit', async (event) => {
 function signOut() {
   sessionStorage.removeItem(KEY);
   token = '';
+  me = null;
+  // The next person to sign in must not find this one's map still open in the editors.
+  window.ParkDraw?.reset?.();
+  window.ParkSkin?.reload?.();
   el('shell').hidden = true;
   el('gate').hidden = false;
 }
-el('signOut').addEventListener('click', signOut);
+el('signOut').addEventListener('click', () => {
+  // The server forgets the session too, so the token is no use to anyone who finds it.
+  const leaving = token;
+  if (leaving) fetch('/api/admin/logout', { method: 'POST', headers: { Authorization: `Bearer ${leaving}` } }).catch(() => {});
+  signOut();
+});
 el('gridToggle').addEventListener('click', toggleGrid);
 
 /* -------------------------------------------------------------------------- */
@@ -141,6 +158,8 @@ el('tabs').addEventListener('click', (event) => {
   if (tab.dataset.tab === 'map' && map) setTimeout(() => map.invalidateSize(), 60);
   if (tab.dataset.tab === 'draw' && window.ParkDraw) window.ParkDraw.open();
   if (tab.dataset.tab === 'skin' && window.ParkSkin) window.ParkSkin.open();
+  if (tab.dataset.tab === 'history' && window.MapHistory) window.MapHistory.open();
+  if (tab.dataset.tab === 'users' && window.AdminUsers) window.AdminUsers.open();
   if (tab.dataset.tab === 'signs') renderSigns();
   if (tab.dataset.tab === 'journey') renderTouchpoints();
   if (tab.dataset.tab === 'settings') loadStats();
@@ -1034,13 +1053,37 @@ el('settingsForm').addEventListener('submit', async (event) => {
   [...form.elements].forEach((input) => {
     if (input.name) payload[input.name] = input.value;
   });
+  const save = (ticket) => api('/settings', {
+    method: 'PUT',
+    headers: window.PublishGate ? window.PublishGate.header(ticket) : {},
+    body: JSON.stringify(payload),
+  });
   try {
-    state.settings = await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
+    try {
+      state.settings = await save(null);
+    } catch (err) {
+      // The server only turns a save away when the map artwork fields changed.
+      if (!window.PublishGate?.refused(err)) throw err;
+      if (!window.PublishGate.canPublish()) {
+        fillSettings();
+        return toast('Only publishers can change the map artwork. Nothing was saved, and the settings are back as they were.', true);
+      }
+      const asked = await window.PublishGate.ask({
+        title: 'Change the guest map',
+        text: 'The map artwork settings changed. That changes what guests see, so it needs your password.',
+        action: 'Save settings',
+      });
+      if (!asked) {
+        fillSettings();
+        return toast('Nothing was saved. The settings are back as they were.');
+      }
+      state.settings = await save(asked.ticket);
+    }
     rebuildGrid();
     flashSaved();
     toast('Settings saved. Reload the map tab if artwork changed.');
-  } catch {
-    toast('Couldn’t save settings.', true);
+  } catch (err) {
+    toast((window.PublishGate?.refused(err) && window.PublishGate.explain(err)) || 'Couldn’t save settings.', true);
   }
 });
 
@@ -1111,6 +1154,7 @@ async function loadAdventure(id) {
   const activeTab = document.querySelector('.tab.is-active')?.dataset.tab;
   if (activeTab === 'draw' && window.ParkDraw) window.ParkDraw.open();
   if (activeTab === 'skin' && window.ParkSkin) window.ParkSkin.open();
+  if (activeTab === 'history' && window.MapHistory) window.MapHistory.open();
 }
 
 el('locationSelect').addEventListener('change', async () => {
@@ -1172,6 +1216,9 @@ el('newAdventure').addEventListener('click', async () => {
 /* -------------------------------------------------------------------------- */
 
 async function start() {
+  // A page reloaded with a session still has to learn who it belongs to.
+  if (!me) me = await api('/me');
+  window.AdminUsers?.showMe();
   const preferred = sessionStorage.getItem('ic.admin.adventure') || '';
   const q = preferred ? `?adventure_id=${encodeURIComponent(preferred)}` : '';
   const data = await api(`/state${q}`);
@@ -1192,9 +1239,28 @@ async function start() {
   setTimeout(() => map && map.invalidateSize(), 80);
 }
 
+if (window.PublishGate) window.PublishGate.attach({ api, toast, me: () => me });
+if (window.AdminUsers) window.AdminUsers.attach({ api, toast, me: () => me });
+
+if (window.MapHistory) {
+  window.MapHistory.attach({
+    api,
+    me: () => me,
+    getToken: () => token,
+    locationId: () => el('locationSelect')?.value || state.adventure?.location_id || null,
+    toast,
+    onAuthFail: signOut,
+    // An old picture went back live: the Map tab and the settings show it.
+    onRestored: async () => {
+      if (adventureId()) await loadAdventure(adventureId());
+    },
+  });
+}
+
 if (window.ParkDraw) {
   window.ParkDraw.attach({
     api,
+    me: () => me,
     getToken: () => token,
     locationId: () => el('locationSelect')?.value || state.adventure?.location_id || null,
     toast,
@@ -1209,6 +1275,7 @@ if (window.ParkDraw) {
 if (window.ParkSkin) {
   window.ParkSkin.attach({
     api,
+    me: () => me,
     toast,
     flashSaved,
     locationId: () => el('locationSelect')?.value || state.adventure?.location_id || null,

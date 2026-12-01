@@ -203,8 +203,6 @@ const ParkSkin = (() => {
     });
     out.seed = Math.round(clamp(num(src.seed, BASE.seed), 1, 99999));
     out.active = Boolean(src.active);
-    if (typeof src.bakedAt === 'string') out.bakedAt = src.bakedAt;
-    if (typeof src.bakedSig === 'string') out.bakedSig = src.bakedSig;
     return out;
   }
 
@@ -1029,6 +1027,12 @@ const ParkSkin = (() => {
 
   let deps = null;
   let currentId = null;
+  // Which map of the park is being painted, whose it is, and what guests are looking at.
+  let mapId = null;
+  let mapMeta = null;
+  let live = null;
+  // Someone else's map can be looked at with its skin, never changed.
+  const readOnly = () => !mapMeta?.can_edit;
   let doc = null;
   let settings = cleanSettings({});
   let view = { x: 0, y: 0, z: 0.4 };
@@ -1141,8 +1145,8 @@ const ParkSkin = (() => {
   }
 
   async function saveNow() {
-    if (!currentId || !deps) return;
-    await deps.api(`/locations/${currentId}/map/skin`, {
+    if (!currentId || !deps || readOnly()) return;
+    await deps.api(`/locations/${currentId}/map/skin?map=${encodeURIComponent(mapId)}`, {
       method: 'PUT',
       body: JSON.stringify({ skin: settings }),
     });
@@ -1161,26 +1165,65 @@ const ParkSkin = (() => {
     return when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 
+  /** The fingerprint of a map published without its skin. */
+  const plainSignature = (drawing) => `p${signature(drawing, {}).slice(1)}`;
+
+  /** Says what guests see, set against the map that is open here. */
   function updateStatus() {
     const node = $('skinStatus');
     if (!node || !doc) return;
+    const when = live ? formatTime(live.published_at) : '';
+    const by = live?.published_by ? ` by ${live.published_by}` : '';
     let text;
-    let stale = false;
+    let stale = true;
     if (!hasGround(doc)) {
       text = 'Nothing to paint yet. Draw snow ground in the Draw tab first; the skin builds the island from it.';
-      stale = true;
-    } else if (!settings.active) {
-      text = 'Guests see the plain drawing. Publish here to give them this look.';
-      stale = true;
-    } else if (settings.bakedSig && settings.bakedSig !== signature(doc, settings)) {
-      text = 'Guests see an older version of this skin. Publish to send them these changes.';
-      stale = true;
+    } else if (!live) {
+      text = 'Nothing from this park is live yet.';
+    } else if (live.map_id !== mapId) {
+      text = `Guests see “${live.map_name}”, published ${when}${by}, not this map. Publish to send them this one.`;
+    } else if (!live.sig) {
+      text = `Guests see this map as it was published ${when}${by}.`;
+      stale = false;
+    } else if (live.skinned && live.sig === signature(doc, settings)) {
+      text = `Guests see this skin, published ${when}${by}. The Draw tab’s Publish button uses it too.`;
+      stale = false;
+    } else if (!live.skinned && live.sig === plainSignature(doc)) {
+      text = `Guests see the plain drawing of this map, published ${when}${by}. Publish here to give them this look.`;
     } else {
-      const when = settings.bakedAt ? formatTime(settings.bakedAt) : '';
-      text = `Guests see this skin${when ? `, published ${when}` : ''}. The Draw tab’s Publish button uses it too.`;
+      text = `Guests see an older version of this map, published ${when}${by}. Publish to send them these changes.`;
     }
     node.textContent = text;
     node.classList.toggle('is-stale', stale);
+    updateLocks();
+  }
+
+  /** Whose map this is, what is locked when it is someone else's, and who may publish. */
+  function updateLocks() {
+    if (!mapMeta) return;
+    const locked = readOnly();
+    const whose = mapMeta.mine ? 'your map' : mapMeta.shared ? (mapMeta.owner_name === 'Shared' ? 'the shared park map' : `${mapMeta.owner_name}’s map, now shared`) : `${mapMeta.owner_name}’s map`;
+    const who = $('skinWho');
+    if (who) {
+      who.textContent = locked
+        ? `Painting “${mapMeta.name}”, ${whose}, with the skin it was saved with. To change the look, make your own copy in the Draw tab.`
+        : `Painting “${mapMeta.name}”, ${whose}. Pick another map in the Draw tab.`;
+      who.classList.toggle('is-locked', locked);
+    }
+    if ($('skinLock')) $('skinLock').disabled = locked;
+    if ($('skinReset')) $('skinReset').disabled = locked;
+    const can = Boolean(window.PublishGate?.canPublish());
+    // A map that was never given a skin has no saved look to publish from someone else's hands.
+    const noLook = locked && !doc?.skin;
+    if ($('skinPublish')) $('skinPublish').disabled = !can || noLook;
+    if ($('skinPlain')) $('skinPlain').disabled = !can;
+    const note = $('skinPublishNote');
+    if (note) {
+      note.textContent = !can
+        ? 'Only publishers and owners can put a map live. Ask one to open this map and publish it.'
+        : noLook ? 'This map has no saved skin, so it can only be published as the plain drawing. Its owner can give it one, or you can on your own copy.' : '';
+      note.hidden = !note.textContent;
+    }
   }
 
   const hasGround = (drawing) => drawing.features.some((f) => geo().isGround(f) && f.points.length >= 3);
@@ -1244,7 +1287,7 @@ const ParkSkin = (() => {
   }
 
   function applyPreset(id) {
-    const keep = { active: settings.active, bakedAt: settings.bakedAt, bakedSig: settings.bakedSig };
+    const keep = { active: settings.active };
     const { label, ...look } = PRESETS[id] || PRESETS.storybook;
     settings = cleanSettings({ ...settings, ...look, preset: id, ...keep });
     buildFields();
@@ -1288,12 +1331,15 @@ const ParkSkin = (() => {
     scheduleSave();
   }
 
-  async function load(id) {
-    const body = await deps.api(`/locations/${id}/map`);
+  async function load(id, map) {
+    const body = await deps.api(`/locations/${id}/map?map=${encodeURIComponent(map)}`);
     if (deps.locationId() !== id) return false;
-    const fresh = id !== currentId;
+    const fresh = id !== currentId || map !== mapId;
     currentId = id;
+    mapId = map;
     doc = body.document;
+    mapMeta = body.map;
+    live = body.live || null;
     if (fresh) {
       settings = cleanSettings(forVenue(doc.skin));
       buildFields();
@@ -1303,15 +1349,18 @@ const ParkSkin = (() => {
 
   async function open() {
     if (!deps) return;
-    const id = deps.locationId();
+    let at = null;
+    try {
+      // The Draw tab knows which map of the park is open. This tab paints that one.
+      at = await draw().ready();
+      await draw().flush?.();
+    } catch {
+      /* The Draw tab reports its own errors. */
+    }
+    const id = at?.id || deps.locationId();
     if (!id) return;
     try {
-      await draw()?.flush?.();
-    } catch {
-      /* The Draw tab reports its own save errors. */
-    }
-    try {
-      if (!(await load(id))) return;
+      if (!(await load(id, at?.mapId || 'park'))) return;
     } catch (err) {
       deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : 'Couldn’t load the park drawing.', true);
       return;
@@ -1330,54 +1379,64 @@ const ParkSkin = (() => {
   }
 
   async function publish(plain) {
-    if (!doc || !currentId) return;
+    if (!doc || !currentId || !mapMeta) return;
+    if (!window.PublishGate.canPublish()) {
+      deps.toast('Only publishers and owners can put a map live.', true);
+      return;
+    }
     if (!plain && !hasGround(doc)) {
       deps.toast('Draw snow ground in the Draw tab before publishing a skin.', true);
       return;
     }
-    const ok = window.confirm(plain
-      ? 'Publish the plain drawing without the skin? Guests at every season of this park will see it.'
-      : 'Publish this skinned map? Guests at every season of this park will see it.');
-    if (!ok) return;
+    // Going live takes a publisher's own password. It is asked for, and checked, before the map is baked.
+    const named = `“${mapMeta.name}”${mapMeta.mine || mapMeta.shared ? '' : `, ${mapMeta.owner_name}’s map,`}`;
+    const asked = await window.PublishGate.ask({
+      title: plain ? 'Publish the plain drawing' : 'Publish to guests',
+      text: plain
+        ? `The plain drawing of ${named} goes live for every season at this park, without its skin.`
+        : `${named} goes live with this skin for every season at this park.`,
+      action: 'Publish',
+    });
+    if (!asked) return;
     const buttons = ['skinPublish', 'skinPlain', 'skinDownload'].map($).filter(Boolean);
     buttons.forEach((button) => { button.disabled = true; });
     setBusy(true);
     try {
       await draw().flush?.().catch(() => {});
-      await load(currentId);
+      // The look being baked is saved first, so the map history keeps the drawing with the settings that painted it.
+      await flushSave().catch(() => {});
+      await load(currentId, mapId);
+      const id = currentId;
       const image = plain ? await draw().plainImage(doc) : await bake(doc, settings);
       const type = image.type === 'image/png' ? 'image/png' : 'image/webp';
       const border = plain ? 0 : borderOf(settings);
-      await draw().postBinary(`/locations/${currentId}/map/publish${border ? `?border=${border}` : ''}`, image, type);
+      // A fingerprint of what was baked, so any tab can tell whether its map is the one guests see.
+      const sig = plain ? plainSignature(doc) : signature(doc, settings);
+      const published = await draw().postBinary(
+        `/locations/${id}/map/publish?map=${encodeURIComponent(mapId)}&skin=${plain ? 0 : 1}&sig=${encodeURIComponent(sig)}${border ? `&border=${border}` : ''}`,
+        image,
+        type,
+        window.PublishGate.header(asked.ticket)
+      );
+      // A small copy of the picture for the History tab. The map is live whether or not this lands.
+      window.MapHistory?.addThumb(id, published.build, image).catch(() => {});
+      // The server has marked the map as published with its skin on or off. This tab follows.
       settings.active = !plain;
-      settings.bakedAt = new Date().toISOString();
-      settings.bakedSig = plain ? undefined : signature(doc, settings);
-      await flushSave();
-      updateStatus();
+      live = published.live || live;
+      // The Draw tab holds this map too, and shows which one is live.
+      await draw().reload?.(mapId).catch(() => {});
       await deps.onPublished?.();
       deps.toast(plain
         ? 'Published the plain drawing.'
         : `Published the skinned map (${Math.round(image.size / 1024)} KB).`);
     } catch (err) {
-      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : 'Couldn’t publish that map.', true);
+      const turnedAway = window.PublishGate.refused(err) ? window.PublishGate.explain(err) : '';
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : turnedAway || 'Couldn’t publish that map.', true);
     } finally {
       buttons.forEach((button) => { button.disabled = false; });
       setBusy(false);
-    }
-  }
-
-  /** The Draw tab published with this skin, so guests are up to date. */
-  async function recordBake(locationId, drawing) {
-    if (!deps) return;
-    const s = cleanSettings(forVenue(drawing.skin));
-    s.bakedAt = new Date().toISOString();
-    s.bakedSig = signature(drawing, s);
-    if (locationId === currentId) {
-      settings = { ...settings, bakedAt: s.bakedAt, bakedSig: s.bakedSig };
-      doc = drawing;
       updateStatus();
     }
-    await deps.api(`/locations/${locationId}/map/skin`, { method: 'PUT', body: JSON.stringify({ skin: s }) });
   }
 
   async function download() {
@@ -1404,7 +1463,7 @@ const ParkSkin = (() => {
   }
 
   function resetPreset() {
-    const keep = { active: settings.active, bakedAt: settings.bakedAt, bakedSig: settings.bakedSig, seed: settings.seed, scale: settings.scale, quality: settings.quality };
+    const keep = { active: settings.active, seed: settings.seed, scale: settings.scale, quality: settings.quality };
     settings = cleanSettings({ ...defaults(settings.preset), ...keep });
     buildFields();
     updateStatus();
@@ -1522,8 +1581,22 @@ const ParkSkin = (() => {
     bake,
     /** How far a skin's picture runs past the drawing, for whoever publishes it. */
     border: (raw) => borderOf(cleanSettings(forVenue(raw))),
-    recordBake,
+    /** The fingerprint of what a publish of this drawing would bake, with its skin or plain. */
+    signatureFor: (drawing, skinned) => (skinned ? signature(drawing, cleanSettings(forVenue(drawing.skin))) : plainSignature(drawing)),
     refreshPins: renderPins,
+    /** Sends any settings still waiting to be saved. */
+    flush: () => (currentId ? flushSave() : Promise.resolve()),
+    /**
+     * Forgets the drawing and settings in hand, so the tab reads them again
+     * when it is next opened. For when something other than this tab has
+     * changed them: another map was opened, or published, in the Draw tab.
+     */
+    reload() {
+      clearTimeout(saveTimer);
+      currentId = null;
+      mapId = null;
+      doc = null;
+    },
   };
 })();
 

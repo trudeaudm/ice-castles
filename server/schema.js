@@ -197,6 +197,56 @@ CREATE TABLE IF NOT EXISTS park_maps (
   updated_at    TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS map_builds (
+  id            TEXT PRIMARY KEY,
+  location_id   TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  created_at    TEXT NOT NULL,
+  note          TEXT,
+  by_id         TEXT,
+  by_name       TEXT,
+  map_id        TEXT,
+  map_name      TEXT,
+  sig           TEXT,
+  image_file    TEXT,
+  image_mime    TEXT,
+  image_bytes   INTEGER NOT NULL DEFAULT 0,
+  width         TEXT NOT NULL,
+  height        TEXT NOT NULL,
+  border        TEXT NOT NULL,
+  features      INTEGER NOT NULL DEFAULT 0,
+  skinned       INTEGER NOT NULL DEFAULT 0,
+  document      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_users (
+  id            TEXT PRIMARY KEY,
+  username      TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  role          TEXT NOT NULL,
+  password      TEXT NOT NULL,
+  active        INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash    TEXT PRIMARY KEY,
+  user_id       TEXT,
+  created_at    TEXT NOT NULL,
+  expires_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS park_drawings (
+  id            TEXT PRIMARY KEY,
+  location_id   TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  owner_id      TEXT,
+  owner_name    TEXT,
+  name          TEXT NOT NULL,
+  document      TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS ux_scan_guest_poi   ON guest_scans (guest_id, poi_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_token_guest_stop ON guest_tokens (guest_id, hunt_stop_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_done_guest_hunt  ON hunt_completions (guest_id, hunt_id);
@@ -217,6 +267,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_session_day ON quest_sessions (guest_id, ad
 CREATE UNIQUE INDEX IF NOT EXISTS ux_session_realm ON session_realms (session_id, realm);
 CREATE INDEX IF NOT EXISTS ix_events_session ON quest_events (session_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_events_adv ON quest_events (adventure_id, type, created_at);
+CREATE INDEX IF NOT EXISTS ix_builds_loc ON map_builds (location_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_admin_users_name ON admin_users (username);
+CREATE INDEX IF NOT EXISTS ix_drawings_loc ON park_drawings (location_id, updated_at);
 `;
 
 const DEFAULT_SETTINGS = {
@@ -353,6 +406,10 @@ async function migrate() {
   await ensureColumn('touchpoints', 'discover_audio_url', 'discover_audio_url TEXT');
   await ensureColumn('pois', 'marker', 'marker TEXT');
   await ensureColumn('quest_sessions', 'spirit_challenge_id', 'spirit_challenge_id TEXT');
+  // Which kept build of the map guests are looking at, and who put it there when.
+  await ensureColumn('park_maps', 'live_build', 'live_build TEXT');
+  await ensureColumn('park_maps', 'live_at', 'live_at TEXT');
+  await ensureColumn('park_maps', 'live_by', 'live_by TEXT');
 
   await db.exec(INDEX_DDL);
   await dropLegacyGlobalSlugConstraints();

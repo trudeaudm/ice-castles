@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600;1,9..144,700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/admin/admin.css?v=8">
+<link rel="stylesheet" href="/admin/admin.css?v=9">
 </head>
 <body>
 
@@ -20,10 +20,12 @@
   <form class="gate__card" id="loginForm">
     <p class="gate__eyebrow">Ice Castles</p>
     <h1 class="gate__title">Park admin</h1>
-    <p class="gate__body">Enter the dashboard password to manage markers and trails.</p>
+    <p class="gate__body">Sign in with your own name and password.</p>
+    <input type="text" id="username" placeholder="Sign-in name" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32">
     <input type="password" id="password" placeholder="Password" autocomplete="current-password" required>
     <button type="submit" id="loginButton">Sign in</button>
     <p class="gate__error" id="loginError" hidden></p>
+    <p class="gate__foot">Owner setting things up, or locked out? Leave the name empty and use the owner password.</p>
   </form>
 </div>
 
@@ -49,16 +51,19 @@
       <button class="tab is-active" data-tab="map" type="button">Map</button>
       <button class="tab" data-tab="draw" type="button">Draw</button>
       <button class="tab" data-tab="skin" type="button">Skin</button>
+      <button class="tab" data-tab="history" type="button">History</button>
       <button class="tab" data-tab="markers" type="button">Markers</button>
       <button class="tab" data-tab="trails" type="button">Trails</button>
       <button class="tab" data-tab="journey" type="button">Journey</button>
       <button class="tab" data-tab="signs" type="button">Signs</button>
       <button class="tab" data-tab="settings" type="button">Settings</button>
+      <button class="tab" data-tab="users" type="button" id="usersTab" hidden>Users</button>
     </nav>
     <div class="bar__actions">
       <button class="ghostButton is-active" id="gridToggle" type="button" aria-pressed="true" title="Reference grid — admin only, guests never see it">Grid on</button>
       <span class="saveState" id="saveState"></span>
       <a class="ghostButton" id="guestAppLink" href="/nh" target="_blank" rel="noopener">View guest app</a>
+      <button class="ghostButton" id="accountButton" type="button" title="Your account" hidden></button>
       <button class="ghostButton" id="signOut" type="button">Sign out</button>
     </div>
   </header>
@@ -171,16 +176,29 @@
         </div>
       </div>
       <div class="mapHint" id="drawHint"></div>
+      <p class="stageNote" id="drawStageNote" hidden></p>
     </div>
     <aside class="inspector" id="drawInspector">
       <div class="form" id="drawForm">
         <div class="form__head">
           <h2 class="drawTitle">Draw the park</h2>
         </div>
+        <!-- Which map of this park is open. Everyone can open every map; only its person can change it. -->
+        <div class="mapPick" id="mapPick">
+          <label>Map<select id="mapSelect"></select></label>
+          <p class="mapPick__who" id="mapWho"></p>
+          <div class="form__foot">
+            <button class="ghostButton" id="mapCopy" type="button">Make my own copy</button>
+            <button class="ghostButton" id="mapNew" type="button">New blank map</button>
+            <button class="ghostButton" id="mapRename" type="button" hidden>Rename</button>
+            <button class="dangerButton" id="mapDelete" type="button" hidden>Delete map</button>
+          </div>
+        </div>
         <p class="pane__note drawNote">
           Add reference images to trace over, then draw paths and buildings.
           Snow ground is the base layer. Draw it with Path, and fade it with Opacity. Publish leaves reference images out.
         </p>
+        <fieldset class="formLock">
         <div class="drawTools" id="drawTools">
           <button type="button" data-tool="pan">Pan</button>
           <button type="button" data-tool="select">Select</button>
@@ -241,10 +259,12 @@
             </div>
           </div>
         </div>
+        </fieldset>
 
         <h3 class="form__section">Reference images</h3>
-        <p class="pane__note drawNote">Photos and plans to trace over. Tick the ones to show, and click a name to line that one up. Guests never see them.</p>
+        <p class="pane__note drawNote">Photos and plans to trace over. Tick the ones to show, and click a name to line that one up. Guests never see them. Every map of this park shares them.</p>
         <div class="drawRefs" id="drawRefList"></div>
+        <fieldset class="formLock">
         <input id="drawRefFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
         <button class="ghostButton" id="drawRefImport" type="button">Add reference image</button>
 
@@ -263,9 +283,11 @@
           <button class="ghostButton" id="drawFront" type="button" hidden>Bring to front</button>
           <button class="dangerButton" id="drawDelete" type="button" hidden>Delete</button>
         </div>
+        </fieldset>
         <div class="form__foot">
           <button class="primaryButton" id="drawPublish" type="button">Publish to guests</button>
         </div>
+        <p class="pane__note drawNote" id="drawPublishNote" hidden></p>
       </div>
     </aside>
   </section>
@@ -295,8 +317,11 @@
         <p class="pane__note drawNote">
           Paints a finished picture from the pieces in the Draw tab. The pieces say where things go; the skin decides how each one looks. Pins keep their places. Settings save by themselves.
         </p>
+        <p class="mapPick__who" id="skinWho"></p>
         <p class="skinStatus" id="skinStatus"></p>
-        <div id="skinFields"></div>
+        <fieldset class="formLock" id="skinLock">
+          <div id="skinFields"></div>
+        </fieldset>
         <div class="form__foot">
           <button class="primaryButton" id="skinPublish" type="button">Publish to guests</button>
           <button class="ghostButton" id="skinDownload" type="button">Download picture</button>
@@ -305,8 +330,27 @@
           <button class="ghostButton" id="skinReset" type="button">Reset to preset</button>
           <button class="ghostButton" id="skinPlain" type="button">Publish plain drawing</button>
         </div>
+        <p class="pane__note drawNote" id="skinPublishNote" hidden></p>
       </div>
     </aside>
+  </section>
+
+  <!-- ----------------------------- HISTORY TAB ----------------------------- -->
+  <section class="view" data-view="history">
+    <div class="pane">
+      <div class="pane__head">
+        <h2>Map history</h2>
+        <button class="ghostButton" id="historyRefresh" type="button">Refresh</button>
+      </div>
+      <p class="pane__note">
+        Every map that goes live to guests is kept here, with the drawing it was baked from, who published it and from which map. A publisher can put any of these pictures back in front of guests. Anyone can open any of these drawings as a new map of their own.
+      </p>
+      <div class="liveCard" id="liveCard" hidden>
+        <span class="tag tag--live">Live now</span>
+        <p id="liveText"></p>
+      </div>
+      <div class="buildList" id="buildList"></div>
+    </div>
   </section>
 
   <!-- ----------------------------- MARKERS TAB ----------------------------- -->
@@ -396,7 +440,7 @@
 
         <h3 class="form__section">Map artwork</h3>
         <p class="pane__note" style="margin:0 0 14px">
-          The Draw tab builds this picture for the whole park, and the Skin tab paints its finished look. Publishing from either updates every season. Marker positions are pixels on the image.
+          The Draw tab builds this picture for the whole park, and the Skin tab paints its finished look. Publishing from either updates every season. Marker positions are pixels on the image. Changing these by hand changes what guests see, so saving a change here asks for the publish PIN.
         </p>
         <label>Image URL<input name="map_image_url" maxlength="500"></label>
         <div class="form__row">
@@ -413,15 +457,101 @@
       <div class="statRow" id="statRow"></div>
     </div>
   </section>
+
+  <!-- ------------------------------- USERS TAB ----------------------------- -->
+  <section class="view" data-view="users">
+    <div class="pane">
+      <div class="pane__head">
+        <h2>Users</h2>
+      </div>
+      <p class="pane__note">
+        Everyone signs in under their own name and password. An <strong>editor</strong> can do everything except put a map live. A <strong>publisher</strong> can also put a map live, after typing their own password again. An <strong>owner</strong> can also add and remove users.
+      </p>
+      <div class="tableWrap">
+        <table class="table" id="userTable">
+          <thead><tr><th>Name</th><th>Sign-in name</th><th>Role</th><th>Can sign in</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <form class="form userForm" id="userForm" autocomplete="off">
+        <h3 class="form__section">Add a user</h3>
+        <div class="form__row">
+          <label>Name<input name="name" maxlength="60" required placeholder="Sam Rivers"></label>
+          <label>Sign-in name<input name="username" maxlength="32" required placeholder="sam" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{1,31}" title="Letters, numbers, dots, dashes and underscores. At least two."></label>
+        </div>
+        <div class="form__row">
+          <label>Role<select name="role"><option value="editor">Editor</option><option value="publisher">Publisher</option><option value="owner">Owner</option></select></label>
+          <label>First password<input name="password" type="text" minlength="8" maxlength="200" required placeholder="At least 8 characters" autocomplete="off"></label>
+        </div>
+        <p class="pane__note" style="margin:0">Tell them this password yourself. They can change it once they are signed in, from their name at the top of the page.</p>
+        <div class="form__foot"><button class="primaryButton" type="submit">Add user</button></div>
+      </form>
+      <p class="pane__note" id="recoveryNote" style="margin-top:26px" hidden>
+        You are signed in with the owner recovery password, not as a user. Add yourself as an owner above and sign in as yourself from then on, so the map history shows your name. Then change <code>ADMIN_PASSWORD</code> on the server, since everyone who used the old shared password still knows it.
+      </p>
+    </div>
+  </section>
 </div>
+
+<!-- Asks a publisher for their own password before anything changes what guests see. -->
+<dialog class="pinDialog" id="gateDialog" aria-labelledby="gateTitle">
+  <form class="pinDialog__card" id="gateForm" novalidate>
+    <h2 id="gateTitle"></h2>
+    <p class="pinDialog__text" id="gateText"></p>
+    <div class="pinDialog__options" id="gateOptions" hidden></div>
+    <div class="pinDialog__fields" id="gateFields">
+      <label><span id="gateLabel">Your password</span>
+        <input class="gateInput" id="gatePassword" type="password" autocomplete="current-password" maxlength="200">
+      </label>
+    </div>
+    <p class="pinDialog__error" id="gateError" role="alert" hidden></p>
+    <div class="pinDialog__foot">
+      <button class="ghostButton" id="gateCancel" type="button">Cancel</button>
+      <button class="primaryButton" id="gateGo" type="submit">Publish</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- The signed-in person's own account. -->
+<dialog class="pinDialog" id="accountDialog" aria-labelledby="accountTitle">
+  <form class="pinDialog__card" id="accountForm" novalidate>
+    <h2 id="accountTitle">Your account</h2>
+    <p class="pinDialog__text" id="accountText"></p>
+    <div class="pinDialog__fields" id="accountFields">
+      <label><span>Password now</span><input class="gateInput" id="accountCurrent" type="password" autocomplete="current-password" maxlength="200"></label>
+      <label><span>New password</span><input class="gateInput" id="accountNext" type="password" autocomplete="new-password" maxlength="200"></label>
+      <label><span>New password again</span><input class="gateInput" id="accountAgain" type="password" autocomplete="new-password" maxlength="200"></label>
+    </div>
+    <p class="pinDialog__error" id="accountError" role="alert" hidden></p>
+    <div class="pinDialog__foot">
+      <button class="ghostButton" id="accountCancel" type="button">Close</button>
+      <button class="primaryButton" id="accountGo" type="submit">Change password</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- One kept build's picture, full size. -->
+<dialog class="buildViewer" id="buildViewer" aria-label="Kept map picture">
+  <div class="buildViewer__bar">
+    <strong id="buildViewerTitle"></strong>
+    <span>
+      <a class="ghostButton" id="buildViewerSave" download>Download</a>
+      <button class="ghostButton" id="buildViewerClose" type="button">Close</button>
+    </span>
+  </div>
+  <div class="buildViewer__stage"><img id="buildViewerImage" alt=""></div>
+</dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/vendor/leaflet.js"></script>
 <script src="/js/grid.js"></script>
-<script src="/admin/draw.js?v=59"></script>
+<script src="/admin/gate.js?v=1"></script>
+<script src="/admin/draw.js?v=60"></script>
 <script src="/admin/skin-art.js?v=9"></script>
-<script src="/admin/skin.js?v=11"></script>
-<script src="/admin/admin.js?v=7"></script>
+<script src="/admin/skin.js?v=12"></script>
+<script src="/admin/history.js?v=1"></script>
+<script src="/admin/users.js?v=1"></script>
+<script src="/admin/admin.js?v=8"></script>
 </body>
 </html>
