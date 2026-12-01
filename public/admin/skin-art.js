@@ -349,6 +349,23 @@ const ParkSkinArt = (() => {
       const t = clamp((a - plan[i].a) / (plan[i + 1].a - plan[i].a || 1), 0, 1);
       return { x: lerp(pts[i].x, pts[i + 1].x, t), y: lerp(pts[i].y, pts[i + 1].y, t) };
     };
+    if (more.gate) {
+      // An archway cut into the face. Its sill follows the foot of the drum, so the
+      // opening wraps round with the ice and narrows as it turns away from the viewer.
+      const { at: facing, half: reach } = more.gate;
+      const high = Math.min(more.gate.tall, piece.h * 0.78);
+      const spread = clamp(reach / r, 0.2, 1.2);
+      const sill = [];
+      const head = [];
+      for (let k = 0; k <= 12; k += 1) {
+        const u = k / 6 - 1;
+        const q = on(B, clamp(facing + u * spread, 0.05, Math.PI - 0.05));
+        sill.push(q);
+        head.push({ x: q.x, y: q.y - high * (0.5 + 0.5 * Math.sqrt(1 - u * u)) });
+      }
+      head.reverse();
+      piece.mouth = `M${P(sill[0].x, sill[0].y)}${sill.slice(1).map((q) => `L${P(q.x, q.y)}`).join('')}L${P(head[0].x, head[0].y)}${through(head, false)}Z`;
+    }
     // Frozen runs down the face, and a hard edge beneath every corner.
     let pale = '';
     let dark = '';
@@ -395,6 +412,11 @@ const ParkSkinArt = (() => {
     const width = r1(clamp(p.r * 0.13, 0.7, 2));
     if (p.pale) out.push(`<path d="${p.pale}" fill="none" stroke="#ffffff" stroke-width="${width}" stroke-linecap="round" opacity="0.5"/>`);
     if (p.dark) out.push(`<path d="${p.dark}" fill="none" stroke="${env.iceDeep}" stroke-width="${width}" stroke-linecap="round" opacity="0.32"/>`);
+    if (p.mouth) {
+      // The way through: dark at its head and lit at the sill, with a pale edge where the ice was cut.
+      out.push(`<path d="${p.mouth}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(p.r * 0.22, 1.6, 3.6))}" stroke-linejoin="round" opacity="0.6"/>
+        <path d="${p.mouth}" fill="url(#skMouth${p.tint})" stroke="${env.iceEdge}" stroke-width="0.8" stroke-linejoin="round"/>`);
+    }
     if (p.rt > p.r * 1.03 && p.h > 6) {
       // The shade under an overhanging rim.
       out.push(`<path d="${p.rim}" fill="none" stroke="${env.iceDeep}" stroke-width="${r1(clamp(p.h * 0.2, 1.4, 5))}" stroke-linejoin="round" opacity="0.38" transform="translate(0 ${r1(clamp(p.h * 0.07, 0.8, 2.4))})"/>`);
@@ -532,54 +554,6 @@ const ParkSkinArt = (() => {
       <ellipse cx="${r1(piece.x)}" cy="${r1(piece.y + piece.w * 0.08)}" rx="${r1(piece.w * 0.6)}" ry="${r1(piece.w * 0.17)}" fill="${env.bankSnow}"/>`;
   }
 
-  /** The glowing mouth of a tunnel and the ice arch over it. */
-  function archPieces(rand, at, gap, height, env) {
-    const { x, y } = at;
-    const rise = height;
-    const mouth = `M${P(x - gap * 0.86, y)}L${P(x - gap * 0.86, y - rise * 0.42)}Q${P(x - gap * 0.7, y - rise * 0.82)} ${P(x, y - rise * 0.84)}Q${P(x + gap * 0.7, y - rise * 0.82)} ${P(x + gap * 0.86, y - rise * 0.42)}L${P(x + gap * 0.86, y)}Z`;
-    const thick = Math.max(3.5, gap * 0.55);
-    const outer = [
-      { x: x - gap - thick, y: y - rise * 0.3 },
-      { x: x - gap * 0.95 - thick * 0.5, y: y - rise * 0.86 },
-      { x: x - gap * 0.4, y: y - rise * 1.14 },
-      { x: x + rand() * 2 - 1, y: y - rise * 1.2 },
-      { x: x + gap * 0.4, y: y - rise * 1.14 },
-      { x: x + gap * 0.95 + thick * 0.5, y: y - rise * 0.86 },
-      { x: x + gap + thick, y: y - rise * 0.3 },
-    ];
-    const inner = [
-      { x: x + gap * 0.84, y: y - rise * 0.34 },
-      { x: x + gap * 0.6, y: y - rise * 0.74 },
-      { x, y: y - rise * 0.84 },
-      { x: x - gap * 0.6, y: y - rise * 0.74 },
-      { x: x - gap * 0.84, y: y - rise * 0.34 },
-    ];
-    const lintel = `M${P(outer[0].x, outer[0].y)}${through(outer, false)}L${P(inner[0].x, inner[0].y)}${through(inner, false)}Z`;
-    const cap = blob([
-      { x: x - gap * 0.95 - thick * 0.3, y: y - rise * 0.9 },
-      { x: x - gap * 0.4, y: y - rise * 1.13 },
-      { x, y: y - rise * 1.19 },
-      { x: x + gap * 0.4, y: y - rise * 1.13 },
-      { x: x + gap * 0.95 + thick * 0.3, y: y - rise * 0.9 },
-      { x: x + gap * 0.5, y: y - rise * 0.98 },
-      { x, y: y - rise * 1.06 },
-      { x: x - gap * 0.5, y: y - rise * 0.99 },
-    ]);
-    const tint = env.light.index(x, y);
-    return [
-      { type: 'mouth', x, y: y - 0.6, w: gap * 2, h: rise, lift: 0, d: mouth, tint },
-      { type: 'lintel', x, y: y + 0.4, w: gap * 2 + thick * 2, h: rise * 1.2, lift: 0, d: lintel, cap, tint },
-    ];
-  }
-
-  function archMarkup(piece, env) {
-    if (piece.type === 'mouth') {
-      return `<path d="${piece.d}" fill="url(#skMouth${piece.tint})"/>`;
-    }
-    return `<path d="${piece.d}" fill="url(#skIce${piece.tint})" stroke="${env.iceEdge}" stroke-width="0.9" stroke-linejoin="round"/>
-      <path d="${piece.cap}" fill="${env.capSnow}"/>`;
-  }
-
   const wallHeight = (thick, s) => (thick * 0.95 + 5) * s.castleHeight;
   /** How far a wall's ice reaches to either side of the line it was drawn on. */
   const wallHalf = (thick) => clamp(thick * 0.8, 3.4, 60);
@@ -609,16 +583,18 @@ const ParkSkinArt = (() => {
     const closed = Math.hypot(first.x - last.x, first.y - last.y) < thick;
     const rawLen = geo.polyLength(feature.points) || 1;
     const at = (d) => samples[Math.round(clamp(d / total, 0, 1) * (samples.length - 1))];
-    // Each tunnel clears a stretch of wall wide enough for its arch. A wall that
-    // runs up the page needs more room, or its own height hides the gap.
-    const tunnels = (feature.tunnels || []).map((dist) => {
+    // An opening is an archway through a gatehouse: a broad, smooth drum set into
+    // the side of the wall that faces the viewer. The wall carries on over it.
+    const gates = (feature.tunnels || []).map((dist) => {
       const d = (dist / rawLen) * total;
       const p = at(d);
-      const gap = Math.max(thick * 1.05, 5.5) * (0.6 + 0.4 * Math.abs(p.tx));
-      const arch = gap + Math.max(3.5, gap * 0.55);
-      return { d, p, gap, room: arch + half * 0.3 + tall * Math.abs(p.ty) * 0.8 };
+      const south = p.ny < 0 ? { x: -p.nx, y: -p.ny } : { x: p.nx, y: p.ny };
+      const mouth = clamp(thick * 0.72, 3.6, 48);
+      const R = Math.max(half * 1.2, mouth * 1.3);
+      return { d, p, south, mouth, R };
     });
-    const clear = (d) => !tunnels.some((t) => Math.abs(t.d - d) < t.room);
+    // Turrets keep off a gatehouse, apart from the pair that guard it.
+    const clear = (d) => !gates.some((g) => Math.abs(g.d - d) < g.R + half * 1.6);
 
     // Where turrets rise: the open ends always, then corners and stretches in between.
     const spots = [];
@@ -647,7 +623,7 @@ const ParkSkinArt = (() => {
 
     const pieces = [];
     samples.forEach((p) => {
-      if (!clear(p.d)) return;
+      const gate = gates.find((g) => Math.abs(g.d - p.d) < g.R);
       const wide = half * (0.8 + swell(p.d / (thick * 5 + 24)) * 0.5);
       const up = rise(p.d / (thick * 4 + 18));
       const h = tall * (1 - rag * 0.3 + rag * 0.6 * up);
@@ -666,6 +642,8 @@ const ParkSkinArt = (() => {
         if (rand() < 0.22) return;
         const r = wide * (0.3 + rand() * (0.2 + rag * 0.22));
         const off = (wide * (0.92 + rand() * 0.16) - r * 0.45) * sign;
+        // No frill stands in front of a gateway.
+        if (gate && sign * (p.nx * gate.south.x + p.ny * gate.south.y) > 0) return;
         pieces.push(drum(rand, p.x + p.nx * off, p.y + p.ny * off, r, h * (0.9 + rand() * 0.14), env, { flare, edge: true }));
       });
     });
@@ -677,16 +655,22 @@ const ParkSkinArt = (() => {
       pieces.push(...turret(rand, p.x, p.y, R, H, env, { tiers: spot.size > 0.8 && rand() < 0.45 ? 2 : 1, dome: rand() < 0.25 }));
     });
 
-    tunnels.forEach(({ p, gap, room }) => {
-      // The arch stands at the wall's south face, painted after the lumps either side of it.
-      const base = { x: p.x, y: p.y + half * 0.5 };
-      const arch = archPieces(rand, base, gap, tall * 1.25, env);
-      arch.forEach((piece, i) => { piece.y = p.y + half * 1.3 + i * 0.01; });
-      pieces.push(...arch);
+    gates.forEach((g) => {
+      const { p, south } = g;
+      const wide = half * (0.8 + swell(p.d / (thick * 5 + 24)) * 0.5);
+      // A wall that runs up the page shows no face of its own, so its gatehouse
+      // stands further out from its side, and the opening turns toward the viewer.
+      const out = wide * (0.4 + 0.5 * Math.abs(south.x));
+      const facing = clamp(Math.atan2(south.y, south.x), Math.PI / 2 - 0.95, Math.PI / 2 + 0.95);
+      pieces.push(drum(rand, p.x + south.x * out, p.y + south.y * out, g.R, tall * (1 + rag * 0.3) * 1.12 + 1.5, env, {
+        flare: 0.06 + rand() * 0.05,
+        rough: 0.3,
+        gate: { at: facing, half: g.mouth, tall: clamp(tall * 0.84, 4.5, g.mouth * 2.4) },
+      }));
       // A turret stands guard either side of the way through.
       [-1, 1].forEach((sign) => {
-        const away = sign * (room + half * 0.75);
-        pieces.push(...turret(rand, p.x + p.tx * away, p.y + p.ty * away, half, tall * 1.55, env, { feet: 0 }));
+        const q = at(g.d + sign * (g.R + half * 0.85));
+        pieces.push(...turret(rand, q.x, q.y, half * 0.9, tall * 1.5, env, { feet: 0 }));
       });
     });
     return pieces;
@@ -788,7 +772,7 @@ const ParkSkinArt = (() => {
     if (piece.type === 'drum') return drumMarkup(piece, env);
     if (piece.type === 'shard') return shardMarkup(piece, env);
     if (piece.type === 'throne') return throneMarkup(piece, env);
-    return archMarkup(piece, env);
+    return '';
   }
 
   const CASTLE_STAMPS = new Set(['tower', 'tower2', 'turret', 'keep', 'wall']);
@@ -830,7 +814,7 @@ const ParkSkinArt = (() => {
     const { s } = env;
     if (s.outline <= 0 || !built.pieces.length) return '';
     const weight = (p) => r1(clamp(p.w * 0.12, 0.8, Math.max(1, s.outline * 0.45)));
-    return `<g fill="${env.iceInk}" stroke="${env.iceInk}" stroke-linejoin="round">${built.pieces.filter((p) => p.type !== 'mouth').map((p) => `<path d="${p.d}" stroke-width="${weight(p)}"/>`).join('')}</g>`;
+    return `<g fill="${env.iceInk}" stroke="${env.iceInk}" stroke-linejoin="round">${built.pieces.map((p) => `<path d="${p.d}" stroke-width="${weight(p)}"/>`).join('')}</g>`;
   }
 
   /** The glow of the lights frozen inside the ice. */
@@ -887,9 +871,10 @@ const ParkSkinArt = (() => {
           <stop offset="1" stop-color="${mix(snow, body, 0.5)}"/>
         </radialGradient>
         <linearGradient id="skMouth${k}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="${mix(s.cliffDeep, s.ink, 0.55)}"/>
-          <stop offset="0.6" stop-color="${mix(s.cliffDeep, light.lit ? color : s.ice, 0.3)}"/>
-          <stop offset="1" stop-color="${light.lit ? mix(color, '#ffffff', 0.2) : mix(s.ice, s.cliffDeep, 0.3)}"/>
+          <stop offset="0" stop-color="${mix(s.cliffDeep, '#0a1626', 0.72)}"/>
+          <stop offset="0.5" stop-color="${mix(s.cliffDeep, '#0a1626', 0.5)}"/>
+          <stop offset="0.82" stop-color="${mix(mix(s.cliffDeep, '#0a1626', 0.3), light.lit ? color : s.ice, 0.3)}"/>
+          <stop offset="1" stop-color="${light.lit ? mix(color, '#ffffff', 0.15) : mix(s.ice, s.cliffDeep, 0.3)}"/>
         </linearGradient>`;
     }).join('');
   }
@@ -3351,7 +3336,11 @@ const ParkSkinArt = (() => {
     if (!inside(centre.x, centre.y)) centre = null;
     let around = 0;
     pts.forEach((q, i) => { around += Math.hypot(pts[(i + 1) % pts.length].x - q.x, pts[(i + 1) % pts.length].y - q.y); });
-    return { pts, d: blob(pts), box, area: Math.abs(twice) / 2, around, inside, fromEdge, centre };
+    // The way in is the middle of the side between the first two points drawn.
+    // Rounding the corners leaves that spot on the outline, half-way along its first stretch.
+    const [a, b] = feature.points;
+    const entry = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, along: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) / 2, side: Math.hypot(b.x - a.x, b.y - a.y) };
+    return { pts, d: blob(pts), box, area: Math.abs(twice) / 2, around, inside, fromEdge, centre, entry };
   }
 
   /** Spots inside an area, clear of its edge and of each other. */
@@ -3368,13 +3357,13 @@ const ParkSkinArt = (() => {
     return out;
   }
 
-  /** Points set evenly round an area's edge. */
-  function alongEdge(shape, gap) {
+  /** Points set evenly round an area's edge. One of them lands `from` along it. */
+  function alongEdge(shape, gap, from = 0) {
     const count = Math.max(4, Math.round(shape.around / gap));
     const out = [];
-    let want = 0;
-    let walked = 0;
     const step = shape.around / count;
+    let want = from % step;
+    let walked = 0;
     shape.pts.forEach((q, i) => {
       const r = shape.pts[(i + 1) % shape.pts.length];
       const len = Math.hypot(r.x - q.x, r.y - q.y);
@@ -3426,12 +3415,14 @@ const ParkSkinArt = (() => {
     }
     flat.push(`<path d="${ruts}" fill="none" stroke="${mix(s.trail, '#6b4a30', 0.3)}" stroke-width="1" opacity="0.4" clip-path="url(#${tag})"/>`);
 
-    // A split-rail fence round the yard, left open where the sleighs drive in.
-    const posts = alongEdge(shape, 15);
-    const gate = Math.floor(rand() * posts.length);
+    // A split-rail fence round the yard, left open where the sleighs drive in:
+    // the side between the first two points drawn. A short side gets a narrower gap.
+    const posts = alongEdge(shape, 15, shape.entry.along);
+    const gate = posts.reduce((best, q) => (Math.hypot(q.x - shape.entry.x, q.y - shape.entry.y) < Math.hypot(best.x - shape.entry.x, best.y - shape.entry.y) ? q : best), posts[0]).i;
+    const gap = shape.entry.side < 70 ? 1 : 2;
     const open = (q) => {
       const d = Math.abs(q.i - gate);
-      return Math.min(d, posts.length - d) < 2;
+      return Math.min(d, posts.length - d) < gap;
     };
     let rails = '';
     let uprights = '';
@@ -3445,7 +3436,7 @@ const ParkSkinArt = (() => {
     out.flat.push(`<g>${flat.join('')}</g>`);
 
     // Lanterns either side of the way in, and a few people coming and going.
-    [-2, 2].forEach((off) => {
+    [-gap, gap].forEach((off) => {
       const q = posts[(gate + off + posts.length) % posts.length];
       out.posts.push(lanternPost(q.x, q.y + 1, 15, false));
       out.pools.push({ x: q.x, y: q.y - 1, r: 30, aurora: false });
@@ -3594,6 +3585,96 @@ const ParkSkinArt = (() => {
     (LOT_LOOKS[feature.look] || sleighYard)(shape, env, out, rand, tag);
   }
 
+  /* -------------------------------- fences -------------------------------- */
+
+  const FENCE_WOOD = ['#8a5a32', '#7a4d2b', '#9a6a3e', '#6f4526'];
+
+  /**
+   * A fence along a line. `look` chooses the kind: rope strung between posts,
+   * a palisade of sharpened logs, or split rails. Its width sets how big it
+   * stands. Every post and stake joins the scene, so nearer things overlap it.
+   */
+  function fence(feature, env, out) {
+    const { s } = env;
+    const look = ['rope', 'palisade', 'rail'].includes(feature.look) ? feature.look : 'rope';
+    const rand = rng(hashStr(feature.id) ^ Math.imul(s.seed, 40503));
+    const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
+    const size = clamp(feature.width, 4, 60);
+    const tall = look === 'palisade' ? 5 + size * 1.25 : 3.5 + size * 0.75;
+    const stake = clamp(tall * 0.3, 2.4, 9);
+    const step = look === 'palisade' ? stake * 0.92 : tall * (look === 'rope' ? 2.3 : 2.5);
+    const { samples, total } = resample(feature.points, 2);
+    if (total < step * 0.9 || samples.length < 2) return;
+    const count = Math.max(1, Math.round(total / step));
+    const posts = [];
+    for (let i = 0; i <= count; i += 1) {
+      const q = samples[Math.round((i / count) * (samples.length - 1))];
+      posts.push({ x: q.x, y: q.y, tall: tall * (0.92 + rand() * 0.16) });
+    }
+    const line = r1(clamp(tall * 0.07, 0.6, 1.3));
+    if (s.shadows > 0) {
+      const reach = tall * (0.3 + env.resort * 0.9) * 0.5;
+      out.shade.push(`<path d="${posts.map((q, i) => `${i ? 'L' : 'M'}${P(q.x, q.y)}`).join('')}" fill="none" stroke-width="${r1(clamp(tall * (look === 'palisade' ? 0.7 : 0.25), 1.2, 12))}" stroke-linecap="round" stroke-linejoin="round" transform="translate(${r1(env.sun.x * reach + 0.6)} ${r1(env.sun.y * reach + 0.8)})"/>`);
+    }
+
+    if (look === 'palisade') {
+      posts.forEach((q, i) => {
+        const wood = FENCE_WOOD[(i + Math.floor(rand() * 2)) % FENCE_WOOD.length];
+        const w = stake * (0.92 + rand() * 0.2);
+        const top = q.y - q.tall;
+        const point = w * (0.75 + rand() * 0.3);
+        const body = `M${P(q.x - w / 2, q.y)}V${r1(top + point)}L${P(q.x, top)}L${P(q.x + w / 2, top + point)}V${r1(q.y)}Z`;
+        // Every few stakes a band of rope shows, lashing them together.
+        const band = top + q.tall * 0.42;
+        out.posts.push({
+          type: 'fence',
+          x: q.x,
+          y: q.y,
+          w,
+          h: q.tall,
+          lift: 0,
+          body: `<path d="${body}" fill="${wood}" stroke="${ink}" stroke-width="${line}" stroke-linejoin="round"/>
+            <path d="M${P(q.x - w * 0.18, q.y - 1)}V${r1(top + point * 1.1)}" stroke="${mix(wood, '#ffffff', 0.28)}" stroke-width="${r1(w * 0.2)}" stroke-linecap="round" opacity="0.7"/>
+            <path d="M${P(q.x - w / 2, band)}H${r1(q.x + w / 2)}" stroke="${mix(wood, '#1a0f08', 0.5)}" stroke-width="${r1(clamp(q.tall * 0.08, 0.8, 2))}"/>
+            <path d="M${P(q.x - w * 0.34, top + point * 0.7)}L${P(q.x, top - 0.4)}L${P(q.x + w * 0.34, top + point * 0.7)}Q${P(q.x, top + point * 0.42)} ${P(q.x - w * 0.34, top + point * 0.7)}Z" fill="${env.capSnow}"/>`,
+        });
+      });
+      return;
+    }
+
+    const wood = pick(rand, FENCE_WOOD);
+    const pw = clamp(tall * 0.24, 1.6, 6);
+    posts.forEach((q, i) => {
+      const next = posts[i + 1];
+      const top = q.y - q.tall;
+      let span = '';
+      if (next && look === 'rope') {
+        // Rope hangs from just under one post top to the next, sagging in between.
+        const from = { x: q.x, y: top + q.tall * 0.2 };
+        const to = { x: next.x, y: next.y - next.tall * 0.8 };
+        const sag = Math.hypot(to.x - from.x, to.y - from.y) * (0.16 + rand() * 0.08);
+        const d = `M${P(from.x, from.y)}Q${P((from.x + to.x) / 2, (from.y + to.y) / 2 + sag)} ${P(to.x, to.y)}`;
+        span = `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${r1(clamp(tall * 0.2, 1.6, 3.4))}" stroke-linecap="round"/>
+          <path d="${d}" fill="none" stroke="#d9b877" stroke-width="${r1(clamp(tall * 0.11, 0.9, 2))}" stroke-linecap="round"/>`;
+      } else if (next) {
+        // Two rails, the lower one a little crooked, with snow lying along the upper.
+        const rails = [0.82, 0.42].map((k, n) => {
+          const dip = n ? (rand() - 0.5) * tall * 0.12 : 0;
+          return `M${P(q.x, q.y - q.tall * k)}L${P(next.x, next.y - next.tall * k + dip)}`;
+        });
+        span = `<path d="${rails.join('')}" fill="none" stroke="${ink}" stroke-width="${r1(clamp(tall * 0.3, 2, 4.6))}" stroke-linecap="round"/>
+          <path d="${rails.join('')}" fill="none" stroke="${mix(wood, '#ffffff', 0.16)}" stroke-width="${r1(clamp(tall * 0.17, 1.1, 2.8))}" stroke-linecap="round"/>
+          <path d="${rails[0]}" fill="none" stroke="${env.capSnow}" stroke-width="${r1(clamp(tall * 0.09, 0.6, 1.5))}" stroke-linecap="round" transform="translate(0 ${r1(-clamp(tall * 0.08, 0.6, 1.4))})" opacity="0.9"/>`;
+      }
+      const post = `<path d="M${P(q.x - pw / 2, q.y)}V${r1(top + pw * 0.4)}Q${P(q.x, top - pw * 0.3)} ${P(q.x + pw / 2, top + pw * 0.4)}V${r1(q.y)}Z" fill="${wood}" stroke="${ink}" stroke-width="${line}" stroke-linejoin="round"/>
+        <ellipse cx="${r1(q.x)}" cy="${r1(top + pw * 0.12)}" rx="${r1(pw * 0.62)}" ry="${r1(pw * 0.36)}" fill="${env.capSnow}"/>
+        <ellipse cx="${r1(q.x)}" cy="${r1(q.y + 0.3)}" rx="${r1(pw * 0.95)}" ry="${r1(pw * 0.36)}" fill="${env.bankSnow}"/>`;
+      // The stretch to the next post is painted with whichever of the two stands nearer.
+      out.posts.push({ type: 'fence', x: q.x, y: q.y, w: pw, h: q.tall, lift: 0, body: post });
+      if (span) out.posts.push({ type: 'fence', x: (q.x + next.x) / 2, y: Math.max(q.y, next.y) - 0.01, w: pw, h: q.tall, lift: 0, body: span });
+    });
+  }
+
   /* --------------------------------- paint -------------------------------- */
 
   function environment(s, ctx, kit) {
@@ -3656,6 +3737,7 @@ const ParkSkinArt = (() => {
       if (f.style === 'tubing') tubingHill(f, env, out);
       else if (f.style === 'slide') iceSlide(f, env, out);
       else if (f.style === 'parking') parkingLot(f, env, out);
+      else if (f.style === 'fence') fence(f, env, out);
       else if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
       else trail(f, env, out);
     });
@@ -3712,6 +3794,7 @@ const ParkSkinArt = (() => {
         case 'gate': return gateMarkup(item, env);
         case 'folk': return folkMarkup(item, env);
         case 'slide': return item.body;
+        case 'fence': return item.body;
         case 'bales': return balesMarkup(item, env);
         case 'stone': return stoneMarkup(item, env);
         case 'sleigh': return sleighMarkup(item, env);
