@@ -318,6 +318,8 @@ body.map-moving .aurora__band { animation-play-state: paused; }
 
 /* What moves in the picture waits for the picture. */
 .leaflet-overlay-pane svg.mapMotion { opacity: 0; transition: opacity 900ms ease; }
+/* The fade above must not take the place of the map's own zoom glide, or what moves jumps ahead of the picture. */
+.leaflet-zoom-anim .leaflet-overlay-pane svg.mapMotion { transition: opacity 900ms ease, transform 0.25s cubic-bezier(0, 0, 0.25, 1); }
 .leaflet-overlay-pane svg.mapMotion.is-shown { opacity: 1; }
 
 /* Fog that swirls over the park while its picture loads. The pins stay on top of it. */
