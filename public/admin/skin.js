@@ -44,6 +44,7 @@ const ParkSkin = (() => {
   const BASE = {
     preset: 'storybook',
     art: 'painted',
+    motion: 'on',
     resort: 0.5,
     setting: 'island',
     border: 160,
@@ -147,6 +148,7 @@ const ParkSkin = (() => {
     { key: 'lampGlow', section: 'lights', type: 'range', label: 'Lamp and hut light', min: 0, max: 1, step: 0.05, show: pct },
 
     { key: 'shadows', section: 'scenery', type: 'range', label: 'Shadows', min: 0, max: 1, step: 0.05, show: pct },
+    { key: 'motion', section: 'scenery', needs: painted, type: 'select', label: 'Motion', options: [['on', 'Moving: fires, riders, horses, flags'], ['off', 'Still picture']] },
     { key: 'clouds', section: 'scenery', needs: (s) => !surrounded(s), type: 'range', label: 'Clouds', min: 0, max: 1, step: 0.05, show: pct },
     { key: 'compass', section: 'scenery', type: 'select', label: 'Compass', options: [['off', 'Off'], ['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']] },
     { key: 'compassSize', section: 'scenery', type: 'range', label: 'Compass size', min: 80, max: 320, step: 5, show: px },
@@ -911,9 +913,15 @@ const ParkSkin = (() => {
     return `<image href="/assets/art/logo-mark.svg" x="${r1(x)}" y="${r1(y)}" width="${r1(size)}" height="${r1(size)}" filter="url(#skDrop)"/>`;
   }
 
-  const artKit = () => ({ geo: geo(), STAMP_SIZE: draw().STAMP_SIZE, onSnow });
+  const artKit = (motion = false) => ({ geo: geo(), STAMP_SIZE: draw().STAMP_SIZE, onSnow, motion });
+  /** Whether a skin's map moves for guests. Only hand-painted art has things that move. */
+  const moves = (s) => painted(s) && s.motion !== 'off';
 
-  function sceneSvg(drawing, s, scale) {
+  /**
+   * `wants.motion` asks for a bake for guests: the things that move are left
+   * out of the picture, and the list of them is handed back in `wants.list`.
+   */
+  function sceneSvg(drawing, s, scale, wants = null) {
     const setting = settingOf(s);
     const border = borderOf(s);
     // A forest clearing lies flat. Water keeps a low bank of ice where the cliff would be.
@@ -926,7 +934,8 @@ const ParkSkin = (() => {
     ctx.flat = setting === 'forest';
     ctx.frame = { x0: -border, y0: -border, x1: drawing.width + border, y1: drawing.height + border };
     // Hand-painted art draws every piece from scratch. Drawing stamps keeps the Draw tab's own pieces.
-    const art = painted(s) && window.ParkSkinArt ? window.ParkSkinArt.paint(drawing, s, ctx, artKit()) : null;
+    const art = painted(s) && window.ParkSkinArt ? window.ParkSkinArt.paint(drawing, s, ctx, artKit(Boolean(wants?.motion))) : null;
+    if (wants) wants.list = wants.motion && art?.motion?.items?.length ? art.motion : null;
     const onSnowOnly = (layer) => (layer ? `<g clip-path="url(#skTop)">${layer}</g>` : '');
     let body;
     if (art) {
@@ -970,8 +979,8 @@ const ParkSkin = (() => {
     </svg>`;
   }
 
-  async function sceneImage(drawing, s, scale) {
-    const markup = await draw().inlineArt(sceneSvg(drawing, s, scale));
+  async function sceneImage(drawing, s, scale, wants = null) {
+    const markup = await draw().inlineArt(sceneSvg(drawing, s, scale, wants));
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
       return await new Promise((resolve, reject) => {
@@ -985,8 +994,8 @@ const ParkSkin = (() => {
     }
   }
 
-  async function paintCanvas(drawing, s, scale, target) {
-    const img = await sceneImage(drawing, s, scale);
+  async function paintCanvas(drawing, s, scale, target, wants = null) {
+    const img = await sceneImage(drawing, s, scale, wants);
     const canvas = target || document.createElement('canvas');
     const border = borderOf(s);
     canvas.width = Math.round((drawing.width + border * 2) * scale);
@@ -1016,11 +1025,30 @@ const ParkSkin = (() => {
     return setting ? { ...src, setting } : src;
   }
 
-  /** The finished picture guests download. */
+  /** The finished picture, still, with everything in it: for downloading. */
   async function bake(drawing, raw) {
     const s = cleanSettings(forVenue(raw));
     const canvas = await paintCanvas(drawing, s, s.scale);
     return encode(canvas, s.quality);
+  }
+
+  /**
+   * The picture guests get, and what moves in it. With motion on, the moving
+   * things are left out of the picture and come back as a list the guest map
+   * draws live. `motion` is null for a still map.
+   */
+  async function bakeForGuests(drawing, raw) {
+    const s = cleanSettings(forVenue(raw));
+    const wants = { motion: moves(s) };
+    const canvas = await paintCanvas(drawing, s, s.scale, null, wants);
+    return { image: await encode(canvas, s.quality), motion: wants.list || null };
+  }
+
+  /** What a publish sends: the picture alone, or a line of motion and then the picture. */
+  function publishBody(image, motion) {
+    const kind = image.type === 'image/png' ? 'png' : 'webp';
+    if (!motion) return { body: image, type: image.type === 'image/png' ? 'image/png' : 'image/webp', query: '' };
+    return { body: new Blob([`${JSON.stringify(motion)}\n`, image]), type: 'application/x-ice-map', query: `&type=${kind}` };
   }
 
   /* -------------------------------- editor -------------------------------- */
@@ -1101,6 +1129,18 @@ const ParkSkin = (() => {
     renderTimer = setTimeout(renderPreview, delay);
   }
 
+  /** Lays what moves over the preview, exactly where guests will see it. */
+  function showMotion(list, drawing, s) {
+    viewport?.querySelector('.mapMotion')?.remove();
+    if (!list || !window.MapMotion || !viewport) return;
+    const border = borderOf(s);
+    const frame = { x0: -border, y0: -border, width: drawing.width + border * 2, height: drawing.height + border * 2 };
+    const svg = window.MapMotion.build(list, frame, { prefix: 'skm' });
+    if (!svg) return;
+    Object.assign(svg.style, { left: `${-border}px`, top: `${-border}px`, width: `${frame.width}px`, height: `${frame.height}px` });
+    viewport.appendChild(svg);
+  }
+
   // One paint at a time. Slider drags would otherwise stack up full repaints.
   async function renderPreview() {
     if (!doc || !canvasEl) return;
@@ -1113,8 +1153,10 @@ const ParkSkin = (() => {
     const s = { ...settings };
     setBusy(true);
     try {
-      const offscreen = await paintCanvas(drawing, s, 1);
+      const wants = { motion: moves(s) };
+      const offscreen = await paintCanvas(drawing, s, 1, null, wants);
       if (drawing !== doc) return;
+      showMotion(wants.list, drawing, s);
       canvasEl.width = offscreen.width;
       canvasEl.height = offscreen.height;
       const border = borderOf(s);
@@ -1407,15 +1449,16 @@ const ParkSkin = (() => {
       await flushSave().catch(() => {});
       await load(currentId, mapId);
       const id = currentId;
-      const image = plain ? await draw().plainImage(doc) : await bake(doc, settings);
-      const type = image.type === 'image/png' ? 'image/png' : 'image/webp';
+      const baked = plain ? { image: await draw().plainImage(doc), motion: null } : await bakeForGuests(doc, settings);
+      const { image } = baked;
+      const sent = publishBody(image, baked.motion);
       const border = plain ? 0 : borderOf(settings);
       // A fingerprint of what was baked, so any tab can tell whether its map is the one guests see.
       const sig = plain ? plainSignature(doc) : signature(doc, settings);
       const published = await draw().postBinary(
-        `/locations/${id}/map/publish?map=${encodeURIComponent(mapId)}&skin=${plain ? 0 : 1}&sig=${encodeURIComponent(sig)}${border ? `&border=${border}` : ''}`,
-        image,
-        type,
+        `/locations/${id}/map/publish?map=${encodeURIComponent(mapId)}&skin=${plain ? 0 : 1}&sig=${encodeURIComponent(sig)}${border ? `&border=${border}` : ''}${sent.query}`,
+        sent.body,
+        sent.type,
         window.PublishGate.header(asked.ticket)
       );
       // A small copy of the picture for the History tab. The map is live whether or not this lands.
@@ -1579,6 +1622,8 @@ const ParkSkin = (() => {
     attach(next) { deps = next; },
     open,
     bake,
+    bakeForGuests,
+    publishBody,
     /** How far a skin's picture runs past the drawing, for whoever publishes it. */
     border: (raw) => borderOf(cleanSettings(forVenue(raw))),
     /** The fingerprint of what a publish of this drawing would bake, with its skin or plain. */

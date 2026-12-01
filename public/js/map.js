@@ -65,6 +65,7 @@ const ParkMap = (() => {
       : bounds;
     L.imageOverlay(mapConfig.imageUrl, picture, { interactive: false }).addTo(map);
     map.setMaxBounds(border ? picture.pad(0.02) : bounds.pad(0.12));
+    if (mapConfig.motionUrl) addMotion(mapConfig.motionUrl, picture, border);
     fit();
 
     // Labels only appear once you're zoomed in enough for them not to collide.
@@ -76,12 +77,57 @@ const ParkMap = (() => {
 
     // Pause decorative CSS animations while the map is moving so the main
     // thread isn't also running halo/aurora keyframes during pan/zoom.
-    map.on('movestart zoomstart', () => document.body.classList.add('map-moving'));
-    map.on('moveend zoomend', () => document.body.classList.remove('map-moving'));
+    map.on('movestart zoomstart', () => {
+      document.body.classList.add('map-moving');
+      holdMotion();
+    });
+    map.on('moveend zoomend', () => {
+      document.body.classList.remove('map-moving');
+      holdMotion();
+    });
 
     map.on('click', () => onSelect(null));
     return map;
   }
+
+  /* --------------------------------- motion --------------------------------- */
+
+  // What moves in the picture: fires, riders, horses, flags. Drawn live over it.
+  let motionSvg = null;
+
+  /** Guests who have asked for less motion, where the park allows it, get the picture standing still. */
+  const calm = () => document.documentElement.classList.contains('cq-motion-flag')
+    && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  /** Motion runs only while the map is still and on screen. Dragging stays smooth, and a hidden tab costs nothing. */
+  function holdMotion() {
+    if (!motionSvg || !window.MapMotion) return;
+    const still = calm() || document.hidden || document.body.classList.contains('map-moving');
+    window.MapMotion.hold(motionSvg, still);
+  }
+
+  async function addMotion(url, picture, border) {
+    if (!window.MapMotion) return;
+    let list = null;
+    try {
+      const res = await fetch(url, { credentials: 'omit' });
+      if (!res.ok) return;
+      list = await res.json();
+    } catch {
+      return;
+    }
+    if (!map) return;
+    const svg = window.MapMotion.build(list, { x0: -border, y0: -border, width: dims.width + border * 2, height: dims.height + border * 2 });
+    if (!svg) return;
+    motionSvg = svg;
+    L.svgOverlay(svg, picture, { interactive: false, className: 'mapMotion' }).addTo(map);
+    if (calm()) {
+      // Shown as a still moment: everyone where they stand part way through.
+      try { svg.setCurrentTime(1.6); } catch { /* not every engine can seek */ }
+    }
+    holdMotion();
+  }
+  document.addEventListener('visibilitychange', holdMotion);
 
   function fit() {
     if (!map || !bounds) return;
@@ -150,6 +196,12 @@ const ParkMap = (() => {
     heart: '/assets/art/icon-throne.svg?v=1',
   };
 
+  const hashOf = (text) => {
+    let h = 2166136261;
+    for (let i = 0; i < String(text).length; i += 1) h = Math.imul(h ^ String(text).charCodeAt(i), 16777619);
+    return h >>> 0;
+  };
+
   function buildIcon(poi, { visited, isTarget, isGlow, isDimmed, label, realm, mark }) {
     const el = document.createElement('div');
     el.className = 'pin';
@@ -166,10 +218,13 @@ const ParkMap = (() => {
       : stationArt || '/assets/art/pin-park.png';
     el.innerHTML = `
       <span class="pin__halo"></span>
+      <span class="pin__shadow"></span>
       <img class="pin__art" src="${art}" alt="">
       <span class="pin__tick"><img src="/assets/art/icon-check.png" alt=""></span>
       <span class="pin__label"></span>`;
     el.querySelector('.pin__label').textContent = label;
+    // Every pin bobs, each to its own beat, so they catch the eye without moving as one.
+    el.style.setProperty('--bob-delay', `${-((hashOf(poi.id) % 2400) / 1000).toFixed(2)}s`);
     const size = (shown || stationArt) ? 44 : 36;
     return L.divIcon({ html: el.outerHTML, className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
   }

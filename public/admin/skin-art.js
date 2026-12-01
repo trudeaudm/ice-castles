@@ -435,7 +435,7 @@ const ParkSkinArt = (() => {
       const fly = (5 + p.flag.size * 4) * p.flag.side;
       const ink = env.s.outline > 0 ? env.s.ink : env.iceEdge;
       out.push(`<path d="M${P(tip.x, tip.y + 1)}V${r1(tip.y - pole)}" stroke="${ink}" stroke-width="1" stroke-linecap="round"/>
-        <path d="M${P(tip.x, tip.y - pole)}Q${P(tip.x + fly * 0.5, tip.y - pole - 1.4)} ${P(tip.x + fly, tip.y - pole + 2.2)}Q${P(tip.x + fly * 0.5, tip.y - pole + 3)} ${P(tip.x, tip.y - pole + 4.6)}Z" fill="${p.flag.color}" stroke="${ink}" stroke-width="0.7" stroke-linejoin="round"/>`);
+        ${env.motion ? '' : `<path d="M${P(tip.x, tip.y - pole)}Q${P(tip.x + fly * 0.5, tip.y - pole - 1.4)} ${P(tip.x + fly, tip.y - pole + 2.2)}Q${P(tip.x + fly * 0.5, tip.y - pole + 3)} ${P(tip.x, tip.y - pole + 4.6)}Z" fill="${p.flag.color}" stroke="${ink}" stroke-width="0.7" stroke-linejoin="round"/>`}`);
     }
     if (p.edge && !p.lift) {
       out.push(`<ellipse cx="${r1(p.x)}" cy="${r1(base + p.r * p.squash * 0.74)}" rx="${r1(p.r * 0.92)}" ry="${r1(Math.max(1, p.r * 0.3))}" fill="${env.bankSnow}"/>`);
@@ -2014,7 +2014,7 @@ const ParkSkinArt = (() => {
       ? `<path d="${b.ink.join('')}" fill="${s.ink}" stroke="${s.ink}" stroke-width="${weight}" stroke-linejoin="round"/>${b.inkStrokes.map((k) => `<path d="${k.d}" fill="none" stroke="${s.ink}" stroke-width="${r1(k.width + weight)}" stroke-linecap="round"/>`).join('')}`
       : '';
     let smoke = '';
-    if (b.smoke) {
+    if (b.smoke && !env.motion) {
       const { x, y, r } = b.smoke;
       smoke = `<g fill="#ffffff">${[0, 1, 2, 3].map((i) => `<circle cx="${r1(x + i * r * (0.9 + i * 0.25))}" cy="${r1(y - i * r * 1.9)}" r="${r1(r * (0.8 + i * 0.42))}" opacity="${r2(0.8 - i * 0.19)}"/>`).join('')}</g>`;
     }
@@ -2086,6 +2086,19 @@ const ParkSkinArt = (() => {
     const w = Math.max(3, feature.width * s.trailScale);
     const { samples, total } = resample(points, 6);
     if (total < 4 || samples.length < 2) return;
+    if (total > 180) {
+      // A few people out walking the trail, there and back.
+      const go = moving(id, 11);
+      const count = clamp(Math.floor(total / 260), 1, 3);
+      for (let j = 0; j < count; j += 1) {
+        const off = (go() - 0.5) * w * 0.4;
+        const span = Math.min(total, 160 + go() * 260);
+        const start = go() * (total - span);
+        const pts = samples.filter((q) => q.d >= start && q.d <= start + span).map((q) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 1 }));
+        if (pts.length < 3) continue;
+        out.motion.push({ k: 'walk', pts: track(pts, 14), loop: 0, dur: round1(span / 9), at: round1(go()), ...person(go) });
+      }
+    }
     const wander = 0.55 + s.wobble * 0.9;
     const outer = ribbon(samples, w / 2, id, wander);
     const inner = ribbon(samples, w / 2, id + 40, wander * 1.6, 0.5);
@@ -2172,6 +2185,7 @@ const ParkSkinArt = (() => {
       return 0.3 + 0.7 * t * t * (3 - 2 * t);
     };
     const bank = ribbon(samples, w / 2 + lip, id + 11, 0.7, 1, girth);
+    out.motion.push({ k: 'river', pts: track(samples, 14), w: round1(w) });
     const ice = ribbon(samples, w / 2, id, 0.85, 1, girth);
     const channel = ribbon(samples, w / 2, id + 23, 1.5, 0.52, girth);
     const body = mix(s.ice, RIVER.blue, 0.55);
@@ -2912,6 +2926,33 @@ const ParkSkinArt = (() => {
   const COATS = ['#e2483d', '#f2a73b', '#3d7fd6', '#3aa66a', '#8a5ad6', '#e86aa6', '#22b3c4', '#f2c14e'];
   const FACES = ['#f4d7b5', '#e8b98f', '#c98d62', '#8a5a3c'];
 
+  /*
+   * Motion. A picture published to guests can carry a list of the things in
+   * it that move: flames, smoke, riders on the tubing hill, horses, flags,
+   * skaters and the rest. The guest map draws those few things live on top of
+   * the still picture, so a bake for guests leaves the still copies of them out.
+   * Each item is plain numbers and colours. Motion takes its randomness from
+   * seeds of its own, so the still picture is the same with or without it.
+   */
+  const moving = (id, salt) => rng((Math.imul(id >>> 0, 2654435761) ^ Math.imul(salt, 40503)) >>> 0);
+  const round1 = (v) => Math.round(v * 10) / 10;
+  /** A path for something to travel along: points about `step` apart, as [x, y] pairs. */
+  function track(points, step = 16) {
+    if (!points.length) return [];
+    const kept = [points[0]];
+    let last = points[0];
+    for (let i = 1; i < points.length; i += 1) {
+      const q = points[i];
+      if (Math.hypot(q.x - last.x, q.y - last.y) >= step || i === points.length - 1) {
+        kept.push(q);
+        last = q;
+      }
+    }
+    return kept.map((q) => [round1(q.x), round1(q.y)]);
+  }
+  /** Someone in a winter coat, as a moving thing carries them. */
+  const person = (rand, size = 6.4 + rand() * 2) => ({ size: round1(size), coat: pick(rand, COATS), hat: pick(rand, COATS), face: pick(rand, FACES) });
+
   /** A little figure in a winter coat. A few of them give the park its scale and its life. */
   function folk(rand, x, y, more = {}) {
     const size = 6.4 + rand() * 2;
@@ -3099,7 +3140,23 @@ const ParkSkinArt = (() => {
         if (rand() < 0.3) tubes += tube(q.x - p.tx * r * 2.1, q.y - p.ty * r * 2.1, r, true);
       }
     }
-    flat.push(tubes);
+    if (!env.motion) flat.push(tubes);
+    {
+      // Riders come down every lane, one after another, and coast out into the bowl.
+      const go = moving(id, 3);
+      const dur = clamp(total / 55, 3.5, 10);
+      for (let k = 0; k < lanes; k += 1) {
+        const path = laneLine(k + 0.5, 0);
+        const end = path[n];
+        const coast = halfAt(1) * (0.35 + go() * 0.3);
+        path.push({ x: end.x + last.tx * coast, y: end.y + last.ty * coast });
+        const pts = track(path, 18);
+        const riders = 1 + Math.floor(go() * 2);
+        for (let j = 0; j < riders; j += 1) {
+          out.motion.push({ k: 'tube', pts, r: round1(r), c: pick(go, TUBES), coat: pick(go, COATS), dur: round1(dur * (0.85 + go() * 0.3)), wait: round1(go() * 2.5), at: round1((j / riders + go() * 0.3) % 1) });
+        }
+      }
+    }
 
     // A pen of spare tubes by the foot of the stairs.
     const foot = stairs[n];
@@ -3123,9 +3180,21 @@ const ParkSkinArt = (() => {
       const across = (rand() - 0.5) * halfAt(0) * 1.6;
       out.posts.push(folk(rand, first.x - first.tx * back + first.nx * across, first.y - first.ty * back + first.ny * across, { tube: rand() < 0.7 ? pick(rand, TUBES) : null }));
     }
-    for (let j = 0; j < clamp(Math.round(total / 55), 1, 6); j += 1) {
+    const climbers = clamp(Math.round(total / 55), 1, 6);
+    for (let j = 0; j < climbers; j += 1) {
       const q = stairs[clamp(Math.floor((0.12 + rand() * 0.8) * n), 1, n - 1)];
-      out.posts.push(folk(rand, q.x + (rand() - 0.5) * 3, q.y + 1.5, { tube: pick(rand, TUBES) }));
+      const climber = folk(rand, q.x + (rand() - 0.5) * 3, q.y + 1.5, { tube: pick(rand, TUBES) });
+      if (!env.motion) out.posts.push(climber);
+    }
+    {
+      // People walk back up the stairs with their tubes, bottom to top, then join the queue.
+      const go = moving(id, 5);
+      const up = stairs.slice().reverse().map((q) => ({ x: q.x, y: q.y + 1.5 }));
+      const pts = track(up, 14);
+      const count = climbers + 1;
+      for (let j = 0; j < count; j += 1) {
+        out.motion.push({ k: 'walk', pts, loop: 1, tube: pick(go, TUBES), dur: round1(clamp(total / 13, 8, 40)), at: round1((j / count + go() * 0.1) % 1), ...person(go) });
+      }
     }
     [[2, -stairSide, 20], [n - 2, stairSide, 20]].forEach(([i, side, off]) => {
       const q = on(clamp(i, 0, n), side, off);
@@ -3199,16 +3268,20 @@ const ParkSkinArt = (() => {
     const legs = `M${q(18, -15)}L${q(15, -1)}M${q(23, -14)}L${q(25, -1)}M${q(37, -14)}L${q(34, -1)}M${q(42, -15)}L${q(45, -1)}`;
     const shaft = `M${q(-4, -15)}L${q(15, -22)}`;
     const weight = r1(clamp(u * 2.2, 0.8, Math.max(1, s.outline * 0.6)));
+    // In a bake for guests the horse is drawn live, so only the shafts stay in the picture.
+    const live = horsed && env.motion;
     const silhouette = s.outline > 0
-      ? `<path d="${body}${horsed ? horse : ''}" fill="${ink}" stroke="${ink}" stroke-width="${weight}" stroke-linejoin="round"/>
-        <path d="${horsed ? legs + shaft : ''}${runner}${struts}" fill="none" stroke="${ink}" stroke-width="${r1(u * 2.6 + weight)}" stroke-linecap="round"/>`
+      ? `<path d="${body}${horsed && !live ? horse : ''}" fill="${ink}" stroke="${ink}" stroke-width="${weight}" stroke-linejoin="round"/>
+        <path d="${horsed ? (live ? shaft : legs + shaft) : ''}${runner}${struts}" fill="none" stroke="${ink}" stroke-width="${r1(u * 2.6 + weight)}" stroke-linecap="round"/>`
       : '';
     const sleigh = `<path d="${struts}" stroke="#c9a04a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
       <path d="${runner}" fill="none" stroke="#c9a04a" stroke-width="${r1(u * 2.2)}" stroke-linecap="round"/>
       <path d="${body}" fill="${item.paint}"/>
       <path d="M${q(-48, -12)}L${q(-10, -12)}" stroke="#f2d27a" stroke-width="${r1(u * 1.6)}" stroke-linecap="round"/>
       <path d="M${q(-36, -17)}Q${q(-25, -24)} ${q(-15, -17)}Z" fill="${item.rug}"/>`;
-    const animal = horsed
+    const animal = live
+      ? `<path d="${shaft}" stroke="${dark}" stroke-width="${r1(u * 1.5)}" stroke-linecap="round"/>`
+      : horsed
       ? `<path d="${shaft}" stroke="${dark}" stroke-width="${r1(u * 1.5)}" stroke-linecap="round"/>
       <path d="${legs}" fill="none" stroke="${dark}" stroke-width="${r1(u * 2.6)}" stroke-linecap="round"/>
       <path d="${horse}" fill="${item.coat}"/>
@@ -3218,7 +3291,7 @@ const ParkSkinArt = (() => {
       <path d="M${q(41, -29)}L${q(45, -17)}" stroke="#b3342c" stroke-width="${r1(u * 2)}" stroke-linecap="round"/>
       <circle cx="${r1(56 * u)}" cy="${r1(-44 * u)}" r="${r1(Math.max(0.5, u * 1.1))}" fill="${ink}"/>`
       : '';
-    const span = horsed ? 62 : 30;
+    const span = horsed ? (live ? 30 : 62) : 30;
     return `<g transform="translate(${P(item.x, item.y)})${item.left ? ' scale(-1 1)' : ''}">
       ${silhouette}${sleigh}${animal}
       <ellipse cx="0" cy="${r1(u)}" rx="${r1(span * u)}" ry="${r1(4 * u)}" fill="${env.bankSnow}"/>
@@ -3233,6 +3306,7 @@ const ParkSkinArt = (() => {
       const [sw, sh] = env.STAMP_SIZE.firepit.map((v) => v * f.scale);
       const y = f.y + sh * 0.3;
       out.posts.push({ type: 'fire', x: f.x, y, w: sw, h: sh, r: sw * 0.3, rand });
+      out.motion.push({ k: 'fire', x: round1(f.x), y: round1(y), r: round1(sw * 0.3) });
       out.pools.push({ x: f.x, y: y - sw * 0.05, r: sw * 1.5, aurora: false });
     });
   }
@@ -3265,7 +3339,7 @@ const ParkSkinArt = (() => {
     return `${benches}
       <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(r * 0.86)}" ry="${r1(r * 0.48)}" fill="#3a2a22"/>
       <path d="M${P(x - r * 0.6, y + r * 0.1)}L${P(x + r * 0.5, y - r * 0.2)}M${P(x - r * 0.45, y - r * 0.2)}L${P(x + r * 0.6, y + r * 0.12)}" stroke="#6b4a34" stroke-width="${r1(r * 0.24)}" stroke-linecap="round"/>
-      ${flame(-r * 0.22, r * 1.25, '#f0732e')}${flame(r * 0.2, r * 1.6, '#f0732e')}${flame(0, r * 1.15, '#ffc94d')}${flame(r * 0.12, r * 0.7, '#fff3b0')}
+      ${env.motion ? '' : `${flame(-r * 0.22, r * 1.25, '#f0732e')}${flame(r * 0.2, r * 1.6, '#f0732e')}${flame(0, r * 1.15, '#ffc94d')}${flame(r * 0.12, r * 0.7, '#fff3b0')}`}
       ${stones}`;
   }
 
@@ -3336,6 +3410,7 @@ const ParkSkinArt = (() => {
         });
       }
       const spray = { x, cy: y, peak, plume: tall * (1 + rand() * 0.35), R, water, ink, line, swell: tall * 0.62 };
+      out.motion.push({ k: 'fountain', x: round1(x), y: round1(y), peak: round1(peak), R: round1(R), plume: round1(spray.plume), c: water, arcs: arcs.map((arc) => [round1(arc.to.x), round1(arc.to.y), round1(arc.rise)]) });
       out.posts.push({ type: 'fountain', y: y - 0.5, w: R * 2, h: tall * 2, ...spray, arcs: arcs.filter((arc) => Math.sin(arc.a) < 0), back: true });
       out.posts.push({ type: 'fountain', y: y + R * SQUASH * 1.3, w: R * 2, h: tall * 2, ...spray, arcs: arcs.filter((arc) => Math.sin(arc.a) >= 0), back: false });
       if (env.light.lit && s.castleGlow > 0) out.sparks.push({ x, y: y - tall * 0.4, r: R * 1.5, color });
@@ -3680,6 +3755,7 @@ const ParkSkinArt = (() => {
         <path d="${glass}" fill="${mix(NEON, '#ffffff', 0.25)}" fill-opacity="0.5" stroke="${NEON}" stroke-width="${r1(g * 0.3)}" stroke-linejoin="round" stroke-linecap="round"/>
         <path d="${glass}" fill="none" stroke="#ffffff" stroke-width="${r1(g * 0.09)}" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>`);
       out.sparks.push({ x, y: gy, r: tall * 0.55, color: NEON });
+      out.motion.push({ k: 'neon', x: round1(x), y: round1(gy), r: round1(tall * 0.55), c: NEON });
       out.posts.push({ type: 'prop', x, y: back, w: half * 2, h: crest, lift: 0, body: parts.join('') });
 
       // A pillar of castle ice at each end of the back bar.
@@ -3946,7 +4022,22 @@ const ParkSkinArt = (() => {
       const from = Math.floor(i / step) * step;
       let front = -Infinity;
       for (let j = from; j <= Math.min(n, from + step); j += 1) front = Math.max(front, samples[j].y + Math.abs(samples[j].ny) * (w / 2));
-      out.posts.push(folk(rand, p.x + p.nx * off, gy, { lift: lift(i), y: front + 0.01, at: gy + 2.4, tube: pick(rand, TUBES) }));
+      const rider = folk(rand, p.x + p.nx * off, gy, { lift: lift(i), y: front + 0.01, at: gy + 2.4, tube: pick(rand, TUBES) });
+      if (!env.motion) out.posts.push(rider);
+    }
+    {
+      // Riders come down the slide one after another, seen wherever it is open to the sky.
+      const go = moving(id, 7);
+      const side = look.lanes === 2 ? w * 0.25 : 0;
+      const from = look.covered ? Math.round(n * 0.86) : 0;
+      [-1, 1].slice(0, look.lanes === 2 ? 2 : 1).forEach((lane, j) => {
+        const pts = [];
+        for (let i = from; i <= n; i += 1) {
+          const p = samples[i];
+          pts.push({ x: p.x + p.nx * side * lane, y: p.y + p.ny * side * lane + 1.5 - lift(i) });
+        }
+        out.motion.push({ k: 'slide', pts: track(pts, 12), r: round1(clamp(w * 0.22, 2.4, 4.6)), c: pick(go, TUBES), coat: pick(go, COATS), dur: round1(clamp(total / 70, 2.2, 6)), wait: round1(2 + go() * 3), at: round1(go() + j * 0.5) });
+      });
     }
     // The run-out: a fan of polished ice and the snow the riders plough into.
     const end = samples[n];
@@ -4168,8 +4259,13 @@ const ParkSkinArt = (() => {
     });
     flat.push(`<g fill="${mix(s.shade, s.cliff, 0.3)}" transform="translate(1 1.6)">${lumps}</g><g fill="${env.capSnow}">${lumps}</g>`);
     out.flat.push(`<g>${flat.join('')}</g>`);
+    const glide = moving(hashStr(tag), env.s.seed);
     spotsIn(shape, rand, clamp(Math.round(shape.area / 2200), 3, 30), 8, 11).forEach((q) => {
-      out.posts.push(folk(rand, q.x, q.y, { skater: rand() < 0.5 ? -1 : 1 }));
+      const skater = folk(rand, q.x, q.y, { skater: rand() < 0.5 ? -1 : 1 });
+      if (!env.motion) out.posts.push(skater);
+      // Each skater glides round a loop of their own, kept clear of the bank.
+      const rx = clamp(shape.fromEdge(q.x, q.y) - 6, 4, 26);
+      out.motion.push({ k: 'skate', x: round1(q.x), y: round1(q.y), rx: round1(rx), ry: round1(rx * 0.55), dir: skater.skater, dur: round1(5 + glide() * 6), at: round1(glide()), ...person(glide, skater.size) });
     });
   }
 
@@ -4505,6 +4601,8 @@ const ParkSkinArt = (() => {
       sun: { x: 0.84, y: 0.54 },
       geo: kit.geo,
       STAMP_SIZE: kit.STAMP_SIZE,
+      // A bake for guests: the things that move are left out, and drawn live over the picture.
+      motion: Boolean(kit.motion),
       onSnow: kit.onSnow,
       iceEdge: mix(s.cliffDeep, s.ice, 0.4),
       iceDeep: mix(s.ice, s.cliffDeep, 0.55),
@@ -4543,7 +4641,7 @@ const ParkSkinArt = (() => {
   function paint(drawing, s, ctx, kit) {
     const env = environment(s, ctx, kit);
     const block = blockers(drawing, env);
-    const out = { flat: [], posts: [], pools: [], shade: [], glow: [], defs: [], ice: [], sparks: [], inks: [] };
+    const out = { flat: [], posts: [], pools: [], shade: [], glow: [], defs: [], ice: [], sparks: [], inks: [], motion: [] };
     // Rivers lie under every trail and bridge, whichever was drawn first. All their
     // banks go down, then all their ice, so two that meet run into each other.
     const rivers = drawing.features.filter((f) => f.type === 'path' && f.style === 'river').map((f) => iceRiver(f, env, out)).filter(Boolean);
@@ -4631,6 +4729,7 @@ const ParkSkinArt = (() => {
     const lanterns = (lamps.length || fires.length) && s.lampGlow > 0
       ? `<g style="mix-blend-mode:screen" filter="url(#skArtGlowSoft)" opacity="${r2(0.3 + s.lampGlow * 0.5)}">${lamps.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.size * 0.8)}" r="${r1(q.size * 0.5)}" fill="${q.aurora ? s.glow : s.lamp}"/>`).join('')}${fires.map((q) => `<circle cx="${r1(q.x)}" cy="${r1(q.y - q.r * 0.6)}" r="${r1(q.r * 1.7)}" fill="#ffab4d"/>`).join('')}</g>`
       : '';
+    const motion = motionList(drawing, env, out, built, huts);
     const surround = env.setting !== 'island';
     const mist = surround ? mistDefs(env) : { defs: '', mask: '' };
     const land = landDefs(env);
@@ -4649,7 +4748,55 @@ const ParkSkinArt = (() => {
       shadows,
       scene: `${castleInk(built, env)}${slideInk(out, env)}${scene}${castleLights(built, env)}${windowGlow(huts, env)}${lanterns}${sparks}`,
       haze: hazeLayer(env),
+      motion,
     };
+  }
+
+  /** Everything in the picture that moves, for the guest map to draw live. */
+  function motionList(drawing, env, out, built, huts) {
+    const { s } = env;
+    const items = [...out.motion];
+    // Smoke from every chimney.
+    huts.forEach((b) => {
+      if (!b.smoke) return;
+      items.push({ k: 'smoke', x: round1(b.x + (b.flip ? -b.smoke.x : b.smoke.x)), y: round1(b.y + b.smoke.y), r: round1(b.smoke.r) });
+    });
+    // Horses at every sleigh that has one.
+    out.posts.forEach((q) => {
+      if (q.type !== 'sleigh' || q.horse === false) return;
+      items.push({ k: 'horse', x: round1(q.x), y: round1(q.y), u: Math.round(q.u * 1000) / 1000, left: q.left ? 1 : 0, coat: q.coat, rug: q.rug });
+    });
+    // Pennants on the castle's turrets.
+    built.pieces.forEach((p) => {
+      if (!p.flag) return;
+      const pole = 7 + p.flag.size * 4;
+      items.push({ k: 'flag', x: round1(p.x), y: round1(p.peak - pole), fly: round1((5 + p.flag.size * 4) * p.flag.side), c: p.flag.color });
+    });
+    // Lamps and lanterns breathe a little.
+    if (s.lampGlow > 0) {
+      out.posts.filter((q) => q.type === 'post').slice(0, 80).forEach((q) => {
+        items.push({ k: 'glow', x: round1(q.x), y: round1(q.y - q.size * 0.8), r: round1(q.size * 0.55), c: q.aurora ? s.glow : s.lamp });
+      });
+    }
+    // The castle's sparkles, and the glints on the throne, the arches and the ice bar.
+    const twinkle = moving(hashStr('twinkle'), s.seed);
+    out.sparks.slice(0, 60).forEach((q) => {
+      items.push({ k: 'twinkle', x: round1(q.x + (twinkle() - 0.5) * q.r * 0.6), y: round1(q.y + (twinkle() - 0.5) * q.r * 0.4), r: round1(clamp(q.r * 0.16, 2.5, 9)), c: q.color });
+    });
+    // Glints on open water round an island.
+    if (env.setting === 'water') {
+      const f = env.frame;
+      const sea = moving(hashStr('sea'), s.seed);
+      let made = 0;
+      for (let tries = 0; tries < 400 && made < 40; tries += 1) {
+        const x = f.x0 + sea() * (f.x1 - f.x0);
+        const y = f.y0 + sea() * (f.y1 - f.y0);
+        if (env.onSnow(env.ctx, x, y, 26)) continue;
+        items.push({ k: 'glint', x: round1(x), y: round1(y), r: round1(2.5 + sea() * 3) });
+        made += 1;
+      }
+    }
+    return { v: 1, ink: s.outline > 0 ? s.ink : '#2c241f', outline: s.outline > 0 ? 1 : 0, items };
   }
 
   return { paint, buildingLooks };

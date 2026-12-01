@@ -17,6 +17,7 @@ const { saveReference, readReference, clearReference } = require('../parkMap');
 const users = require('../adminUsers');
 const drawings = require('../drawings');
 const mapHistory = require('../mapHistory');
+const { splitBundle } = require('../mapMotion');
 const { kindColumn, saveRecording, clearRecording } = require('../recordings');
 
 const router = express.Router();
@@ -1035,16 +1036,27 @@ router.delete('/locations/:id/map/references/:ref', async (req, res) => {
 router.post(
   '/locations/:id/map/publish',
   requireTicket,
-  express.raw({ type: ['image/webp', 'image/png'], limit: '12mb' }),
+  express.raw({ type: ['image/webp', 'image/png', 'application/x-ice-map'], limit: '13mb' }),
   async (req, res) => {
-    const mime = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    let mime = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    let body = req.body;
+    let motion = null;
+    // A skinned map comes with what moves in it: a line of JSON, then the picture.
+    if (mime === 'application/x-ice-map') {
+      const bundle = splitBundle(req.body);
+      if (!bundle) return res.status(400).json({ error: 'bad_publish' });
+      ({ motion } = bundle);
+      body = bundle.image;
+      mime = req.query.type === 'png' ? 'image/png' : 'image/webp';
+    }
     // skin=1 or skin=0 says whether the picture was baked with the skin on.
     const skinned = req.query.skin === '1' ? true : req.query.skin === '0' ? false : undefined;
-    const published = await mapHistory.publish(req.params.id, req.body, mime, req.query.border, {
+    const published = await mapHistory.publish(req.params.id, body, mime, req.query.border, {
       skinned,
       mapId: mapOf(req),
       user: req.user,
       sig: clean(req.query.sig, 40),
+      motion,
     });
     if (!published) return res.status(400).json({ error: 'bad_publish' });
     res.json(published);

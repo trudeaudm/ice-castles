@@ -431,4 +431,49 @@ LOOKS.forEach((look) => {
   assert.strictEqual(kept.features[0].look, look, `the server keeps the ${look} look`);
 });
 
+/* -------------------------------- motion -------------------------------- */
+
+{
+  const { normalizeMotion } = require('../server/mapMotion');
+  const busy = require('./fixtures/motion-park.json');
+  const moving = { ...kit, motion: true };
+  const paintFor = (doc, skin, k) => art.paint(doc, skin, scene(doc, skin), k);
+  const still = paintFor(busy, SKIN, kit);
+  const live = paintFor(busy, SKIN, moving);
+  const kinds = (m) => m.items.reduce((acc, q) => ({ ...acc, [q.k]: (acc[q.k] || 0) + 1 }), {});
+  const found = kinds(live.motion);
+  ['fire', 'smoke', 'tube', 'walk', 'slide', 'skate', 'horse', 'flag', 'glow', 'neon', 'twinkle', 'fountain', 'river'].forEach((kind) => {
+    assert.ok(found[kind] > 0, `the busy park has ${kind} that moves`);
+  });
+  assert.ok(found.walk >= 2, 'people climb the tubing stairs and walk the trails');
+  // What moves is the same whether or not the picture leaves it out, so a preview shows what guests will get.
+  assert.deepStrictEqual(still.motion, live.motion, 'the list of moving things does not depend on the bake');
+  assert.deepStrictEqual(paintFor(busy, SKIN, moving).motion, live.motion, 'and it repeats exactly');
+  // A bake for guests leaves the moving things out of the picture.
+  assert.ok(count(still.scene, '#fff3b0') > 0 && count(live.scene, '#fff3b0') === 0, 'flames are drawn live, not baked');
+  assert.ok(count(live.scene, 'opacity="0.8"/></g>') < count(still.scene, 'opacity="0.8"/></g>') || count(still.scene, '<g fill="#ffffff"><circle') > count(live.scene, '<g fill="#ffffff"><circle'), 'chimney smoke is drawn live, not baked');
+  assert.ok(live.scene.length < still.scene.length, 'riders, horses, skaters and flags leave the picture');
+  // Only the moving things leave. The ground, the light and the shadows are the same picture.
+  ['defs', 'under', 'light', 'ground', 'floor', 'haze'].forEach((layer) => assert.strictEqual(live[layer], still[layer], `${layer} is the same in a bake for guests`));
+  // People who move take their shadows with them; the live layer draws its own.
+  assert.ok(live.shadows.length < still.shadows.length, 'the shadows of people who move leave the picture');
+  // Every item is plain numbers and colours, in the drawing's own pixels, and survives the server's check whole.
+  live.motion.items.forEach((q) => {
+    Object.entries(q).forEach(([key, value]) => {
+      if (key === 'k') return;
+      if (key === 'pts' || key === 'arcs') assert.ok(Array.isArray(value) && value.every((p) => p.every(Number.isFinite)), `${q.k}.${key} is points`);
+      else assert.ok(Number.isFinite(value) || /^#[0-9a-f]{6}$/i.test(value), `${q.k}.${key} is a number or a colour (${value})`);
+    });
+    if (q.x !== undefined) assert.ok(q.x > -400 && q.x < busy.width + 400 && q.y > -400 && q.y < busy.height + 400, `${q.k} sits on the map`);
+  });
+  const kept = normalizeMotion(JSON.parse(JSON.stringify(live.motion)));
+  assert.strictEqual(kept.items.length, live.motion.items.length, 'the server keeps every item');
+  assert.ok(JSON.stringify(kept).length < 120 * 1024, `the motion is small (${JSON.stringify(kept).length} bytes)`);
+  // A drawing with nothing that moves has an empty list; one on the water gets glints on the sea.
+  assert.strictEqual(paintFor({ width: 800, height: 600, features: [] }, SKIN, moving).motion.items.length, 0);
+  assert.ok(kinds(paintFor(busy, { ...SKIN, setting: 'water' }, moving).motion).glint > 10, 'water glints round an island');
+  // No resort feel, no flags.
+  assert.ok(!kinds(paintFor(busy, { ...SKIN, resort: 0 }, moving).motion).flag, 'no flags without resort feel');
+}
+
 console.log('skin art checks passed');
