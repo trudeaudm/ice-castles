@@ -163,7 +163,7 @@ const MapMotion = (() => {
    * at the start, fades out at the end and waits a moment before coming round
    * again. There and back, it turns round at each end and never fades.
    */
-  function traveller(body, pts, dur, wait, at, { ease = 'steady', there = false } = {}) {
+  function traveller(body, pts, dur, wait, at, { ease = 'steady', there = false, face = false } = {}) {
     const path = pathOf(pts);
     if (there) {
       const total = dur * 2;
@@ -181,6 +181,8 @@ const MapMotion = (() => {
       keyPoints: gather ? '0;0.14;1;1' : '0;1;1',
       keyTimes: gather ? `0;${frac(end * 0.4)};${frac(end)};1` : `0;${frac(end)};1`,
       calcMode: 'linear',
+      // Something that leaves a trail turns to face along its path.
+      rotate: face ? 'auto' : undefined,
     });
     const fade = anim('opacity', '0;1;1;0;0', total, at, { keyTimes: `0;${frac(Math.min(0.05, end * 0.08))};${frac(end * 0.92)};${frac(end)};1` });
     return el('g', {}, [body, motion, fade]);
@@ -192,7 +194,15 @@ const MapMotion = (() => {
     if (pts.length < 2) return null;
     const r = Math.max(1.5, Math.min(8, num(q.r, 3.5)));
     const ring = color(q.c, '#2f7fd8');
+    // Snow thrown up behind, so it is plain which way they are going.
+    const spray = el('g', {}, [
+      el('path', { d: `M${P(-r * 0.6, -r * 0.75)}Q${P(-r * 3.4, 0)} ${P(-r * 0.6, r * 0.75)}Z`, fill: '#ffffff', opacity: '0.85' }),
+      el('circle', { cx: f1(-r * 2.6), cy: f1(-r * 0.6), r: f1(r * 0.28), fill: '#ffffff', opacity: '0.8' }),
+      el('circle', { cx: f1(-r * 3.1), cy: f1(r * 0.45), r: f1(r * 0.22), fill: '#ffffff', opacity: '0.7' }),
+      turn('scale', '0.8 0.9;1.15 1.1;0.8 0.9', 0.5 + rand() * 0.2, rand()),
+    ]);
     const body = el('g', {}, [
+      spray,
       el('ellipse', { cx: f1(r * 0.25), cy: f1(r * 0.35), rx: f1(r * 1.05), ry: f1(r * 0.7), fill: '#0a1626', opacity: '0.18' }),
       el('g', {}, [
         el('circle', { r: f1(r), fill: ring, stroke: ctx.ink, 'stroke-width': f1(Math.max(0.8, r * 0.22)) }),
@@ -204,7 +214,7 @@ const MapMotion = (() => {
     ]);
     const dur = Math.max(1.5, Math.min(30, num(q.dur, 5)));
     const wait = Math.max(0, Math.min(20, num(q.wait, 1)));
-    return traveller(body, pts, dur, wait, num(q.at, 0) % 1, { ease: 'gather' });
+    return traveller(body, pts, dur, wait, num(q.at, 0) % 1, { ease: 'gather', face: true });
   }
 
   /** Someone walking: up the tubing stairs, or along a trail and back. */
