@@ -201,6 +201,9 @@ const odd = {
     { id: 'f3', type: 'path', style: 'fence', width: 6, look: 'rail', points: [{ x: 760, y: 560 }, { x: 860, y: 540 }] },
     { id: 'f4', type: 'path', style: 'fence', width: 200, points: [{ x: 60, y: 640 }, { x: 400, y: 660 }] },
     { id: 'f5', type: 'path', style: 'fence', width: 4, look: 'palisade', points: [{ x: 840, y: 640 }, { x: 841, y: 640 }] },
+    { id: 'rv', type: 'path', style: 'river', width: 44, points: [{ x: 60, y: 300 }, { x: 300, y: 340 }, { x: 520, y: 300 }] },
+    { id: 'rv2', type: 'path', style: 'river', width: 200, points: [{ x: 700, y: 700 }, { x: 760, y: 720 }] },
+    { id: 'rv3', type: 'path', style: 'river', width: 4, points: [{ x: 900, y: 300 }, { x: 900, y: 300 }, { x: 903, y: 301 }] },
     ...[0.2, 0.5, 0.9, 1.4, 3].map((scale, i) => ({ id: `h${i}`, type: 'stamp', kind: 'hut', x: 150 + i * 150, y: 620, rotation: 0, scale })),
   ],
 };
@@ -216,13 +219,32 @@ sound(paint(odd, { ...SKIN, castleLights: 'off', shadows: 0, castleGlow: 0 }), '
 const unseated = paint({ ...odd, features: odd.features.filter((f) => f.kind !== 'throne') }, SKIN);
 assert.ok(oddPainted.scene.length > unseated.scene.length + 2000, 'a throne is painted');
 assert.ok(count(oddPainted.scene, 'url(#skIce') > count(unseated.scene, 'url(#skIce') + 6, 'a throne is carved from the castle ice');
-const CUSHIONS = ['#c23a4b', '#8a4fc9', '#2f6fd0', '#c9962b'];
-const cushions = (skin) => {
-  const scene = paint(odd, skin).scene;
-  return CUSHIONS.reduce((n, color) => n + count(scene, `fill="${color}"`), 0);
-};
-assert.strictEqual(cushions({ ...SKIN, resort: 0.6 }), 3, 'each throne has a cushion on a resort-style map');
-assert.strictEqual(cushions({ ...SKIN, resort: 0 }), 0, 'and none on a plain one');
+// Both are showpieces: strong colour of their own, so they can be picked out from the castle.
+assert.strictEqual(count(oddPainted.scene, 'fill="#cf2b40"'), 6, 'each throne has a red cushion and a red carpet');
+assert.strictEqual(count(oddPainted.scene, '#ffe58a'), 6, 'each throne has a gold crown and each fountain a gold bowl');
+assert.strictEqual(count(paint(odd, { ...SKIN, resort: 0 }).scene, 'fill="#cf2b40"'), 6, 'whatever the map style');
+assert.ok(count(oddPainted.scene, `fill="${SKIN.ink}" stroke="${SKIN.ink}"`) > count(dry.scene, `fill="${SKIN.ink}" stroke="${SKIN.ink}"`), 'a showpiece is outlined on its own');
+sound(paint(odd, { ...SKIN, outline: 0 }), 'showpieces with no outline');
+
+// A frozen river lies under every path and bridge, whichever was drawn first.
+const banks = (order) => paint({ width: 600, height: 400, features: [
+  { id: 'g', type: 'path', style: 'ground', width: 6, points: [{ x: 10, y: 10 }, { x: 590, y: 10 }, { x: 590, y: 390 }, { x: 10, y: 390 }] },
+  ...order,
+] }, SKIN);
+const stream = { id: 'rv', type: 'path', style: 'river', width: 44, points: [{ x: 40, y: 80 }, { x: 300, y: 200 }, { x: 560, y: 120 }] };
+const brook = { id: 'rv2', type: 'path', style: 'river', width: 20, points: [{ x: 300, y: 200 }, { x: 320, y: 360 }] };
+const span = { id: 'bb', type: 'path', style: 'bridge', width: 14, points: [{ x: 280, y: 120 }, { x: 320, y: 280 }] };
+const riverFirst = banks([stream, brook, span]);
+const riverLast = banks([span, brook, stream]);
+sound(riverFirst, 'a river');
+assert.ok(riverFirst.flat.includes('clip-path="url(#skRiver'), 'a river is painted on the ground');
+assert.strictEqual(riverLast.flat.length, riverFirst.flat.length, 'drawing order does not change how much is painted');
+[riverFirst, riverLast].forEach((painted, i) => {
+  assert.ok(painted.flat.lastIndexOf('url(#skRiver') < painted.flat.indexOf('#b98a58'), `the bridge lies over the river (order ${i})`);
+});
+assert.ok(banks([span]).flat.length < riverFirst.flat.length - 3000, 'a river adds its ice, banks and cracks');
+assert.strictEqual(count(riverFirst.defs, '<clipPath id="skRiver'), 2, 'each river is clipped to its own ice');
+
 // A wall with a way through stays whole: the opening is an archway in a gatehouse set into it.
 const walled = (tunnels) => paint({ width: 600, height: 400, features: [
   { id: 'g', type: 'path', style: 'ground', width: 6, points: [{ x: 10, y: 10 }, { x: 590, y: 10 }, { x: 590, y: 390 }, { x: 10, y: 390 }] },
@@ -330,7 +352,7 @@ assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', undefined, un
 
 // The server keeps the newer pieces: tubing hills, sleighs and fire pits.
 const attractions = normalizeDocument({ features: odd.features }, 'test-location').features;
-['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 'f1', 'f2', 'f3', 'f4', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 'f1', 'f2', 'f3', 'f4', 'rv', 'rv2', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
 const looks = Object.fromEntries(attractions.map((f) => [f.id, f.look]));
 assert.strictEqual(looks.s3, 'single-covered', 'a slide keeps its kind');
 assert.strictEqual(looks.p2, 'pond', 'a parking lot keeps what it is painted as');

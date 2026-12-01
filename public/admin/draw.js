@@ -40,7 +40,7 @@ const ParkDraw = (() => {
     ['yurt', 'Yurt'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
-  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence' };
+  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence', river: 'Ice river' };
   // Paths that come in more than one kind. The first of each is what a new one starts as.
   const PATH_LOOKS = {
     slide: [['single', 'Single lane'], ['double', 'Double lane'], ['single-covered', 'Single, covered'], ['double-covered', 'Double, covered']],
@@ -85,6 +85,7 @@ const ParkDraw = (() => {
   const WALL_WIDTH = 11;
   const TUBING_WIDTH = 90;
   const SLIDE_WIDTH = 12;
+  const RIVER_WIDTH = 44;
   const ISLAND_CURVES = [
     { c: [520, 140], e: [820, 170] },
     { c: [1030, 192], e: [1220, 156] },
@@ -180,6 +181,7 @@ const ParkDraw = (() => {
     parking: 'Click around the lot. Double-click to close the shape. A sleigh yard is fenced, and its way in is the side between the first two points you click, marked in yellow. The Skin tab never paints it as a car park.',
     lot: 'Drag a point to move it. Click a point, then Delete to remove it. The yellow mark is the way in to a sleigh yard: Move way in steps it round to the next side.',
     fence: 'Click along the fence line. Double-click to finish. Width sets how big the fence stands.',
+    river: 'Click along the river. Double-click to finish. Width is the ice from bank to bank. Its ends taper away, so run one past the edge of the snow to carry it off the map. Paths, boardwalks and bridges that cross it are painted on top.',
     stamp: 'Click the map to place the chosen stamp. Drag it with Select.',
     reference: 'Drag the photo until it lines up, then lock it. Publish leaves it out.',
   };
@@ -629,6 +631,7 @@ const ParkDraw = (() => {
     if (feature.style === 'parking') return parkingShape(feature);
     if (feature.style === 'slide') return slideShape(feature);
     if (feature.style === 'fence') return fenceShape(feature);
+    if (feature.style === 'river') return riverShape(feature);
     if (feature.style === 'wall') return wallMarkup(feature);
     if (feature.style === 'tubing') return tubingMarkup(feature);
     if (feature.style === 'bridge') {
@@ -723,6 +726,21 @@ const ParkDraw = (() => {
     return `${bar}
       <path d="M${r1(mx + nx * 5)} ${r1(my + ny * 5)}L${r1(mx + nx * (tip + 6))} ${r1(my + ny * (tip + 6))}M${r1(mx + nx * tip - tx * 6)} ${r1(my + ny * tip - ty * 6)}L${r1(mx + nx * (tip + 7))} ${r1(my + ny * (tip + 7))}L${r1(mx + nx * tip + tx * 6)} ${r1(my + ny * tip + ty * 6)}" fill="none" stroke="#ffd24a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
+
+  /** A frozen river in the drawing: a blue band between white banks, with streaks down its length. */
+  function riverShape(feature) {
+    const d = pathD(feature.points);
+    const w = feature.width;
+    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="${d}" stroke="#2b5f8f" stroke-width="${w + 9}"/>
+      <path d="${d}" stroke="#f7fbff" stroke-width="${w + 6}"/>
+      <path d="${d}" stroke="#58b4ea" stroke-width="${w}"/>
+      <path d="${d}" stroke="#2f8fd0" stroke-width="${r1(w * 0.5)}" opacity="0.55"/>
+      <path d="${d}" stroke="#eaf7ff" stroke-width="${r1(Math.max(1.4, w * 0.06))}" stroke-dasharray="${r1(w * 0.5)} ${r1(w * 0.36)}"/>
+    </g>`;
+  }
+
+  const isRiver = (feature) => feature?.type === 'path' && feature.style === 'river';
 
   /** A fence in the drawing: posts along a line, drawn to show which kind it is. */
   function fenceShape(feature) {
@@ -1007,11 +1025,17 @@ const ParkDraw = (() => {
 
   /**
    * Adds a piece on top of its own kind. Snow ground lies under everything, a
-   * parking lot lies on the snow under the paths and stamps, and the rest stack
-   * in the order they were drawn.
+   * parking lot lies on the snow, a river lies over those and under the paths
+   * and stamps, and the rest stack in the order they were drawn.
    */
   function layDown(feature) {
-    const above = isGround(feature) ? (item) => !isGround(item) : isArea(feature) ? (item) => !isArea(item) : null;
+    const above = isGround(feature)
+      ? (item) => !isGround(item)
+      : isArea(feature)
+        ? (item) => !isArea(item)
+        : isRiver(feature)
+          ? (item) => !isArea(item) && !isRiver(item)
+          : null;
     const at = above ? doc.features.findIndex(above) : -1;
     doc.features.splice(at < 0 ? doc.features.length : at, 0, feature);
   }
@@ -1662,8 +1686,9 @@ const ParkDraw = (() => {
       }
       // Each kind of path starts at a width that suits it, unless one was typed in.
       const width = Number($('drawPathWidth').value);
-      const stock = [WALL_WIDTH, PATH_WIDTH, TUBING_WIDTH, SLIDE_WIDTH].includes(width);
+      const stock = [WALL_WIDTH, PATH_WIDTH, TUBING_WIDTH, SLIDE_WIDTH, RIVER_WIDTH].includes(width);
       if (style === 'wall') $('drawPathWidth').value = String(WALL_WIDTH);
+      else if (style === 'river') $('drawPathWidth').value = String(stock ? RIVER_WIDTH : width);
       else if (style === 'tubing') $('drawPathWidth').value = String(stock ? TUBING_WIDTH : Math.max(width, 24));
       else if (style === 'slide') $('drawPathWidth').value = String(stock ? SLIDE_WIDTH : width);
       else if (stock) $('drawPathWidth').value = String(PATH_WIDTH);
