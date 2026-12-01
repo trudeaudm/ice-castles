@@ -1739,7 +1739,8 @@ const ParkDraw = (() => {
       deps.toast(skinned ? 'Published with the skin. Guests at this park now see this map.' : 'Published. Guests at this park now see this map.');
     } catch (err) {
       const turnedAway = window.PublishGate.refused(err) ? window.PublishGate.explain(err) : '';
-      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : turnedAway || 'Couldn’t publish that map.', true);
+      const blank = window.ParkSkin?.blankWords?.(err) || '';
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : blank || turnedAway || 'Couldn’t publish that map.', true);
     } finally {
       button.disabled = !window.PublishGate.canPublish();
     }
