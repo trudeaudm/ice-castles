@@ -672,6 +672,29 @@ code { font-family: var(--mono); font-size: 0.9em; color: var(--aurora); }
 }
 .drawFeatures p { margin: 0; color: var(--frost-500); font-size: 12.5px; }
 
+.drawRefs { display: grid; gap: 4px; margin-bottom: 8px; }
+.drawRef { display: flex; align-items: center; gap: 8px; }
+.drawRef input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--aurora); }
+.drawRef button {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  color: var(--frost-300);
+  font-size: 12.5px;
+}
+.drawRef.is-active button {
+  border-color: var(--hairline);
+  color: var(--frost-100);
+  background: rgba(93, 240, 207, 0.06);
+}
+.drawRefs p { margin: 0; color: var(--frost-500); font-size: 12.5px; }
+
 #drawRefOpacity { padding: 0; accent-color: var(--aurora); }
 #drawHint { pointer-events: none; }
 

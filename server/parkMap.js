@@ -1,5 +1,6 @@
 /**
- * One drawing per park (location). The drone photo is a tracing guide.
+ * One drawing per park (location). Reference images are tracing guides: any
+ * number of photos or plans, kept as layers that can be shown or hidden.
  * Publish writes a WebP and points every adventure at that park to it.
  */
 const fs = require('fs');
@@ -23,6 +24,8 @@ const PATH_LOOKS = {
 // How the Skin tab paints a hut stamp. Left off, the skin chooses.
 const HUT_LOOKS = new Set(['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt', 'cocoa', 'tavern', 'wagon']);
 const REF_EXTS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const REF_ID = /^[A-Za-z0-9_-]{1,24}$/;
+const MAX_REFERENCES = 12;
 const SKIN_KEY = /^[A-Za-z][A-Za-z0-9]{0,23}$/;
 const SKIN_WORD = /^[a-z0-9-]{1,32}$/;
 const SKIN_HEX = /^#[0-9a-f]{6}$/i;
@@ -39,7 +42,33 @@ function mapDir(locationId) {
 }
 
 function defaultDocument() {
-  return { width: 2000, height: 1400, reference: null, features: [] };
+  return { width: 2000, height: 1400, references: [], features: [] };
+}
+
+const referenceUrl = (locationId, id) => `/api/admin/locations/${locationId}/map/references/${id}`;
+
+/** One reference image: where its picture sits over the drawing, and whether it shows. */
+function normalizeReference(raw, locationId, width, height, index) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw.id || '');
+  if (!REF_ID.test(id)) return null;
+  const name = String(raw.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60) || `Reference ${index + 1}`;
+  const reference = {
+    id,
+    name,
+    url: referenceUrl(locationId, id),
+    x: num(raw.x),
+    y: num(raw.y),
+    w: clamp(num(raw.w, width), 10, 20000),
+    h: clamp(num(raw.h, height), 10, 20000),
+    rotation: num(raw.rotation),
+    opacity: clamp(num(raw.opacity, 0.55), 0, 1),
+    locked: Boolean(raw.locked),
+    visible: raw.visible !== false,
+  };
+  // The photo that ships with the site, which is put back if its file is ever lost.
+  if (raw.shipped === true) reference.shipped = true;
+  return reference;
 }
 
 function normalizeFeature(raw) {
@@ -110,24 +139,18 @@ function normalizeDocument(input, locationId) {
   const features = Array.isArray(src.features)
     ? src.features.slice(0, 2000).map(normalizeFeature).filter(Boolean)
     : [];
-  let reference = null;
-  const ref = src.reference;
-  const refUrl = `/api/admin/locations/${locationId}/map/reference`;
-  if (ref && typeof ref === 'object' && ref.url === refUrl) {
-    reference = {
-      url: refUrl,
-      x: num(ref.x),
-      y: num(ref.y),
-      w: clamp(num(ref.w, width), 10, 20000),
-      h: clamp(num(ref.h, height), 10, 20000),
-      rotation: num(ref.rotation),
-      opacity: clamp(num(ref.opacity, 0.55), 0, 1),
-      locked: Boolean(ref.locked),
-    };
-  }
+  const seen = new Set();
+  const references = (Array.isArray(src.references) ? src.references : [])
+    .slice(0, MAX_REFERENCES)
+    .map((raw, index) => normalizeReference(raw, locationId, width, height, index))
+    .filter((reference) => {
+      if (!reference || seen.has(reference.id)) return false;
+      seen.add(reference.id);
+      return true;
+    });
   const bundleRevision = String(src.bundleRevision || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
   const pictureRevision = String(src.pictureRevision || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
-  const document = { width, height, reference, features, baseSeeded: Boolean(src.baseSeeded) };
+  const document = { width, height, references, features, baseSeeded: Boolean(src.baseSeeded) };
   if (bundleRevision) document.bundleRevision = bundleRevision;
   if (pictureRevision) document.pictureRevision = pictureRevision;
   const skin = normalizeSkin(src.skin);
@@ -183,13 +206,32 @@ async function writeRow(locationId, document, publishedUrl) {
   return { location_id: locationId, document, published_url: published };
 }
 
-async function saveParkMap(locationId, input) {
+/**
+ * Saves a drawing. Reference images are added and removed through their own
+ * routes, so a save can move, rename, hide and reorder the ones the server
+ * already holds, and nothing else: an editor that sends none, or leaves one
+ * out, changes none of them. `trusted` is for the site's own copy of a
+ * drawing, which brings its reference images with it.
+ */
+async function saveParkMap(locationId, input, { trusted = false } = {}) {
   const current = await getParkMap(locationId);
   if (!current) return null;
   const document = normalizeDocument(input, locationId);
-  if (document.reference && !(await referenceFile(locationId))) {
-    document.reference = null;
+  if (!trusted) {
+    const held = new Map(current.document.references.map((reference) => [reference.id, reference]));
+    const sent = Array.isArray(input?.references)
+      ? document.references.filter((reference) => held.has(reference.id)).map((reference) => {
+        const kept = { ...reference };
+        delete kept.shipped;
+        if (held.get(reference.id).shipped) kept.shipped = true;
+        return kept;
+      })
+      : [];
+    const named = new Set(sent.map((reference) => reference.id));
+    document.references = [...sent, ...current.document.references.filter((reference) => !named.has(reference.id))];
   }
+  // An image whose file has gone has nothing to show.
+  document.references = document.references.filter((reference) => referenceFileSync(locationId, reference.id));
   // The Draw tab can hold an older skin. Only saveSkin changes it.
   delete document.skin;
   if (current.document.skin) document.skin = current.document.skin;
@@ -206,68 +248,123 @@ async function saveSkin(locationId, input) {
   return writeRow(locationId, document);
 }
 
-function referenceFileSync(locationId) {
+function referenceFileSync(locationId, id) {
+  if (!REF_ID.test(String(id || ''))) return null;
   const dir = mapDir(locationId);
   for (const ext of Object.values(REF_EXTS)) {
-    const file = path.join(dir, `reference${ext}`);
+    const file = path.join(dir, `ref-${id}${ext}`);
     if (fs.existsSync(file)) return file;
   }
   return null;
 }
 
-async function referenceFile(locationId) {
-  return referenceFileSync(locationId);
+/** Writes the picture for a reference image, replacing any it had in another format. */
+function writeReferenceFile(locationId, id, ext, source) {
+  const dir = mapDir(locationId);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const other of Object.values(REF_EXTS)) {
+    const file = path.join(dir, `ref-${id}${other}`);
+    if (other !== ext && fs.existsSync(file)) fs.unlinkSync(file);
+  }
+  const dest = path.join(dir, `ref-${id}${ext}`);
+  if (Buffer.isBuffer(source)) fs.writeFileSync(dest, source);
+  else fs.copyFileSync(source, dest);
+  return dest;
 }
 
-async function saveReference(locationId, buffer, mime) {
+/** Adds a reference image on top of the others. Nothing already there is touched. */
+async function saveReference(locationId, buffer, mime, name) {
   const current = await getParkMap(locationId);
   if (!current) return null;
   const ext = REF_EXTS[mime];
   if (!ext || !Buffer.isBuffer(buffer) || buffer.length < 32) return null;
-  const dir = mapDir(locationId);
-  fs.mkdirSync(dir, { recursive: true });
-  for (const other of Object.values(REF_EXTS)) {
-    const file = path.join(dir, `reference${other}`);
-    if (other !== ext && fs.existsSync(file)) fs.unlinkSync(file);
-  }
-  fs.writeFileSync(path.join(dir, `reference${ext}`), buffer);
-  const prev = current.document.reference;
-  const document = {
-    ...current.document,
-    reference: {
-      url: `/api/admin/locations/${locationId}/map/reference`,
-      x: prev?.x ?? 0,
-      y: prev?.y ?? 0,
-      w: prev?.w || current.document.width,
-      h: prev?.h || current.document.height,
-      rotation: prev?.rotation ?? 0,
-      opacity: prev?.opacity ?? 0.55,
-      locked: Boolean(prev?.locked),
-    },
-  };
-  return writeRow(locationId, document);
+  const { document } = current;
+  if (document.references.length >= MAX_REFERENCES) return { error: 'too_many' };
+  const id = `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  writeReferenceFile(locationId, id, ext, buffer);
+  const added = normalizeReference(
+    { id, name, x: 0, y: 0, w: document.width, h: document.height, rotation: 0, opacity: 0.55, locked: false, visible: true },
+    locationId,
+    document.width,
+    document.height,
+    document.references.length
+  );
+  const saved = await writeRow(locationId, { ...document, references: [...document.references, added] });
+  return { ...saved, added: id };
 }
 
-async function readReference(locationId) {
+/** The picture for one reference image. With no id, the bottom one: what an editor from before layers asks for. */
+async function readReference(locationId, id) {
   if (!locationOk(locationId)) return null;
-  const loc = await db.get('SELECT id FROM locations WHERE id = ?', [locationId]);
-  if (!loc) return null;
-  const file = referenceFileSync(locationId);
+  const current = await getParkMap(locationId);
+  if (!current) return null;
+  const wanted = id === undefined ? current.document.references[0]?.id : id;
+  if (!current.document.references.some((reference) => reference.id === wanted)) return null;
+  const file = referenceFileSync(locationId, wanted);
   if (!file) return null;
   const ext = path.extname(file);
   const mime = Object.entries(REF_EXTS).find(([, value]) => value === ext)?.[0] || 'application/octet-stream';
   return { file, mime };
 }
 
-async function clearReference(locationId) {
+/** Removes one reference image and its picture. */
+async function clearReference(locationId, id) {
   const current = await getParkMap(locationId);
   if (!current) return null;
+  if (!current.document.references.some((reference) => reference.id === id)) return null;
   const dir = mapDir(locationId);
   for (const ext of Object.values(REF_EXTS)) {
-    const file = path.join(dir, `reference${ext}`);
+    const file = path.join(dir, `ref-${id}${ext}`);
     if (fs.existsSync(file)) fs.unlinkSync(file);
   }
-  return writeRow(locationId, { ...current.document, reference: null });
+  return writeRow(locationId, { ...current.document, references: current.document.references.filter((reference) => reference.id !== id) });
+}
+
+/**
+ * Moves each park's single tracing photo into its list of reference images.
+ *
+ * Before layers, a park had one photo, saved as reference.jpg, .png or .webp
+ * by whatever it was uploaded as, and the photo that ships with the site was
+ * put back whenever reference.jpg was missing. So a newer photo uploaded as a
+ * PNG or WebP ended up beside the shipped JPEG after the next deploy, and the
+ * JPEG was the one shown. Here both are kept: the upload stays switched on
+ * and the shipped photo joins it switched off. The old files are left where
+ * they are, so nothing is lost if this ever has to be undone.
+ *
+ * `isShipped(file)` says whether a file is the copy that ships with the site.
+ */
+async function migrateReferences(isShipped = () => false) {
+  const rows = await db.all('SELECT location_id, document FROM park_maps');
+  let moved = 0;
+  for (const row of rows) {
+    try {
+      const raw = JSON.parse(row.document);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw.references)) continue;
+      const locationId = row.location_id;
+      const placed = raw.reference && typeof raw.reference === 'object' ? raw.reference : null;
+      const references = [];
+      if (placed && locationOk(locationId)) {
+        const old = Object.values(REF_EXTS).map((ext) => path.join(mapDir(locationId), `reference${ext}`)).filter((file) => fs.existsSync(file));
+        const uploads = old.filter((file) => !isShipped(file)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+        const shipped = old.filter((file) => isShipped(file));
+        const keep = (file, id, name, more) => {
+          writeReferenceFile(locationId, id, path.extname(file), file);
+          references.push({ ...placed, id, name, ...more });
+        };
+        // Bottom to top: the shipped photo, then whatever was uploaded since, newest on top.
+        shipped.slice(0, 1).forEach((file) => keep(file, 'shipped', 'Original photo', { shipped: true, visible: uploads.length === 0 }));
+        uploads.slice().reverse().forEach((file, i) => keep(file, `photo${i + 1}`, uploads.length > 1 ? `Reference photo ${i + 1}` : 'Reference photo', { visible: i === uploads.length - 1 }));
+      }
+      delete raw.reference;
+      raw.references = references;
+      await writeRow(locationId, normalizeDocument(raw, locationId));
+      moved += references.length;
+      if (references.length) console.log(`[map] ${locationId}: ${references.map((reference) => reference.name).join(' and ')} kept as ${references.length === 1 ? 'a reference image' : 'reference images'}`);
+    } catch (err) {
+      console.error(`[map] could not move the tracing photo for ${row.location_id}:`, err.message);
+    }
+  }
+  return moved;
 }
 
 async function publishedFor(locationId) {
@@ -320,6 +417,9 @@ module.exports = {
   saveReference,
   readReference,
   clearReference,
+  migrateReferences,
+  referenceFile: referenceFileSync,
+  writeReferenceFile,
   publishedFor,
   publishMap,
 };

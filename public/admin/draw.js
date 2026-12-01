@@ -1,7 +1,7 @@
 /* global window, document, fetch, requestAnimationFrame */
 
 /**
- * Park drawing. One document per location. The drone photo is a tracing
+ * Park drawing. One document per location. Reference images are tracing
  * guide and is left out of the picture guests download.
  */
 const ParkDraw = (() => {
@@ -199,7 +199,8 @@ const ParkDraw = (() => {
     fence: 'Click along the fence line. Double-click to finish. Width sets how big the fence stands.',
     river: 'Click along the river. Double-click to finish. Width is the ice from bank to bank. Its ends taper away, so run one past the edge of the snow to carry it off the map. Paths, boardwalks and bridges that cross it are painted on top.',
     stamp: 'Click the map to place the chosen stamp. Drag it with Select.',
-    reference: 'Drag the photo until it lines up, then lock it. Publish leaves it out.',
+    reference: 'Drag the image until it lines up, then lock it. Tick the images to show under Reference images. Publish leaves them all out.',
+    noReference: 'Add a reference image, or pick one under Reference images, to line it up.',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -213,7 +214,10 @@ const ParkDraw = (() => {
   let deps = null;
   let doc = null;
   let currentId = null;
-  let blobUrl = null;
+  // The pictures for the reference images, fetched when each is first shown.
+  let refBlobs = new Map();
+  // The reference image being lined up.
+  let refId = null;
   let tool = 'pan';
   let stampKind = 'turret';
   let selectedId = null;
@@ -844,17 +848,58 @@ const ParkDraw = (() => {
     return '';
   }
 
+  const references = () => doc?.references || [];
+  const activeReference = () => references().find((ref) => ref.id === refId) || null;
+  /** The image a newly opened drawing lines up first: the topmost one showing. */
+  const topReference = () => references().slice().reverse().find((ref) => ref.visible) || references()[references().length - 1] || null;
+
+  /**
+   * Every reference image that is switched on, bottom to top. The one being
+   * lined up is framed, and so is one whose picture has not arrived yet.
+   */
   function referenceMarkup() {
-    const ref = doc?.reference;
-    if (!ref) return '';
-    if (!blobUrl) {
-      return `<rect x="${r1(ref.x)}" y="${r1(ref.y)}" width="${r1(ref.w)}" height="${r1(ref.h)}" fill="none" stroke="#5df0cf" stroke-dasharray="8 6"/>`;
+    return references().map((ref) => {
+      if (!ref.visible) return '';
+      const url = refBlobs.get(ref.id);
+      const cx = ref.w / 2;
+      const cy = ref.h / 2;
+      const framed = !url || (tool === 'reference' && ref.id === refId);
+      return `<g transform="translate(${r1(ref.x + cx)} ${r1(ref.y + cy)}) rotate(${r1(ref.rotation)}) translate(${r1(-cx)} ${r1(-cy)})">
+        ${url ? `<image href="${url}" x="0" y="0" width="${r1(ref.w)}" height="${r1(ref.h)}" opacity="${ref.opacity}" preserveAspectRatio="none"/>` : ''}
+        ${framed ? `<rect x="0" y="0" width="${r1(ref.w)}" height="${r1(ref.h)}" fill="none" stroke="#5df0cf" stroke-width="${r1(1.5 / Math.max(view.z, 0.05))}" stroke-dasharray="8 6"/>` : ''}
+      </g>`;
+    }).join('');
+  }
+
+  /** The list of reference images, top one first, each with a box to show or hide it. */
+  function renderReferenceList() {
+    const list = $('drawRefList');
+    if (!list) return;
+    list.textContent = '';
+    const items = references().slice().reverse();
+    if (!items.length) {
+      const none = document.createElement('p');
+      none.textContent = 'None yet. Add a drone photo, a site plan or a sketch to trace over.';
+      list.append(none);
+      return;
     }
-    const cx = ref.w / 2;
-    const cy = ref.h / 2;
-    return `<g transform="translate(${r1(ref.x + cx)} ${r1(ref.y + cy)}) rotate(${r1(ref.rotation)}) translate(${r1(-cx)} ${r1(-cy)})">
-      <image href="${blobUrl}" x="0" y="0" width="${r1(ref.w)}" height="${r1(ref.h)}" opacity="${ref.opacity}" preserveAspectRatio="none"/>
-    </g>`;
+    items.forEach((ref) => {
+      const row = document.createElement('div');
+      row.className = `drawRef${tool === 'reference' && ref.id === refId ? ' is-active' : ''}`;
+      const show = document.createElement('input');
+      show.type = 'checkbox';
+      show.checked = ref.visible;
+      show.dataset.refShow = ref.id;
+      show.title = ref.visible ? 'Hide this image' : 'Show this image';
+      show.setAttribute('aria-label', `Show ${ref.name}`);
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.dataset.refPick = ref.id;
+      pick.title = 'Line this image up';
+      pick.textContent = `${ref.name}${ref.locked ? ' · locked' : ''}`;
+      row.append(show, pick);
+      list.append(row);
+    });
   }
 
   function sceneMarkup(drawing, { reference = false, editor = false } = {}) {
@@ -918,6 +963,10 @@ const ParkDraw = (() => {
     stage?.classList.toggle('is-path', tool === 'path');
     stage?.classList.toggle('is-stamp', tool === 'stamp');
     stage?.classList.toggle('is-ref', tool === 'reference');
+    renderReferenceList();
+    const lining = activeReference();
+    $('drawRefSettings').hidden = !lining;
+    $('drawRefNone').hidden = Boolean(lining);
 
     const selected = selectedFeature();
     const showPath = tool === 'path' || selected?.type === 'path';
@@ -948,7 +997,8 @@ const ParkDraw = (() => {
       let hintKey = tool;
       if (tool === 'select' && selected?.type === 'path') hintKey = selected.style === 'wall' ? 'wallOpen' : yard ? 'lot' : 'points';
       else if (tool === 'path' && HINTS[style]) hintKey = style;
-      hint.innerHTML = `<strong>${tool === 'reference' ? 'Line up the photo.' : 'Draw what the photo can’t show.'}</strong>${HINTS[hintKey] || ''}`;
+      if (tool === 'reference' && !lining) hintKey = 'noReference';
+      hint.innerHTML = `<strong>${tool === 'reference' ? 'Line up the image.' : 'Draw what the photo can’t show.'}</strong>${HINTS[hintKey] || ''}`;
     }
 
     const list = $('drawFeatureList');
@@ -986,11 +1036,13 @@ const ParkDraw = (() => {
       $('drawStampRotation').value = String(selected.rotation);
       if (selected.kind === 'hut') $('drawStampLook').value = HUT_LOOK_LABEL[selected.look] ? selected.look : '';
     }
-    if (doc.reference) {
-      $('drawRefOpacity').value = String(doc.reference.opacity);
-      $('drawRefWidth').value = String(Math.round(doc.reference.w));
-      $('drawRefRotation').value = String(Math.round(doc.reference.rotation));
-      $('drawRefLock').checked = Boolean(doc.reference.locked);
+    const lining = activeReference();
+    if (lining) {
+      $('drawRefName').value = lining.name;
+      $('drawRefOpacity').value = String(lining.opacity);
+      $('drawRefWidth').value = String(Math.round(lining.w));
+      $('drawRefRotation').value = String(Math.round(lining.rotation));
+      $('drawRefLock').checked = Boolean(lining.locked);
     }
     syncing = false;
   }
@@ -1113,6 +1165,8 @@ const ParkDraw = (() => {
     render();
     updateChrome();
     scheduleSave();
+    // Undoing may have switched a reference image back on.
+    showReferences();
   }
 
   function scaleAll(sx, sy) {
@@ -1127,12 +1181,12 @@ const ParkDraw = (() => {
         });
       }
     });
-    if (doc.reference) {
-      doc.reference.x *= sx;
-      doc.reference.y *= sy;
-      doc.reference.w *= sx;
-      doc.reference.h *= sy;
-    }
+    references().forEach((ref) => {
+      ref.x *= sx;
+      ref.y *= sy;
+      ref.w *= sx;
+      ref.h *= sy;
+    });
   }
 
   function applySize() {
@@ -1156,15 +1210,33 @@ const ParkDraw = (() => {
     fittedFor = currentId;
   }
 
-  async function loadReference(id) {
-    if (blobUrl) URL.revokeObjectURL(blobUrl);
-    blobUrl = null;
-    if (!doc?.reference) return;
-    const res = await fetch(doc.reference.url, {
-      headers: { Authorization: `Bearer ${deps.getToken()}` },
-    });
-    if (currentId !== id || !res.ok) return;
-    blobUrl = URL.createObjectURL(await res.blob());
+  /** Lets go of every reference picture, when another park is opened. */
+  function dropReferences() {
+    refBlobs.forEach((url) => URL.revokeObjectURL(url));
+    refBlobs = new Map();
+  }
+
+  /**
+   * Fetches the pictures for the reference images that are switched on and not
+   * here yet. A hidden image costs nothing until it is shown.
+   */
+  async function loadReferences(id) {
+    const wanted = references().filter((ref) => ref.visible && !refBlobs.has(ref.id));
+    await Promise.all(wanted.map(async (ref) => {
+      const res = await fetch(ref.url, { headers: { Authorization: `Bearer ${deps.getToken()}` } });
+      if (currentId !== id || !res.ok) return;
+      const url = URL.createObjectURL(await res.blob());
+      if (currentId !== id || refBlobs.has(ref.id)) URL.revokeObjectURL(url);
+      else refBlobs.set(ref.id, url);
+    }));
+  }
+
+  /** Shows any picture that has just been switched on, once it arrives. */
+  function showReferences() {
+    const id = currentId;
+    loadReferences(id).then(() => {
+      if (currentId === id) render();
+    }).catch(() => deps?.toast('Couldn’t load that reference image.', true));
   }
 
   function ensureBase() {
@@ -1194,8 +1266,10 @@ const ParkDraw = (() => {
     const body = await deps.api(`/locations/${id}/map`);
     if (currentId !== id) return;
     doc = body.document;
+    dropReferences();
+    refId = topReference()?.id || null;
     ensureBase();
-    await loadReference(id);
+    await loadReferences(id);
     if (currentId !== id) return;
     syncInputs();
     render();
@@ -1252,22 +1326,27 @@ const ParkDraw = (() => {
     return body;
   }
 
+  /** Adds a picture as a new reference image on top of the others, fitted to the canvas. */
   async function importReference(file) {
     if (!currentId || !doc) return;
     await flush();
     const type = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file.type : 'image/jpeg';
-    const body = await postBinary(`/locations/${currentId}/map/reference`, file, type);
-    if (!body?.document) throw new Error('bad_reference');
+    const name = String(file.name || '').replace(/\.[A-Za-z0-9]+$/, '').slice(0, 60);
+    const body = await postBinary(`/locations/${currentId}/map/references?name=${encodeURIComponent(name)}`, file, type);
+    if (!body?.document || !body.added) throw new Error('bad_reference');
     doc = body.document;
-    await loadReference(currentId);
-    const dims = await measure(blobUrl);
+    // What came before can no longer be undone into: the list of images has changed.
+    undo = [];
+    refId = body.added;
+    await loadReferences(currentId);
+    const added = activeReference();
+    if (!added) throw new Error('bad_reference');
+    const dims = await measure(refBlobs.get(added.id));
     const placed = contain(dims.w, dims.h, doc.width, doc.height);
-    snapshot();
-    doc.reference.x = placed.x;
-    doc.reference.y = placed.y;
-    doc.reference.w = placed.w;
-    doc.reference.h = placed.h;
-    doc.reference.opacity = num(doc.reference.opacity, 0.55);
+    added.x = placed.x;
+    added.y = placed.y;
+    added.w = placed.w;
+    added.h = placed.h;
     rev += 1;
     syncInputs();
     render();
@@ -1276,15 +1355,21 @@ const ParkDraw = (() => {
     setTool('reference');
   }
 
+  /** Removes the reference image being lined up, and its picture, for good. */
   async function removeReference() {
-    if (!currentId || !doc?.reference) return;
+    const gone = activeReference();
+    if (!currentId || !gone) return;
+    if (!window.confirm(`Remove “${gone.name}”? Its picture is deleted from the server. To put it away for now, untick it instead.`)) return;
     await flush();
     clearTimeout(saveTimer);
     rev += 1;
-    const body = await deps.api(`/locations/${currentId}/map/reference`, { method: 'DELETE' });
+    const body = await deps.api(`/locations/${currentId}/map/references/${gone.id}`, { method: 'DELETE' });
     doc = body.document;
-    if (blobUrl) URL.revokeObjectURL(blobUrl);
-    blobUrl = null;
+    undo = [];
+    const url = refBlobs.get(gone.id);
+    if (url) URL.revokeObjectURL(url);
+    refBlobs.delete(gone.id);
+    refId = topReference()?.id || null;
     syncInputs();
     render();
     updateChrome();
@@ -1353,8 +1438,8 @@ const ParkDraw = (() => {
   async function publish() {
     if (!doc || !currentId) return;
     const ok = window.confirm(doc.skin?.active && window.ParkSkin
-      ? 'Publish this drawing with the look from the Skin tab to every season at this park? The drone photo stays off the guest map.'
-      : 'Publish this picture to every season at this park? The drone photo stays off the guest map.');
+      ? 'Publish this drawing with the look from the Skin tab to every season at this park? Reference images stay off the guest map.'
+      : 'Publish this picture to every season at this park? Reference images stay off the guest map.');
     if (!ok) return;
     const button = $('drawPublish');
     button.disabled = true;
@@ -1424,9 +1509,10 @@ const ParkDraw = (() => {
       return;
     }
     if (tool === 'reference') {
-      if (!doc.reference || doc.reference.locked) return;
+      const lining = activeReference();
+      if (!lining || lining.locked || !lining.visible) return;
       snapshot();
-      pointer = { mode: 'ref', x0: world.x, y0: world.y, sx: event.clientX, sy: event.clientY, ox: doc.reference.x, oy: doc.reference.y, moved: false };
+      pointer = { mode: 'ref', x0: world.x, y0: world.y, sx: event.clientX, sy: event.clientY, ox: lining.x, oy: lining.y, moved: false };
       return;
     }
     if (tool === 'stamp') {
@@ -1501,9 +1587,11 @@ const ParkDraw = (() => {
     const screenDx = event.clientX - (pointer.sx ?? event.clientX);
     const screenDy = event.clientY - (pointer.sy ?? event.clientY);
     if (Math.hypot(screenDx, screenDy) > 4) pointer.moved = true;
-    if (pointer.mode === 'ref' && doc.reference) {
-      doc.reference.x = pointer.ox + dx;
-      doc.reference.y = pointer.oy + dy;
+    if (pointer.mode === 'ref') {
+      const lining = activeReference();
+      if (!lining) return;
+      lining.x = pointer.ox + dx;
+      lining.y = pointer.oy + dy;
       rev += 1;
       render();
       return;
@@ -1665,13 +1753,52 @@ const ParkDraw = (() => {
       if (!file) return;
       try {
         await importReference(file);
-        deps?.toast('Photo added. Drag it into place, then lock it.');
-      } catch {
-        deps?.toast('Couldn’t import that photo.', true);
+        deps?.toast('Reference image added. Drag it into place, then lock it.');
+      } catch (err) {
+        deps?.toast(err.message === 'too_many' ? 'That is the most reference images a park can hold. Remove one first.' : 'Couldn’t add that image.', true);
       }
     });
     $('drawRefClear').addEventListener('click', () => {
-      removeReference().catch(() => deps?.toast('Couldn’t remove the photo.', true));
+      removeReference().catch(() => deps?.toast('Couldn’t remove that image.', true));
+    });
+    $('drawRefList').addEventListener('change', (event) => {
+      const id = event.target.dataset?.refShow;
+      const ref = references().find((item) => item.id === id);
+      if (!ref) return;
+      const visible = event.target.checked;
+      edit(() => { ref.visible = visible; });
+      if (visible) showReferences();
+    });
+    $('drawRefList').addEventListener('click', (event) => {
+      const id = event.target.closest?.('[data-ref-pick]')?.dataset.refPick;
+      const ref = references().find((item) => item.id === id);
+      if (!ref) return;
+      // Picking an image is asking to line it up, so it shows itself if it was hidden.
+      refId = ref.id;
+      if (!ref.visible) {
+        edit(() => { ref.visible = true; });
+        showReferences();
+      }
+      setTool('reference');
+      syncInputs();
+      render();
+    });
+    $('drawRefName').addEventListener('change', () => {
+      const lining = activeReference();
+      if (syncing || !lining) return;
+      const name = $('drawRefName').value.replace(/[<>]/g, '').trim().slice(0, 60);
+      if (!name) {
+        $('drawRefName').value = lining.name;
+        return;
+      }
+      edit(() => { lining.name = name; });
+    });
+    $('drawRefFront').addEventListener('click', () => {
+      const lining = activeReference();
+      if (!lining) return;
+      edit(() => {
+        doc.references = [...references().filter((ref) => ref.id !== lining.id), lining];
+      });
     });
     $('drawPathStyle').addEventListener('change', () => {
       if (syncing) return;
@@ -1779,33 +1906,37 @@ const ParkDraw = (() => {
       });
     });
     $('drawRefOpacity').addEventListener('pointerdown', () => {
-      if (doc?.reference) snapshot();
+      if (activeReference()) snapshot();
     });
     $('drawRefOpacity').addEventListener('input', () => {
-      if (syncing || !doc?.reference) return;
-      doc.reference.opacity = clamp(num($('drawRefOpacity').value, 0.55), 0, 1);
+      const lining = activeReference();
+      if (syncing || !lining) return;
+      lining.opacity = clamp(num($('drawRefOpacity').value, 0.55), 0, 1);
       rev += 1;
       render();
     });
     $('drawRefOpacity').addEventListener('change', scheduleSave);
     $('drawRefWidth').addEventListener('change', () => {
-      if (syncing || !doc?.reference) return;
-      const aspect = doc.reference.h / doc.reference.w || 1;
-      const width = clamp(num($('drawRefWidth').value, doc.reference.w), 10, 20000);
+      const lining = activeReference();
+      if (syncing || !lining) return;
+      const aspect = lining.h / lining.w || 1;
+      const width = clamp(num($('drawRefWidth').value, lining.w), 10, 20000);
       edit(() => {
-        doc.reference.w = width;
-        doc.reference.h = width * aspect;
+        lining.w = width;
+        lining.h = width * aspect;
       });
     });
     $('drawRefRotation').addEventListener('change', () => {
-      if (syncing || !doc?.reference) return;
+      const lining = activeReference();
+      if (syncing || !lining) return;
       const rotation = num($('drawRefRotation').value, 0);
-      edit(() => { doc.reference.rotation = rotation; });
+      edit(() => { lining.rotation = rotation; });
     });
     $('drawRefLock').addEventListener('change', () => {
-      if (syncing || !doc?.reference) return;
+      const lining = activeReference();
+      if (syncing || !lining) return;
       const locked = $('drawRefLock').checked;
-      edit(() => { doc.reference.locked = locked; });
+      edit(() => { lining.locked = locked; });
     });
 
     stage.addEventListener('pointerdown', onPointerDown);
