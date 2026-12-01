@@ -4,8 +4,9 @@
  * Each person signs in under their own name and password. A role says what
  * they may do:
  *
- *   editor     everything in the admin except the two things below
- *   publisher  also puts a map live to guests
+ *   editor     draws maps of their own and looks at everything else
+ *   publisher  also changes what guests see: markers, trails, journey
+ *              stations, season text and settings, and puts a map live
  *   owner      also adds and removes users
  *
  * Putting a map live asks for more than being signed in. A publisher types
@@ -74,6 +75,39 @@ function describe(row) {
 }
 
 const canPublish = (user) => Boolean(user) && (user.role === 'owner' || user.role === 'publisher');
+
+/**
+ * What an editor may change: their own account, and maps. Everything else an
+ * editor sends that changes something is refused. This is a list of what is
+ * allowed, not of what is refused, so a route added later is closed to
+ * editors until it is put here.
+ */
+const ID = '[^/]+';
+const EDITOR_MAY = [
+  ['POST', '/logout'],
+  ['PUT', '/me/password'],
+  // These answer an editor themselves, with the reason that fits.
+  ['POST', '/publish-ticket'],
+  ['*', '/users(/.*)?'],
+  // Maps. Whose map it is, and so whether this person may change it, is checked by the map itself.
+  ['POST', `/locations/${ID}/maps`],
+  ['PATCH', `/locations/${ID}/maps/${ID}`],
+  ['DELETE', `/locations/${ID}/maps/${ID}`],
+  ['PUT', `/locations/${ID}/map`],
+  ['PUT', `/locations/${ID}/map/skin`],
+  // Reference images are traced over, and guests never see them.
+  ['POST', `/locations/${ID}/map/references`],
+  ['DELETE', `/locations/${ID}/map/references/${ID}`],
+  // Opening a kept drawing as a map of your own, and the small preview of a kept picture.
+  ['POST', `/locations/${ID}/map/history/${ID}/open`],
+  ['POST', `/locations/${ID}/map/history/${ID}/thumb`],
+].map(([method, path]) => [method, new RegExp(`^${path}$`)]);
+
+function editorMay(method, path) {
+  const verb = String(method || '').toUpperCase();
+  if (verb === 'GET' || verb === 'HEAD') return true;
+  return EDITOR_MAY.some(([allowed, pattern]) => (allowed === '*' || allowed === verb) && pattern.test(String(path || '')));
+}
 const canManageUsers = (user) => Boolean(user) && user.role === 'owner';
 
 /** What a signed-in person is, and what they may do. */
@@ -84,6 +118,7 @@ function whoAmI(user) {
     name: user.name,
     role: user.role,
     recovery: Boolean(user.recovery),
+    // `publish` covers everything guests see, not only the map picture.
     can: { publish: canPublish(user), users: canManageUsers(user) },
   };
 }
@@ -385,6 +420,12 @@ async function requireAdmin(req, res, next) {
   }
 }
 
+/** Every admin route: an editor may look at anything, and change only what EDITOR_MAY lists. */
+function guardEditors(req, res, next) {
+  if (canPublish(req.user) || editorMay(req.method, req.path)) return next();
+  return res.status(403).json({ error: 'not_publisher' });
+}
+
 function requireOwner(req, res, next) {
   if (canManageUsers(req.user)) return next();
   return res.status(403).json({ error: 'not_owner' });
@@ -415,6 +456,8 @@ module.exports = {
   issueTicket,
   useTicket,
   requireAdmin,
+  guardEditors,
+  editorMay,
   requireOwner,
   requireTicket,
   resetTries,

@@ -11,6 +11,11 @@ const AdminUsers = (() => {
   const $ = (id) => document.getElementById(id);
   const ROLE_LABEL = { owner: 'Owner', publisher: 'Publisher', editor: 'Editor' };
   const ROLE_AS = { owner: 'an owner', publisher: 'a publisher', editor: 'an editor' };
+  const ROLE_CAN = {
+    owner: 'Changes anything, and adds and removes users.',
+    publisher: 'Changes what guests see, and puts maps live.',
+    editor: 'Draws maps of their own. Looks at everything else.',
+  };
   const escapeHtml = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -42,7 +47,7 @@ const AdminUsers = (() => {
       return `<tr data-user="${escapeHtml(user.id)}">
         <td class="name">${escapeHtml(user.name)}${self ? ' <span class="tag">You</span>' : ''}</td>
         <td class="mono">${escapeHtml(user.username)}</td>
-        <td><select data-role${self ? ' disabled title="Another owner can change your role"' : ''}>${roles}</select></td>
+        <td><select data-role${self ? ' disabled title="Another owner can change your role"' : ''}>${roles}</select><p class="userRole__can">${ROLE_CAN[user.role] || ''}</p></td>
         <td><label class="check"><input type="checkbox" data-active${user.active ? ' checked' : ''}${self ? ' disabled' : ''}><span>${user.active ? 'Yes' : 'Switched off'}</span></label></td>
         <td class="userActions">
           <button class="ghostButton" type="button" data-reset>Set password</button>

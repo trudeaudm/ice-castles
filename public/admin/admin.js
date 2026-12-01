@@ -28,6 +28,13 @@ const escapeHtml = (value) =>
 let token = sessionStorage.getItem(KEY) || '';
 // Who is signed in: { name, username, role, recovery, can: { publish, users } }.
 let me = null;
+
+// Whether this person may change what guests see: markers, trails, the journey, settings.
+// An editor may not. They look, and draw maps of their own.
+const canChangeGuests = () => Boolean(me?.can?.publish);
+// When the server last turned a change away because this person may not make it.
+let refusedAt = 0;
+const REFUSED = 'Only publishers and owners can change what guests see.';
 let state = { settings: {}, pois: [], hunts: [], touchpoints: [], tree: [], adventure: null };
 let stats = { perPoi: [], perHunt: [], guests: 0, scans: 0 };
 let selectedId = null;
@@ -71,7 +78,12 @@ async function api(path, options = {}) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    // The status and the whole answer go with the error: a refused publish PIN says how many tries are left.
+    if (res.status === 403 && body.error === 'not_publisher' && path !== '/publish-ticket') {
+      // This person's role may have changed since they signed in. Catch the page up.
+      refusedAt = Date.now();
+      refreshRole();
+    }
+    // The status and the whole answer go with the error: a refused password says how many tries are left.
     throw Object.assign(new Error(body.error || `http_${res.status}`), { status: res.status, body });
   }
   return res.json();
@@ -79,6 +91,8 @@ async function api(path, options = {}) {
 
 let toastTimer = null;
 function toast(message, bad = false) {
+  // A change the server just refused for want of a role says so, whatever the caller thought went wrong.
+  if (bad && Date.now() - refusedAt < 2000) message = REFUSED;
   const node = el('toast');
   node.textContent = message;
   node.classList.toggle('is-bad', bad);
@@ -136,6 +150,40 @@ function signOut() {
   el('shell').hidden = true;
   el('gate').hidden = false;
 }
+/**
+ * Shows the page as this person may use it. An editor sees everything guests
+ * see, with every way of changing it locked or put away.
+ */
+function applyRole() {
+  const viewer = !canChangeGuests();
+  document.body.classList.toggle('is-viewOnly', viewer);
+  // The forms that stay on the page lock and unlock with the role. Lists drawn afresh lock as they are drawn.
+  ['poiForm', 'settingsForm'].forEach((id) => {
+    el(id)?.querySelectorAll('input, select, textarea').forEach((field) => { field.disabled = viewer; });
+  });
+  window.AdminUsers?.showMe();
+}
+
+/** Locks every field under `root` for someone who may only look. */
+function lockForViewer(root) {
+  if (!root || canChangeGuests()) return;
+  root.querySelectorAll('input, select, textarea').forEach((field) => { field.disabled = true; });
+}
+
+/** The server refused a change: this person's role may have changed. */
+async function refreshRole() {
+  try {
+    me = await api('/me');
+  } catch {
+    return;
+  }
+  applyRole();
+  if (map) renderMarkers();
+  renderHunts();
+  renderTouchpoints();
+  renderTable();
+}
+
 el('signOut').addEventListener('click', () => {
   // The server forgets the session too, so the token is no use to anyone who finds it.
   const leaving = token;
@@ -249,6 +297,8 @@ function initMap() {
   // Core handlers first. If the grid block below throws (e.g. ParkGrid missing
   // because a stale cached shell omitted grid.js), marker placement still works.
   map.on('click', async (event) => {
+    // Someone who may only look clicks the map to look, not to add.
+    if (!canChangeGuests()) return;
     const { x, y } = fromLatLng(event.latlng);
     if (!adventureId()) return toast('Pick an adventure first.', true);
     try {
@@ -318,7 +368,8 @@ function renderMarkers() {
   state.pois.forEach((poi) => {
     const marker = L.marker(toLatLng(poi.x, poi.y), {
       icon: markerIcon(poi),
-      draggable: true,
+      // Guests see a marker move the moment it is dropped, so only someone who may change what guests see can drag one.
+      draggable: canChangeGuests(),
       autoPan: true,
       bubblingMouseEvents: false,
     }).addTo(map);
@@ -330,6 +381,7 @@ function renderMarkers() {
 
     marker.on('dragend', async () => {
       const { x, y } = fromLatLng(marker.getLatLng());
+      const was = { x: poi.x, y: poi.y };
       poi.x = x;
       poi.y = y;
       try {
@@ -338,6 +390,10 @@ function renderMarkers() {
         if (poi.id === selectedId) fillForm(poi);
         renderTable();
       } catch {
+        // The move did not happen, so the marker goes back to where guests still see it.
+        poi.x = was.x;
+        poi.y = was.y;
+        if (markers.get(poi.id) === marker) marker.setLatLng(toLatLng(was.x, was.y));
         toast('Couldn’t save that position.', true);
       }
     });
@@ -384,6 +440,7 @@ function fillForm(poi) {
   el('qrPngLink').href = qrPng;
   el('qrPngLink').download = `${poi.scan_code || 'marker'}-qr.png`;
   el('qrPngCopy').dataset.copyQr = qrPng;
+  lockForViewer(form);
 }
 
 el('poiForm').marker.addEventListener('change', syncMarkerPreview);
@@ -460,8 +517,8 @@ function renderTable() {
       <td><span class="pill ${poi.published ? 'pill--on' : 'pill--off'}">${poi.published ? 'Live' : 'Draft'}</span></td>
       <td class="mono muted">${scanCountFor(poi.id)}</td>
       <td><div class="rowActions">
-        <button class="iconButton" data-edit="${escapeHtml(poi.id)}" type="button">Edit on map</button>
-        <button class="iconButton" data-roll="${escapeHtml(poi.id)}" type="button">Roll code</button>
+        <button class="iconButton" data-edit="${escapeHtml(poi.id)}" type="button">${canChangeGuests() ? 'Edit on map' : 'Show on map'}</button>
+        <button class="iconButton guestEdit" data-roll="${escapeHtml(poi.id)}" type="button">Roll code</button>
       </div></td>
     </tr>`).join('');
 }
@@ -542,8 +599,8 @@ function renderHunts() {
             <p class="stopRow__name">${escapeHtml(poi ? poi.name : 'Missing marker')}</p>
             <p class="stopRow__hint">${escapeHtml(stop.token_name)} · ${escapeHtml(type)}</p>
           </div>
-          <button class="iconButton" data-edit-stop="${escapeHtml(stop.id)}" type="button">Edit</button>
-          <button class="iconButton" data-del-stop="${escapeHtml(stop.id)}" type="button">Remove</button>
+          <button class="iconButton guestEdit" data-edit-stop="${escapeHtml(stop.id)}" type="button">Edit</button>
+          <button class="iconButton guestEdit" data-del-stop="${escapeHtml(stop.id)}" type="button">Remove</button>
         </div>`;
     }).join('');
 
@@ -556,8 +613,8 @@ function renderHunts() {
               ${hunt.active ? 'live' : 'paused'} · reward code ${escapeHtml(hunt.reward_code || '—')}</p>
           </div>
           <div class="huntCard__actions">
-            <button class="iconButton" data-toggle-hunt="${escapeHtml(hunt.id)}" type="button">${hunt.active ? 'Pause' : 'Go live'}</button>
-            <button class="dangerButton" data-del-hunt="${escapeHtml(hunt.id)}" type="button">Delete</button>
+            <button class="iconButton guestEdit" data-toggle-hunt="${escapeHtml(hunt.id)}" type="button">${hunt.active ? 'Pause' : 'Go live'}</button>
+            <button class="dangerButton guestEdit" data-del-hunt="${escapeHtml(hunt.id)}" type="button">Delete</button>
           </div>
         </div>
 
@@ -569,13 +626,13 @@ function renderHunts() {
             <label>Reward name<input name="reward_title" value="${escapeHtml(hunt.reward_title || '')}" maxlength="120"></label>
             <label>How to claim it<textarea name="reward_body" rows="2" maxlength="1000">${escapeHtml(hunt.reward_body || '')}</textarea></label>
             <label>Redeem code shown to guests<input name="reward_code" value="${escapeHtml(hunt.reward_code || '')}" maxlength="40"></label>
-            <div class="form__foot"><button class="primaryButton" type="submit">Save trail</button></div>
+            <div class="form__foot guestEdit"><button class="primaryButton" type="submit">Save trail</button></div>
           </form>
 
           <div>
             <p class="subLabel">Stops in order</p>
             ${stops || '<p class="pane__note">No stops yet.</p>'}
-            <div class="addStop">
+            <div class="addStop guestEdit">
               <select data-add-stop-select="${escapeHtml(hunt.id)}">
                 <option value="">Add a stop…</option>
                 ${available.map((poi) => `<option value="${escapeHtml(poi.id)}">${escapeHtml(poi.name)}</option>`).join('')}
@@ -586,6 +643,7 @@ function renderHunts() {
         </div>
       </article>`;
   }).join('');
+  lockForViewer(list);
 }
 
 el('addHuntButton').addEventListener('click', async () => {
@@ -781,7 +839,7 @@ function recordingField(tp, kind, label, url) {
     </label>
     <p class="fieldHint">MP3 or M4A. Guests hear this when they tap Listen.</p>
     ${url ? `<audio controls preload="none" src="${escapeHtml(url)}"></audio>
-      <button class="ghostButton" type="button" data-clear-audio="${kind}" data-touch="${escapeHtml(tp.id)}">Remove recording</button>` : ''}
+      <button class="ghostButton guestEdit" type="button" data-clear-audio="${kind}" data-touch="${escapeHtml(tp.id)}">Remove recording</button>` : ''}
   </div>`;
 }
 
@@ -793,7 +851,7 @@ function paintRecording(form, kind, url, touchId) {
   if (input) input.value = '';
   if (!url) return;
   slot.insertAdjacentHTML('beforeend', `<audio controls preload="none" src="${escapeHtml(url)}"></audio>
-    <button class="ghostButton" type="button" data-clear-audio="${kind}" data-touch="${escapeHtml(touchId)}">Remove recording</button>`);
+    <button class="ghostButton guestEdit" type="button" data-clear-audio="${kind}" data-touch="${escapeHtml(touchId)}">Remove recording</button>`);
 }
 
 function renderTouchpoints() {
@@ -812,7 +870,7 @@ function renderTouchpoints() {
           <h3 class="huntCard__title">${escapeHtml(tp.title)}</h3>
           <p class="huntCard__meta">${escapeHtml(tp.type)} · ${escapeHtml(tp.slug)}${poi ? ` · ${escapeHtml(poi.name)}` : ''}</p>
         </div>
-        ${tp.slug_locked ? '' : `<button class="dangerButton" data-del-touch="${escapeHtml(tp.id)}" type="button">Delete</button>`}
+        ${tp.slug_locked ? '' : `<button class="dangerButton guestEdit" data-del-touch="${escapeHtml(tp.id)}" type="button">Delete</button>`}
       </div>
       <form class="form" data-touch-form="${escapeHtml(tp.id)}">
         <div class="form__row">
@@ -852,10 +910,11 @@ function renderTouchpoints() {
           </select>
         </label>
         <label class="check"><input type="checkbox" name="published"${tp.published ? ' checked' : ''}${tp.slug_locked ? ' disabled' : ''}><span>${tp.slug_locked ? 'On the printed banner' : 'Visible to guests'}</span></label>
-        <div class="form__foot"><button class="primaryButton" type="submit">Save</button></div>
+        <div class="form__foot guestEdit"><button class="primaryButton" type="submit">Save</button></div>
       </form>
     </article>`;
   }).join('');
+  lockForViewer(list);
 }
 
 el('addTouchButton')?.addEventListener('click', async () => {
@@ -1043,6 +1102,7 @@ function fillSettings() {
   Object.entries(state.settings).forEach(([key, value]) => {
     if (form.elements[key]) form.elements[key].value = value ?? '';
   });
+  lockForViewer(form);
 }
 
 el('settingsForm').addEventListener('submit', async (event) => {
@@ -1218,7 +1278,8 @@ el('newAdventure').addEventListener('click', async () => {
 async function start() {
   // A page reloaded with a session still has to learn who it belongs to.
   if (!me) me = await api('/me');
-  window.AdminUsers?.showMe();
+  // Before anything is drawn, so markers and forms come out locked or not as they should.
+  applyRole();
   const preferred = sessionStorage.getItem('ic.admin.adventure') || '';
   const q = preferred ? `?adventure_id=${encodeURIComponent(preferred)}` : '';
   const data = await api(`/state${q}`);
