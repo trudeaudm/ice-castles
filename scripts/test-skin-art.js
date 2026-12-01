@@ -12,7 +12,7 @@ const drawing = require('../server/bundled-maps/nh/document.json');
 const STAMP_SIZE = {
   fir1: [71.6, 88], fir2: [74.3, 72], fir3: [41.4, 52], hut: [100, 97.9], lamp: [62.2, 78],
   tower: [62.8, 110], tower2: [51.9, 110], turret: [96, 83.3], keep: [168, 150], wall: [110, 68.9],
-  sleigh: [120, 70], firepit: [60, 56],
+  sleigh: [120, 70], firepit: [60, 56], fountain: [90, 84], throne: [74, 92],
 };
 
 // Stand-ins for the Draw tab's geometry, which only loads in a browser.
@@ -189,6 +189,12 @@ const odd = {
     { id: 'sl', type: 'stamp', kind: 'sleigh', x: 200, y: 400, rotation: 0, scale: 0.4 },
     { id: 'sl2', type: 'stamp', kind: 'sleigh', x: 260, y: 400, rotation: 180, scale: 2 },
     { id: 'fp', type: 'stamp', kind: 'firepit', x: 320, y: 420, rotation: 0, scale: 0.36 },
+    { id: 'fo', type: 'stamp', kind: 'fountain', x: 400, y: 400, rotation: 0, scale: 0.5 },
+    { id: 'fo2', type: 'stamp', kind: 'fountain', x: 470, y: 400, rotation: 40, scale: 0.04 },
+    { id: 'fo3', type: 'stamp', kind: 'fountain', x: 700, y: 360, rotation: 0, scale: 3 },
+    { id: 'th', type: 'stamp', kind: 'throne', x: 540, y: 420, rotation: 0, scale: 0.5 },
+    { id: 'th2', type: 'stamp', kind: 'throne', x: 590, y: 420, rotation: 270, scale: 0.04 },
+    { id: 'th3', type: 'stamp', kind: 'throne', x: 900, y: 420, rotation: 0, scale: 3 },
     { id: 's', type: 'path', style: 'snow', width: 4, points: [{ x: 600, y: 600 }, { x: 600, y: 600 }, { x: 760, y: 610 }] },
     ...[0.2, 0.5, 0.9, 1.4, 3].map((scale, i) => ({ id: `h${i}`, type: 'stamp', kind: 'hut', x: 150 + i * 150, y: 620, rotation: 0, scale })),
   ],
@@ -196,6 +202,22 @@ const odd = {
 const oddPainted = paint(odd, SKIN);
 sound(oddPainted, 'odd pieces');
 assert.ok(oddPainted.scene.includes('scale(-1 1)'), 'a sleigh turned half round faces left');
+// A fountain is ice from the castle, water thrown into a basin, and a glow.
+const dry = paint({ ...odd, features: odd.features.filter((f) => f.kind !== 'fountain') }, SKIN);
+assert.ok(count(oddPainted.scene, 'url(#skTop') > count(dry.scene, 'url(#skTop'), 'a fountain adds ice of its own');
+assert.ok(oddPainted.flat.length > dry.flat.length, 'a fountain has a basin of water');
+sound(paint(odd, { ...SKIN, castleLights: 'off', shadows: 0, castleGlow: 0 }), 'a fountain with the lights off');
+// A throne is ice too, with a seat to sit on, and a cushion only on a resort-style map.
+const unseated = paint({ ...odd, features: odd.features.filter((f) => f.kind !== 'throne') }, SKIN);
+assert.ok(oddPainted.scene.length > unseated.scene.length + 2000, 'a throne is painted');
+assert.ok(count(oddPainted.scene, 'url(#skIce') > count(unseated.scene, 'url(#skIce') + 6, 'a throne is carved from the castle ice');
+const CUSHIONS = ['#c23a4b', '#8a4fc9', '#2f6fd0', '#c9962b'];
+const cushions = (skin) => {
+  const scene = paint(odd, skin).scene;
+  return CUSHIONS.reduce((n, color) => n + count(scene, `fill="${color}"`), 0);
+};
+assert.strictEqual(cushions({ ...SKIN, resort: 0.6 }), 3, 'each throne has a cushion on a resort-style map');
+assert.strictEqual(cushions({ ...SKIN, resort: 0 }), 0, 'and none on a plain one');
 // A parking lot is painted, and never as rows of cars: each look leaves its own mark.
 assert.ok(count(oddPainted.defs, '<clipPath id="skLot') >= 3, 'each parking lot is painted');
 assert.ok(oddPainted.defs.includes('skPond'), 'one lot is a frozen pond');
@@ -250,7 +272,7 @@ assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', undefined, un
 
 // The server keeps the newer pieces: tubing hills, sleighs and fire pits.
 const attractions = normalizeDocument({ features: odd.features }, 'test-location').features;
-['u', 'u3', 'sl', 'sl2', 'fp', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
 const looks = Object.fromEntries(attractions.map((f) => [f.id, f.look]));
 assert.strictEqual(looks.s3, 'single-covered', 'a slide keeps its kind');
 assert.strictEqual(looks.p2, 'pond', 'a parking lot keeps what it is painted as');

@@ -17,11 +17,15 @@ const ParkDraw = (() => {
     ['wall', 'Wall'],
     ['sleigh', 'Sleigh'],
     ['firepit', 'Fire pit'],
+    ['fountain', 'Fountain'],
+    ['throne', 'Ice throne'],
   ];
   // What to know about a stamp that is more than a picture.
   const STAMP_TIP = {
     sleigh: 'A horse and sleigh. Rotation 180 turns it to face left. Put a Hut beside it for the station.',
     firepit: 'A fire pit with log benches. It glows in the Skin tab.',
+    fountain: 'An ice fountain. In the Skin tab it throws water into a basin and glows in the castle lights.',
+    throne: 'An ice throne for photos. The Skin tab carves it from the castle ice and lights it up. It always faces forward.',
   };
   const STAMP_LABEL = Object.fromEntries(STAMPS);
   STAMP_LABEL.keep = 'Castle';
@@ -48,7 +52,7 @@ const ParkDraw = (() => {
     if (!looks) return null;
     return looks.find(([id]) => id === feature.look) || looks[0];
   };
-  const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55, sleigh: 58, firepit: 30 };
+  const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55, sleigh: 58, firepit: 30, fountain: 46, throne: 48 };
   const STAMP_SIZE = {
     fir1: [71.6, 88],
     fir2: [74.3, 72],
@@ -62,6 +66,8 @@ const ParkDraw = (() => {
     wall: [110, 68.9],
     sleigh: [120, 70],
     firepit: [60, 56],
+    fountain: [90, 84],
+    throne: [74, 92],
   };
   const WALL_PAINT = {
     ink: '#2c241f',
@@ -140,6 +146,23 @@ const ParkDraw = (() => {
       <ellipse cx="0" cy="11" rx="16" ry="7.5" fill="#3a2a22"/>
       <path d="M-10 11Q-14 -8 2 -25Q15 -6 10 11Z" fill="#f0732e"/>
       <path d="M-4 11Q-7 -1 2 -10Q9 1 5 11Z" fill="#ffc94d" stroke="none"/>
+    </g>
+    <g id="fountain" stroke="#2c241f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="0" cy="22" rx="42" ry="17" fill="#dff3ff"/>
+      <ellipse cx="0" cy="20" rx="33" ry="12" fill="#6fc3ee"/>
+      <path d="M-9 21V-4H9V21Z" fill="#dff3ff"/>
+      <ellipse cx="0" cy="-6" rx="17" ry="6.5" fill="#bfe9ff"/>
+      <path d="M0 -8Q-25 -36 -26 16M0 -8Q25 -36 26 16M0 -8Q-12 -32 -13 21M0 -8Q12 -32 13 21" fill="none" stroke="#1f7fb8" stroke-width="2"/>
+      <path d="M0 -7Q-5 -30 0 -38Q5 -30 0 -7Z" fill="#ffffff"/>
+    </g>
+    <g id="throne" stroke="#2c241f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="0" cy="30" rx="35" ry="14" fill="#dff3ff"/>
+      <path d="M-21 24Q-21 -6 -24 -16Q-24 -30 -15 -30Q-9 -30 -8 -22Q-8 -44 0 -44Q8 -44 8 -22Q9 -30 15 -30Q24 -30 24 -16Q21 -6 21 24Z" fill="#bfe9ff"/>
+      <path d="M-17 12H17V34H-17Z" fill="#dff3ff"/>
+      <path d="M-17 12H17V20H-17Z" fill="#ffffff"/>
+      <path d="M-27 2Q-27 -4 -21.5 -4Q-16 -4 -16 2V36H-27Z" fill="#dff3ff"/>
+      <path d="M16 2Q16 -4 21.5 -4Q27 -4 27 2V36H16Z" fill="#dff3ff"/>
+      <path d="M0 -19L2.4 -12.4L9 -10L2.4 -7.6L0 -1L-2.4 -7.6L-9 -10L-2.4 -12.4Z" fill="#ffffff" stroke-width="1.4"/>
     </g>
   `;
 

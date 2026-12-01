@@ -787,6 +787,7 @@ const ParkSkinArt = (() => {
   function pieceMarkup(piece, env) {
     if (piece.type === 'drum') return drumMarkup(piece, env);
     if (piece.type === 'shard') return shardMarkup(piece, env);
+    if (piece.type === 'throne') return throneMarkup(piece, env);
     return archMarkup(piece, env);
   }
 
@@ -2824,6 +2825,289 @@ const ParkSkinArt = (() => {
       ${stones}`;
   }
 
+  /**
+   * An ice fountain: a tiered column of ice in a round basin, throwing water
+   * up and out in arcs, and lit from below in the castle's colours. The ice
+   * is the castle's own, so it takes the same rough outlines and icicles.
+   */
+  function fountains(drawing, env, out) {
+    const { s } = env;
+    drawing.features.forEach((f) => {
+      if (f.type !== 'stamp' || f.kind !== 'fountain') return;
+      const rand = rng(hashStr(f.id) ^ Math.imul(s.seed, 40503));
+      const [sw, sh] = env.STAMP_SIZE.fountain.map((v) => v * f.scale);
+      const R = sw * 0.46;
+      const x = f.x;
+      const y = f.y + sh * 0.2;
+      const tint = env.light.index(x, y);
+      const color = env.light.lit ? env.light.colors[tint] : s.glow;
+      const water = mix(mix(s.ice, color, 0.55), s.cliffDeep, 0.1);
+
+      // The basin: a pool of lit water inside a rim of ice.
+      if (s.shadows > 0) out.shade.push(`<ellipse cx="${r1(x + R * 0.12)}" cy="${r1(y + R * 0.16)}" rx="${r1(R * 1.12)}" ry="${r1(R * SQUASH * 1.12)}" opacity="0.8"/>`);
+      let ripples = '';
+      [0.36, 0.56, 0.76].forEach((k) => {
+        ripples += `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * k)}" ry="${r1(R * k * SQUASH)}"/>`;
+      });
+      out.flat.push(`<g>
+        <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * 0.98)}" ry="${r1(R * SQUASH * 0.98)}" fill="${mix(water, s.cliffDeep, 0.3)}"/>
+        <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * 0.9)}" ry="${r1(R * SQUASH * 0.9)}" fill="${water}"/>
+        <ellipse cx="${r1(x - R * 0.12)}" cy="${r1(y - R * 0.1)}" rx="${r1(R * 0.55)}" ry="${r1(R * SQUASH * 0.5)}" fill="#ffffff" opacity="0.35"/>
+        <g fill="none" stroke="#ffffff" stroke-width="${r1(clamp(R * 0.04, 0.6, 1.4))}" opacity="0.6">${ripples}</g>
+      </g>`);
+      // The rim is a ring of small lumps, low enough to see the water over.
+      const lumps = clamp(Math.round(R), 10, 24);
+      const turn = rand() * Math.PI * 2;
+      for (let i = 0; i < lumps; i += 1) {
+        const a = turn + (i / lumps) * Math.PI * 2 + (rand() - 0.5) * 0.2;
+        out.ice.push(drum(rand, x + Math.cos(a) * R, y + Math.sin(a) * R * SQUASH, R * (0.11 + rand() * 0.07), clamp(R * (0.09 + rand() * 0.08), 1.6, 6), env, { edge: true }));
+      }
+
+      // The column the water climbs: two tiers that widen at the top, so they drip.
+      const tall = sh * 0.36 * Math.pow(s.castleHeight, 0.5);
+      const column = turret(rand, x, y, R * 0.27, tall, env, { tiers: 2, flare: 0.3 + rand() * 0.15, feet: 0 });
+      const crown = column.find((piece) => piece.top);
+      crown.top = false;
+      crown.ring = false;
+      out.ice.push(...column);
+      const peak = crown.peak;
+
+      // Water thrown up and out. The arcs that fall behind the column are painted before it.
+      const jets = 7 + Math.floor(rand() * 4);
+      const arcs = [];
+      for (let i = 0; i < jets; i += 1) {
+        const a = turn + (i / jets) * Math.PI * 2 + (rand() - 0.5) * 0.3;
+        const reach = R * (0.58 + rand() * 0.22);
+        arcs.push({
+          a,
+          to: { x: x + Math.cos(a) * reach, y: y + Math.sin(a) * reach * SQUASH },
+          rise: tall * (0.45 + rand() * 0.4),
+          drops: [0.55 + rand() * 0.15, 0.75 + rand() * 0.15],
+        });
+      }
+      const spray = { x, peak, plume: tall * (0.9 + rand() * 0.35), R, water: mix(water, s.cliffDeep, 0.12) };
+      out.posts.push({ type: 'fountain', y: y - 0.5, w: R * 2, h: tall * 2, ...spray, arcs: arcs.filter((arc) => Math.sin(arc.a) < 0), back: true });
+      out.posts.push({ type: 'fountain', y: y + R * SQUASH * 1.3, w: R * 2, h: tall * 2, ...spray, arcs: arcs.filter((arc) => Math.sin(arc.a) >= 0), back: false });
+      if (env.light.lit && s.castleGlow > 0) out.sparks.push({ x, y: y - tall * 0.4, r: R * 1.5, color });
+    });
+  }
+
+  // How far out a jet of water travels before it turns over and falls.
+  const ARC_OUT = 0.78;
+
+  function fountainMarkup(item) {
+    const { x, peak, R } = item;
+    const thin = r1(clamp(R * 0.05, 0.7, 1.8));
+    const mid = (arc, t) => {
+      // A point along the arc: up and out from the crown, then down into the basin.
+      const cx = lerp(x, arc.to.x, ARC_OUT);
+      const cy = peak - arc.rise;
+      const u = 1 - t;
+      return { x: u * u * x + 2 * u * t * cx + t * t * arc.to.x, y: u * u * peak + 2 * u * t * cy + t * t * arc.to.y };
+    };
+    let streams = '';
+    let drops = '';
+    let rings = '';
+    item.arcs.forEach((arc) => {
+      streams += `M${P(x, peak)}Q${P(lerp(x, arc.to.x, ARC_OUT), peak - arc.rise)} ${P(arc.to.x, arc.to.y)}`;
+      arc.drops.forEach((t) => {
+        const q = mid(arc, t);
+        drops += `<circle cx="${r1(q.x + thin)}" cy="${r1(q.y - thin)}" r="${r1(thin * 0.8)}"/>`;
+      });
+      rings += `<ellipse cx="${r1(arc.to.x)}" cy="${r1(arc.to.y)}" rx="${r1(R * 0.11)}" ry="${r1(R * 0.06)}"/>`;
+    });
+    const out = [];
+    if (streams) {
+      out.push(`<path d="${streams}" fill="none" stroke="${item.water}" stroke-width="${r1(thin * 3)}" stroke-linecap="round" opacity="0.85"/>
+        <path d="${streams}" fill="none" stroke="#ffffff" stroke-width="${r1(thin * 1.3)}" stroke-linecap="round"/>
+        <g fill="#ffffff">${drops}</g>
+        <g fill="none" stroke="#ffffff" stroke-width="${r1(thin * 0.8)}" opacity="0.85">${rings}</g>`);
+    }
+    if (!item.back) {
+      // The plume straight up from the crown, painted last so it stands in front of everything.
+      const w = R * 0.13;
+      const tip = peak - item.plume;
+      const plume = `M${P(x - w, peak)}Q${P(x - w * 1.5, lerp(peak, tip, 0.6))} ${P(x, tip)}Q${P(x + w * 1.5, lerp(peak, tip, 0.6))} ${P(x + w, peak)}Z`;
+      out.push(`<path d="${plume}" fill="${item.water}" opacity="0.9"/>
+        <path d="M${P(x, peak)}L${P(x, tip + item.plume * 0.12)}" stroke="#ffffff" stroke-width="${r1(w * 0.9)}" stroke-linecap="round"/>
+        <g fill="#ffffff"><circle cx="${r1(x - w * 1.6)}" cy="${r1(tip + item.plume * 0.2)}" r="${r1(thin * 0.8)}"/><circle cx="${r1(x + w * 1.9)}" cy="${r1(tip + item.plume * 0.34)}" r="${r1(thin * 0.7)}"/><circle cx="${r1(x + w * 0.4)}" cy="${r1(tip - thin * 1.6)}" r="${r1(thin * 0.7)}"/></g>`);
+    }
+    return out.join('');
+  }
+
+  /** The points over one rounded finial, from just inside its left foot to just inside its right. */
+  function finial(rand, cx, foot, half, tall, env) {
+    const pts = [];
+    for (let k = 1; k < 6; k += 1) {
+      const a = Math.PI - (k / 6) * Math.PI;
+      const swell = 1 + (rand() - 0.5) * 0.22 * env.rough;
+      pts.push({ x: cx + half * 0.94 * Math.cos(a), y: foot - tall * Math.pow(Math.sin(a), 0.75) * swell, sharp: rand() < 0.12 * env.rough });
+    }
+    return pts;
+  }
+
+  /**
+   * An ice throne: the photo spot. A tall back that widens to a crown of three
+   * rounded finials, a seat between two arms, all on a low platform with a
+   * step. It is carved from the castle's ice, so it shares its lights, its
+   * snow and its outline, and always faces the viewer.
+   */
+  function thrones(drawing, env, out) {
+    const { s } = env;
+    drawing.features.forEach((f) => {
+      if (f.type !== 'stamp' || f.kind !== 'throne') return;
+      const rand = rng(hashStr(f.id) ^ Math.imul(s.seed, 40503));
+      const [u, sh] = env.STAMP_SIZE.throne.map((v) => v * f.scale);
+      const x = f.x;
+      const cy = f.y + sh * 0.2;
+      const tint = env.light.index(x, cy);
+      const color = env.light.lit ? env.light.colors[tint] : s.glow;
+
+      // The platform, and a step up to it at the front.
+      const R = u * 0.47;
+      const rise = clamp(u * 0.11, 2, 10);
+      const dais = drum(rand, x, cy, R, rise, env, { rough: 0.3 });
+      out.ice.push(dais);
+      out.ice.push(drum(rand, x + (rand() - 0.5) * R * 0.3, cy + R * SQUASH * 0.8, R * 0.5, rise * 0.5, env, { rough: 0.4 }));
+
+      // The chair is measured across its front: seat, arms and back.
+      const seat = u * 0.21;
+      const arm = u * 0.1;
+      const deep = u * 0.3 * SQUASH;
+      const floor = cy - rise;
+      const rear = floor - deep * 0.5;
+      const front = floor + deep * 0.5;
+      const thick = deep * 0.3;
+      const seatTall = sh * 0.15;
+      const armTall = sh * 0.26;
+      const backTall = sh * (0.47 + rand() * 0.06);
+      const foot = u * 0.29;
+      const wide = foot * (1.1 + rand() * 0.12);
+      const shoulder = rear + thick - backTall;
+      const mid = sh * (0.16 + rand() * 0.05);
+      const sides = [sh * (0.07 + rand() * 0.04), sh * (0.07 + rand() * 0.04)];
+      const lean = (rand() - 0.5) * wide * 0.08;
+      const crown = [
+        { x: x - wide, y: shoulder, sharp: true },
+        ...finial(rand, x - wide * 0.66, shoulder, wide * 0.34, sides[0], env),
+        { x: x - wide * 0.32, y: shoulder - sides[0] * 0.2, sharp: true },
+        ...finial(rand, x + lean, shoulder, wide * 0.32, mid, env),
+        { x: x + wide * 0.32, y: shoulder - sides[1] * 0.2, sharp: true },
+        ...finial(rand, x + wide * 0.66, shoulder, wide * 0.34, sides[1], env),
+        { x: x + wide, y: shoulder, sharp: true },
+      ];
+      // The back, seen from the front. Raised by its own thickness it is the snow along its top.
+      const back = (up) => {
+        const pts = crown.map((q) => ({ x: q.x, y: q.y - up, sharp: q.sharp }));
+        const base = rear + thick - up;
+        const waist = shoulder - up + backTall * 0.3;
+        return `M${P(x - foot, base)}Q${P(x - foot, waist)} ${P(pts[0].x, pts[0].y)}${trace(pts, false)}Q${P(x + foot, waist)} ${P(x + foot, base)}Z`;
+      };
+      const box = (x0, x1, y0, y1) => `M${P(x0, y0)}H${r1(x1)}V${r1(y1)}H${r1(x0)}Z`;
+      const seatTop = { back: rear + thick - seatTall, front: front - seatTall };
+      const armTop = { back: rear + thick - armTall, front: front - armTall };
+      const peak = Math.min(...crown.map((q) => q.y)) - thick;
+      // Icicles off the lip of the seat.
+      let hang = '';
+      const drips = clamp(Math.round(seat / 2.2), 3, 9);
+      for (let i = 0; i < drips; i += 1) {
+        if (rand() < 0.2) continue;
+        const hx = x - seat * 0.9 + ((i + rand() * 0.7) / drips) * seat * 1.8;
+        const len = seatTall * (0.2 + rand() * rand() * 0.6);
+        const w = clamp(seat * 0.08, 0.5, 1.6) * (0.7 + rand() * 0.6);
+        hang += `M${P(hx - w, seatTop.front)}L${P(hx + w * 0.2, seatTop.front + len)}L${P(hx + w, seatTop.front)}Z`;
+      }
+      const key = dais.y + 0.002;
+      out.ice.push({
+        type: 'throne',
+        x,
+        cy,
+        y: key,
+        w: (seat + arm) * 2,
+        h: floor - peak,
+        lift: rise,
+        tint,
+        d: `${back(thick)}${back(0)}${box(x - seat - arm, x + seat + arm, armTop.back, front)}`,
+        snow: back(thick),
+        face: back(0),
+        seat,
+        arm,
+        wide,
+        foot,
+        front,
+        shoulder,
+        backTall,
+        seatTop,
+        armTop,
+        hang,
+        emblem: { x: x + lean * 0.5, y: lerp(shoulder, seatTop.back, 0.3), r: clamp(u * 0.075, 1.6, 9) },
+        cushion: env.resort >= 0.25 ? pick(rand, ['#c23a4b', '#8a4fc9', '#2f6fd0', '#c9962b']) : null,
+        runs: [0, 1, 2].map(() => ({ at: (rand() - 0.5) * 1.5, from: rand() * 0.25, len: 0.25 + rand() * 0.4 })),
+      });
+      // A rounded post ends each arm.
+      [-1, 1].forEach((side, i) => {
+        const post = arm * (0.82 + rand() * 0.16);
+        out.ice.push(drum(rand, x + side * (seat + arm * 0.55), front - post * SQUASH * 0.45, post, armTall * (1.02 + rand() * 0.1), env, {
+          lift: rise,
+          key: key + 0.002 + i * 0.001,
+          dome: 0.5 + rand() * 0.3,
+          rough: 0.7,
+        }));
+      });
+
+      if (s.shadows > 0) {
+        out.shade.push(env.resort > 0
+          ? cast(env, x, cy + R * 0.2, u * 0.8, (floor - peak) * 0.9)
+          : `<ellipse cx="${r1(x + u * 0.14)}" cy="${r1(cy + R * 0.3)}" rx="${r1(u * 0.52)}" ry="${r1(Math.max(2, u * 0.18))}"/>`);
+      }
+      if (env.light.lit && s.castleGlow > 0) out.sparks.push({ x, y: lerp(shoulder, floor, 0.4), r: u * 0.75, color });
+    });
+  }
+
+  function throneMarkup(p, env) {
+    const { x, seat, arm, seatTop, armTop, front } = p;
+    const ice = `url(#skIce${p.tint})`;
+    const snow = `url(#skTop${p.tint})`;
+    const fine = r1(clamp(p.w * 0.022, 0.5, 1.5));
+    const out = [`<path d="${p.snow}" fill="${env.capSnow}"/><path d="${p.face}" fill="${ice}"/>`];
+    // A panel carved into the back, with a star cut above the seat.
+    const inset = p.foot * 0.62;
+    const spring = lerp(p.shoulder, seatTop.back, 0.22);
+    const panel = `M${P(x - inset, seatTop.back)}V${r1(spring)}Q${P(x - inset, p.shoulder - p.backTall * 0.12)} ${P(p.emblem.x, p.shoulder - p.backTall * 0.16)}Q${P(x + inset, p.shoulder - p.backTall * 0.12)} ${P(x + inset, spring)}V${r1(seatTop.back)}`;
+    out.push(`<path d="${panel}Z" fill="${env.iceDeep}" opacity="0.16"/><path d="${panel}" fill="none" stroke="#ffffff" stroke-width="${fine}" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>`);
+    let runs = '';
+    p.runs.forEach((run) => {
+      const rx = x + run.at * p.foot;
+      const from = lerp(p.shoulder, seatTop.back, run.from);
+      runs += `M${P(rx, from)}V${r1(lerp(from, seatTop.back, run.len))}`;
+    });
+    out.push(`<path d="${runs}" fill="none" stroke="#ffffff" stroke-width="${fine}" stroke-linecap="round" opacity="0.4"/>`);
+    const e = p.emblem;
+    const k = e.r * 0.26;
+    out.push(`<path d="M${P(e.x, e.y - e.r)}L${P(e.x + k, e.y - k)}L${P(e.x + e.r, e.y)}L${P(e.x + k, e.y + k)}L${P(e.x, e.y + e.r)}L${P(e.x - k, e.y + k)}L${P(e.x - e.r, e.y)}L${P(e.x - k, e.y - k)}Z" fill="#ffffff" opacity="0.95"/>`);
+    // The arms, then the seat between them.
+    [-1, 1].forEach((side) => {
+      const x0 = x + side * seat;
+      const x1 = x + side * (seat + arm);
+      const [l, r] = x0 < x1 ? [x0, x1] : [x1, x0];
+      out.push(`<path d="M${P(l, armTop.front)}H${r1(r)}V${r1(front)}H${r1(l)}Z" fill="${ice}"/>
+        <path d="M${P(l, armTop.back)}H${r1(r)}V${r1(armTop.front)}H${r1(l)}Z" fill="${env.capSnow}"/>
+        <path d="M${P(side < 0 ? r : l, armTop.back)}V${r1(seatTop.front)}" stroke="${env.iceDeep}" stroke-width="${fine}" opacity="0.4"/>`);
+    });
+    out.push(`<path d="M${P(x - seat, seatTop.front)}H${r1(x + seat)}V${r1(front)}H${r1(x - seat)}Z" fill="${ice}"/>
+      <path d="M${P(x - seat, seatTop.front + 0.6)}H${r1(x + seat)}" stroke="${env.iceDeep}" stroke-width="${r1(clamp(seat * 0.12, 0.8, 2.6))}" opacity="0.3"/>`);
+    if (p.hang) out.push(`<path d="${p.hang}" fill="${env.icicle}" stroke="${env.iceEdge}" stroke-width="0.45" stroke-linejoin="round"/>`);
+    out.push(`<path d="M${P(x - seat, seatTop.back)}H${r1(x + seat)}V${r1(seatTop.front)}H${r1(x - seat)}Z" fill="${snow}"/>`);
+    if (p.cushion) {
+      const cyc = lerp(seatTop.back, seatTop.front, 0.5);
+      const ry = Math.max(0.9, (seatTop.front - seatTop.back) * 0.42);
+      const ink = env.s.outline > 0 ? env.s.ink : mix(p.cushion, '#0a1626', 0.6);
+      out.push(`<ellipse cx="${r1(x)}" cy="${r1(cyc)}" rx="${r1(seat * 0.78)}" ry="${r1(ry)}" fill="${p.cushion}" stroke="${ink}" stroke-width="${r1(clamp(seat * 0.05, 0.35, 0.8))}"/>
+        <ellipse cx="${r1(x - seat * 0.2)}" cy="${r1(cyc - ry * 0.3)}" rx="${r1(seat * 0.36)}" ry="${r1(ry * 0.34)}" fill="#ffffff" opacity="0.3"/>`);
+    }
+    return out.join('');
+  }
+
   /** A few snowmen built by visitors, on resort-style maps. */
   function snowmen(ctx, env, block, out) {
     const { s, resort } = env;
@@ -3375,7 +3659,9 @@ const ParkSkinArt = (() => {
       else if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
       else trail(f, env, out);
     });
-    // Slides bring their own turrets, which join the castle's.
+    // Fountains, thrones and slides bring their own ice, which joins the castle's.
+    fountains(drawing, env, out);
+    thrones(drawing, env, out);
     const built = castle(drawing, ctx, env, out.ice);
     const trees = forest(drawing, ctx, env, block);
     const huts = buildings(drawing, env);
@@ -3430,6 +3716,7 @@ const ParkSkinArt = (() => {
         case 'stone': return stoneMarkup(item, env);
         case 'sleigh': return sleighMarkup(item, env);
         case 'fire': return fireMarkup(item, env);
+        case 'fountain': return fountainMarkup(item);
         case 'snowman': return snowmanMarkup(item, env);
         default: return pieceMarkup(item, env);
       }
