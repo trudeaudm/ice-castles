@@ -1220,6 +1220,8 @@ const ParkSkinArt = (() => {
   const ROOFS = ['#3d6b55', '#8c3a33', '#5a4a42', '#39577a'];
   const DOORS = ['#5b3a26', '#a8443a', '#2f7a7a', '#e2b04a', '#3d4f6b'];
   const TENTS = ['#e8d9b8', '#d9c7a0', '#c9d6dd'];
+  const AWNINGS = ['#c8283c', '#2f7a7a', '#d97b29', '#3d5fa8'];
+  const BULBS = ['#ffd257', '#ff7a59', '#6fd3c0', '#ff8fc0', '#ffd257'];
 
   const pt = (x, y) => ({ x, y });
   const add = (a, b, k = 1) => ({ x: a.x + b.x * k, y: a.y + b.y * k });
@@ -1296,6 +1298,79 @@ const ParkSkinArt = (() => {
         return `<path d="${body}" fill="${b.c.stone}"/>
           <path d="${poly([pt(at.x + cw / 2, at.y - ch), pt(at.x + cw / 2 + side, at.y - ch - side * 0.6), pt(at.x + cw / 2 + side, at.y - side * 0.6), pt(at.x + cw / 2, at.y)])}" fill="${mix(b.c.stone, '#17110f', 0.35)}"/>
           <path d="${cap}" fill="${env.capSnow}"/>`;
+      },
+      /** A lit serving hatch with a shelf to lean on. */
+      hatch(cx, top, sill, half) {
+        b.glows.push({ x: cx, y: (top + sill) / 2, r: half * 0.9 });
+        const glass = lerp(top, sill, 0.35);
+        return `<path d="${poly([pt(cx - half, top), pt(cx + half, top), pt(cx + half, sill), pt(cx - half, sill)])}" fill="${mix(env.s.lamp, '#3a2415', 0.25)}"/>
+          <path d="${poly([pt(cx - half * 0.9, glass), pt(cx + half * 0.9, glass), pt(cx + half * 0.9, sill), pt(cx - half * 0.9, sill)])}" fill="${lit}"/>
+          <path d="M${P(cx - half - W * 0.04, sill)}H${r1(cx + half + W * 0.04)}" stroke="${mix(b.c.wall, '#f0d9b0', 0.5)}" stroke-width="${r1(W * 0.05)}" stroke-linecap="round"/>`;
+      },
+      /** A striped awning hung between x0 and x1, reaching down by `drop` and out by `flare`. */
+      awning(x0, x1, top, drop, flare, color) {
+        const stripes = Math.max(4, Math.round((x1 - x0) / clamp(W * 0.075, 2.4, 6)));
+        const a0 = pt(x0, top);
+        const a1 = pt(x1, top);
+        const b0 = pt(x0 - flare, top + drop);
+        const b1 = pt(x1 + flare, top + drop);
+        let out = '';
+        for (let i = 0; i < stripes; i += 1) {
+          out += `<path d="${poly([between(a0, a1, i / stripes), between(a0, a1, (i + 1) / stripes), between(b0, b1, (i + 1) / stripes), between(b0, b1, i / stripes)])}" fill="${i % 2 ? '#f7efe2' : color}"/>`;
+        }
+        return `${out}<path d="${poly([a0, a1, b1, b0])}" fill="none" stroke="${kit.lines}" stroke-width="${thin}" stroke-linejoin="round"/>`;
+      },
+      /** A string of coloured bulbs sagging from one point to another. */
+      lights(from, to, sag) {
+        const mid = pt((from.x + to.x) / 2, (from.y + to.y) / 2 + sag * 2);
+        const len = Math.hypot(to.x - from.x, to.y - from.y);
+        const count = Math.max(3, Math.round(len / clamp(W * 0.085, 2.6, 6)));
+        const size = r1(clamp(W * 0.022, 0.7, 1.7));
+        let bulbs = '';
+        for (let i = 0; i <= count; i += 1) {
+          const u = i / count;
+          const v = 1 - u;
+          bulbs += `<circle cx="${r1(v * v * from.x + 2 * v * u * mid.x + u * u * to.x)}" cy="${r1(v * v * from.y + 2 * v * u * mid.y + u * u * to.y + size * 0.6)}" r="${size}" fill="${BULBS[i % BULBS.length]}"/>`;
+        }
+        b.glows.push({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + sag, r: len * 0.28 });
+        return `<path d="M${P(from.x, from.y)}Q${P(mid.x, mid.y)} ${P(to.x, to.y)}" fill="none" stroke="${kit.lines}" stroke-width="${r1(thin * 0.8)}"/>${bulbs}`;
+      },
+      /** A round signboard with a picture of what is sold: a mug, a tankard or a doughnut. */
+      sign(at, r, icon) {
+        const { x, y } = at;
+        const m = r * 0.56;
+        const board = `M${P(x - r, y)}a${r1(r)} ${r1(r)} 0 1 0 ${r1(r * 2)} 0a${r1(r)} ${r1(r)} 0 1 0 ${r1(-r * 2)} 0Z`;
+        b.ink.push(board);
+        const out = [`<path d="${board}" fill="#f6ead2" stroke="${b.c.trim}" stroke-width="${r1(Math.max(thin * 1.6, r * 0.14))}"/>`];
+        if (icon === 'doughnut') {
+          out.push(`<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(m * 1.05)}" fill="#d99a4e" stroke="#8a5a2a" stroke-width="${thin}"/>
+            <circle cx="${r1(x)}" cy="${r1(y - m * 0.08)}" r="${r1(m * 0.86)}" fill="#ff8fb3"/>
+            <circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(m * 0.32)}" fill="#f6ead2" stroke="#8a5a2a" stroke-width="${r1(thin * 0.8)}"/>
+            <path d="M${P(x - m * 0.6, y - m * 0.3)}l${r1(m * 0.2)} ${r1(-m * 0.12)}M${P(x + m * 0.45, y - m * 0.45)}l${r1(m * 0.1)} ${r1(m * 0.2)}M${P(x + m * 0.5, y + m * 0.3)}l${r1(-m * 0.2)} ${r1(m * 0.1)}M${P(x - m * 0.5, y + m * 0.4)}l${r1(m * 0.16)} ${r1(m * 0.14)}" stroke="#ffffff" stroke-width="${r1(Math.max(0.5, m * 0.14))}" stroke-linecap="round"/>`);
+        } else {
+          // A mug of cocoa, or a taller tankard with a head of foam.
+          const beer = icon === 'tankard';
+          const body = beer ? '#e2a23a' : '#c8283c';
+          const tall = beer ? 1.15 : 0.9;
+          const cup = `M${P(x - m * 0.8, y - m * tall * 0.6)}H${r1(x + m * 0.45)}V${r1(y + m * 0.4)}Q${P(x + m * 0.45, y + m * 0.85)} ${P(x - m * 0.17, y + m * 0.85)}Q${P(x - m * 0.8, y + m * 0.85)} ${P(x - m * 0.8, y + m * 0.4)}Z`;
+          out.push(`<path d="M${P(x + m * 0.45, y - m * 0.25)}Q${P(x + m * 1.2, y - m * 0.25)} ${P(x + m * 1.12, y + m * 0.12)}Q${P(x + m * 1.05, y + m * 0.5)} ${P(x + m * 0.45, y + m * 0.42)}" fill="none" stroke="${mix(body, '#2a1408', 0.25)}" stroke-width="${r1(m * 0.3)}" stroke-linecap="round"/>
+            <path d="${cup}" fill="${body}" stroke="${mix(body, '#2a1408', 0.5)}" stroke-width="${thin}" stroke-linejoin="round"/>`);
+          if (beer) {
+            out.push(`<path d="M${P(x - m * 0.95, y - m * 0.62)}Q${P(x - m * 0.9, y - m * 1.15)} ${P(x - m * 0.4, y - m * 0.98)}Q${P(x - m * 0.1, y - m * 1.3)} ${P(x + m * 0.25, y - m * 1)}Q${P(x + m * 0.7, y - m * 1.05)} ${P(x + m * 0.6, y - m * 0.6)}Q${P(x - m * 0.2, y - m * 0.4)} ${P(x - m * 0.95, y - m * 0.62)}Z" fill="#fffaf0" stroke="${mix(body, '#2a1408', 0.5)}" stroke-width="${r1(thin * 0.8)}" stroke-linejoin="round"/>`);
+          } else {
+            out.push(`<ellipse cx="${r1(x - m * 0.17)}" cy="${r1(y - m * 0.54)}" rx="${r1(m * 0.6)}" ry="${r1(m * 0.17)}" fill="#6b3a1e"/>
+              <path d="M${P(x - m * 0.5, y - m * 0.85)}q${r1(m * 0.28)} ${r1(-m * 0.3)} 0 ${r1(-m * 0.6)}M${P(x + m * 0.1, y - m * 0.85)}q${r1(m * 0.28)} ${r1(-m * 0.3)} 0 ${r1(-m * 0.6)}" fill="none" stroke="#8e9bab" stroke-width="${r1(Math.max(0.5, m * 0.16))}" stroke-linecap="round"/>`);
+          }
+        }
+        return out.join('');
+      },
+      /** A barrel standing on its end, with snow on its lid. */
+      barrel(x, y, r) {
+        const body = `M${P(x - r, y - r * 1.75)}Q${P(x - r * 1.28, y - r * 0.88)} ${P(x - r, y)}Q${P(x, y + r * 0.4)} ${P(x + r, y)}Q${P(x + r * 1.28, y - r * 0.88)} ${P(x + r, y - r * 1.75)}Z`;
+        b.ink.push(body);
+        return `<path d="${body}" fill="#9a6c42"/>
+          <path d="M${P(x - r * 1.1, y - r * 1.25)}Q${P(x, y - r * 0.95)} ${P(x + r * 1.1, y - r * 1.25)}M${P(x - r * 1.1, y - r * 0.42)}Q${P(x, y - r * 0.08)} ${P(x + r * 1.1, y - r * 0.42)}" fill="none" stroke="#4a3626" stroke-width="${r1(Math.max(0.6, r * 0.2))}"/>
+          <ellipse cx="${r1(x)}" cy="${r1(y - r * 1.75)}" rx="${r1(r)}" ry="${r1(r * 0.36)}" fill="${env.capSnow}" stroke="${kit.lines}" stroke-width="${r1(thin * 0.7)}"/>`;
       },
       /** A drift of snow banked against the foot of the walls. */
       drift(points) {
@@ -1583,7 +1658,259 @@ const ParkSkinArt = (() => {
     return parts.join('');
   }
 
-  const HUT_STYLES = { cabin, lodge, booth, stall: booth, aframe: aFrame, yurt };
+  /**
+   * A cocoa cabin: gable to the front, a lit serving hatch under a striped
+   * awning, a mug on the gable, bulbs strung under the eaves and a chimney
+   * that is always smoking.
+   */
+  function cocoa(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const wallH = W * span(rand, 0.4, 0.46);
+    const rise = W * span(rand, 0.4, 0.5);
+    const ov = W * 0.09;
+    const D = pt(W * span(rand, 0.28, 0.36), -W * span(rand, 0.16, 0.2));
+    const t = W * span(rand, 0.1, 0.14);
+    const FL = pt(-W / 2, 0);
+    const FR = pt(W / 2, 0);
+    const TL = pt(-W / 2, -wallH);
+    const TR = pt(W / 2, -wallH);
+    const A = pt(0, -wallH - rise);
+    const drop = ov * (rise / (W / 2));
+    const E = pt(-W / 2 - ov, -wallH + drop);
+    const C = pt(W / 2 + ov, -wallH + drop);
+    const B = add(A, D);
+    const CD = add(C, D);
+    const ED = add(E, D);
+    const front = poly([FL, TL, A, TR, FR]);
+    const side = poly([FR, add(FR, D), add(TR, D), TR]);
+    b.ink.push(front, side);
+    const up = (q, n = 1) => pt(q.x, q.y - t * n);
+    const snow = blob([
+      pt(E.x - t * 0.5, E.y + t * 0.55),
+      pt(lerp(E.x, A.x, 0.5), lerp(E.y, A.y, 0.5) + t * (0.6 + rand() * 0.4)),
+      pt(A.x, A.y + t * 0.5),
+      pt(lerp(A.x, C.x, 0.5), lerp(A.y, C.y, 0.5) + t * (0.6 + rand() * 0.4)),
+      pt(C.x + t * 0.3, C.y + t * 0.6),
+      pt(lerp(C.x, CD.x, 0.5) + t * 0.6, lerp(C.y, CD.y, 0.5) + t * 0.2),
+      pt(CD.x + t * 0.5, CD.y - t * 0.1),
+      up(between(CD, B, 0.5), 0.9),
+      up(B, 1.2),
+      up(between(B, ED, 0.5), 1.1),
+      pt(ED.x - t * 0.5, ED.y - t * 0.6),
+      pt(E.x - t * 0.9, E.y - t * 0.2),
+    ]);
+    const facing = poly([up(A, 0.2), up(B, 0.9), pt(CD.x + t * 0.2, CD.y), pt(C.x, C.y + t * 0.3)]);
+    const parts = [
+      `<path d="${side}" fill="${c.wallDark}"/>`,
+      k.siding(FR.x, FR.x + D.x, -wallH, 0, c.kind === 'log' ? 'log' : 'plank', D.y),
+      `<path d="${front}" fill="${c.wall}"/>`,
+      k.siding(-W / 2, W / 2, -wallH, 0, c.kind),
+      c.kind === 'log' ? k.logEnds(-W / 2, -wallH, 0) + k.logEnds(W / 2, -wallH, 0) : '',
+      `<path d="M${P(E.x, E.y + t * 0.5)}L${P(A.x, A.y + t * 0.6)}L${P(C.x, C.y + t * 0.5)}" fill="none" stroke="${c.roof}" stroke-width="${r1(W * 0.055)}" stroke-linejoin="round" stroke-linecap="round"/>`,
+    ];
+    // The hatch takes most of the front; the door squeezes in beside it.
+    const half = W * 0.2;
+    const hx = -W * 0.18;
+    const top = -wallH * 0.84;
+    const sill = -wallH * 0.4;
+    parts.push(k.door(W * 0.3, W * 0.2, wallH * 0.74, true));
+    parts.push(k.hatch(hx, top, sill, half));
+    parts.push(k.sign(pt(0, -wallH - rise * 0.4), W * 0.13, 'mug'));
+    parts.push(k.chimney(add(between(A, between(C, A, 0.55), 0.5), D, span(rand, 0.4, 0.7)), W * 0.11, W * 0.22));
+    parts.push(snowRoof(b, env, snow, facing));
+    parts.push(k.lights(pt(E.x + t * 0.2, E.y + t * 1.05), pt(A.x - W * 0.02, A.y + t * 1.25), t * 0.25));
+    parts.push(k.lights(pt(A.x + W * 0.02, A.y + t * 1.25), pt(C.x - t * 0.2, C.y + t * 1.05), t * 0.25));
+    parts.push(k.awning(hx - half - W * 0.03, hx + half + W * 0.03, top - W * 0.03, W * 0.15, W * 0.06, pick(rand, AWNINGS)));
+    // A chalkboard out front with the day's drinks.
+    const sx = -W * 0.6;
+    const board = poly([pt(sx - W * 0.07, W * 0.06), pt(sx - W * 0.045, -W * 0.13), pt(sx + W * 0.045, -W * 0.13), pt(sx + W * 0.07, W * 0.06)]);
+    b.ink.push(board);
+    parts.push(k.drift([pt(-W * 0.62, 0), pt(-W * 0.3, -W * 0.05), pt(W * 0.1, -W * 0.02), pt(W * 0.5, -W * 0.05), add(FR, D, 0.6), pt(FR.x + D.x + W * 0.1, D.y + W * 0.04), pt(W * 0.6, W * 0.07), pt(0, W * 0.09), pt(-W * 0.5, W * 0.07)]));
+    parts.push(`<path d="${board}" fill="#2f3a36" stroke="#8a5a3a" stroke-width="${r1(Math.max(0.8, W * 0.022))}" stroke-linejoin="round"/>
+      <path d="M${P(sx - W * 0.03, -W * 0.08)}h${r1(W * 0.06)}M${P(sx - W * 0.035, -W * 0.035)}h${r1(W * 0.05)}M${P(sx - W * 0.04, W * 0.01)}h${r1(W * 0.07)}" stroke="#f6ead2" stroke-width="${r1(Math.max(0.5, W * 0.014))}" stroke-linecap="round" opacity="0.9"/>`);
+    return parts.join('');
+  }
+
+  /**
+   * A tavern: a long, tall lodge with a covered porch across its front,
+   * lanterns hung from the porch, a tankard on a signpost and barrels outside.
+   */
+  function tavern(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const wallH = W * span(rand, 0.34, 0.38);
+    const rise = W * span(rand, 0.22, 0.28);
+    const ov = W * 0.06;
+    const D = pt(W * span(rand, 0.18, 0.22), -W * span(rand, 0.1, 0.13));
+    const t = W * span(rand, 0.06, 0.085);
+    const FL = pt(-W / 2, 0);
+    const FR = pt(W / 2, 0);
+    const TL = pt(-W / 2, -wallH);
+    const TR = pt(W / 2, -wallH);
+    const G = pt(W / 2 + D.x / 2, -wallH + D.y / 2 - rise);
+    const R1 = pt(-W / 2 + D.x / 2 - ov, G.y);
+    const R2 = pt(G.x + ov * 0.6, G.y);
+    const F1 = pt(-W / 2 - ov, -wallH + ov * 0.6);
+    const F2 = pt(W / 2 + ov * 0.7, -wallH + ov * 0.6);
+    const front = poly([FL, TL, TR, FR]);
+    const end = poly([FR, add(FR, D), add(TR, D), G, TR]);
+    const roof = poly([F1, R1, R2, F2]);
+    // The porch: a deck, a low roof on four posts, and room to see the windows under it.
+    const reach = W * 0.11;
+    const px = W * 0.46;
+    const eave = reach - wallH * 0.86;
+    const porch = poly([pt(-px, -wallH * 0.98), pt(px, -wallH * 0.98), pt(px + W * 0.03, eave), pt(-px - W * 0.03, eave)]);
+    const deck = poly([pt(-px, -W * 0.01), pt(px, -W * 0.01), pt(px + W * 0.025, reach), pt(-px - W * 0.025, reach)]);
+    b.ink.push(front, end, roof, porch, deck);
+    const snow = blob([
+      pt(R1.x - t * 0.6, R1.y - t * 0.4),
+      pt(lerp(R1.x, R2.x, 0.3), R1.y - t * (1 + rand() * 0.5)),
+      pt(lerp(R1.x, R2.x, 0.7), R1.y - t * (1 + rand() * 0.5)),
+      pt(R2.x + t * 0.6, R2.y - t * 0.3),
+      pt(F2.x + t * 0.3, F2.y - t * 0.2),
+      pt(lerp(F2.x, F1.x, 0.5), F1.y + t * 0.2),
+      pt(F1.x - t * 0.3, F1.y - t * 0.2),
+    ]);
+    const rake = `M${P(G.x, G.y)}L${P(TR.x + D.x + ov * 0.3, -wallH + D.y + ov * 0.3)}`;
+    const parts = [
+      `<path d="${end}" fill="${c.wallDark}"/>`,
+      k.siding(FR.x, FR.x + D.x, -wallH, 0, 'plank', D.y),
+      `<path d="${front}" fill="${c.wall}"/>`,
+      k.siding(-W / 2, W / 2, -wallH, 0, c.kind),
+      c.kind === 'log' ? k.logEnds(-W / 2, -wallH, 0) + k.logEnds(W / 2, -wallH, 0) : '',
+      `<path d="${roof}" fill="${c.roof}"/>`,
+      `<path d="${rake}" stroke="${env.capSnow}" stroke-width="${r1(t * 1.3)}" stroke-linecap="round"/>`,
+    ];
+    b.inkStrokes.push({ d: rake, width: t * 1.3 });
+    // Big warm windows either side of a double door, all under the porch roof.
+    const ww = W * 0.15;
+    const wy = eave + (0 - eave) * 0.5;
+    parts.push(k.door(0, W * 0.15, -eave * 0.9, true));
+    [-0.305, 0.305].forEach((at) => parts.push(k.window(W * at, wy, ww * 1.35, -eave * 0.56)));
+    if (rand() < 0.7) parts.push(k.window(G.x - D.x * 0.02, G.y + rise * 0.62, ww * 0.6, ww * 0.6, D.y * 0.12));
+    parts.push(k.chimney(pt(lerp(R1.x, R2.x, span(rand, 0.2, 0.75)), R1.y + rise * 0.2), W * 0.09, W * 0.17));
+    parts.push(snowRoof(b, env, snow));
+    parts.push(`<path d="${deck}" fill="#b98a58"/>
+      <path d="M${P(-px - W * 0.025, reach)}H${r1(px + W * 0.025)}" stroke="#7a5a3a" stroke-width="${r1(Math.max(0.8, W * 0.02))}"/>`);
+    parts.push(`<path d="${porch}" fill="${c.roof}"/>`);
+    // Snow has slid off the front of the porch roof, so its colour shows under the big roof.
+    const back = -wallH * 0.98;
+    const slid = (u) => lerp(back, eave, 0.3 + u * 0.22);
+    const lay = blob([
+      pt(-px - W * 0.02, slid(rand())),
+      pt(-px * 0.5, slid(rand())),
+      pt(0, slid(rand())),
+      pt(px * 0.5, slid(rand())),
+      pt(px + W * 0.02, slid(rand())),
+      pt(px + t * 0.1, back - t * 0.3),
+      pt(0, back - t * 0.4),
+      pt(-px - t * 0.1, back - t * 0.3),
+    ]);
+    parts.push(`<path d="${lay}" fill="${env.capSnow}"/>`);
+    parts.push(`<path d="M${P(-px - W * 0.03, eave)}H${r1(px + W * 0.03)}" stroke="${mix(c.roof, '#120c0a', 0.45)}" stroke-width="${r1(Math.max(1, W * 0.028))}" stroke-linecap="round"/>`);
+    parts.push(k.icicles(pt(-px, eave + W * 0.012), pt(px, eave + W * 0.012), W * 0.016));
+    const post = mix(c.wall, '#2a1a10', 0.35);
+    let posts = '';
+    [-1, -1 / 3, 1 / 3, 1].forEach((at) => { posts += `M${P(px * at, reach)}V${r1(eave + W * 0.01)}`; });
+    parts.push(`<path d="${posts}" stroke="${post}" stroke-width="${r1(Math.max(1, W * 0.032))}" stroke-linecap="round"/>`);
+    b.inkStrokes.push({ d: posts, width: Math.max(1, W * 0.032) });
+    // A lantern hangs in each bay of the porch.
+    const lamp = clamp(W * 0.04, 1.3, 3.2);
+    [-2 / 3, 0, 2 / 3].forEach((at) => {
+      const lx = px * at;
+      const ly = eave + lamp * 1.7;
+      b.glows.push({ x: lx, y: ly, r: lamp * 3 });
+      parts.push(`<path d="M${P(lx, eave)}V${r1(ly - lamp * 0.5)}" stroke="${k.lines}" stroke-width="${k.thin}"/>
+        <rect x="${r1(lx - lamp * 0.5)}" y="${r1(ly - lamp * 0.6)}" width="${r1(lamp)}" height="${r1(lamp * 1.2)}" rx="${r1(lamp * 0.2)}" fill="${mix(env.s.lamp, '#fff6d8', 0.45)}" stroke="${k.lines}" stroke-width="${k.thin}"/>`);
+    });
+    // The signpost stands off one end, the barrels off the other.
+    const sx = -W * 0.62;
+    const pole = `M${P(sx, reach * 0.7)}V${r1(-wallH * 0.78)}`;
+    parts.push(`<path d="${pole}" stroke="${post}" stroke-width="${r1(Math.max(1, W * 0.028))}" stroke-linecap="round"/>`);
+    b.inkStrokes.push({ d: pole, width: Math.max(1, W * 0.028) });
+    parts.push(k.sign(pt(sx, -wallH * 0.88), W * 0.11, 'tankard'));
+    parts.push(k.drift([pt(-W * 0.6, reach * 0.6), pt(-W * 0.2, reach * 1.05), pt(W * 0.2, reach * 1.1), pt(W * 0.5, reach * 0.8), add(FR, D, 0.6), pt(FR.x + D.x + W * 0.06, D.y + W * 0.03), pt(W * 0.6, reach + W * 0.06), pt(0, reach + W * 0.07), pt(-W * 0.54, reach + W * 0.06)]));
+    parts.push(k.barrel(W * 0.6, reach * 0.9, W * 0.05));
+    parts.push(k.barrel(W * 0.69, reach * 1.25, W * 0.045));
+    return parts.join('');
+  }
+
+  /**
+   * A snack wagon: a painted wagon on spoked wheels with a bowed roof, a lit
+   * hatch under an awning, a stovepipe and a doughnut for a sign.
+   */
+  function wagon(b, env) {
+    const { W, rand, c } = b;
+    const k = hutKit(b, env);
+    const half = W * 0.43;
+    const floor = -W * 0.17;
+    const tall = W * span(rand, 0.34, 0.4);
+    const top = floor - tall;
+    const bow = W * span(rand, 0.11, 0.15);
+    const ov = W * 0.05;
+    const D = pt(W * 0.2, -W * 0.11);
+    const body = poly([pt(-half, floor), pt(-half, top), pt(half, top), pt(half, floor)]);
+    const end = poly([pt(half, floor), add(pt(half, floor), D), add(pt(half, top), D), pt(half, top)]);
+    const arc = `M${P(-half - ov, top)}Q${P(0, top - bow * 2)} ${P(half + ov, top)}`;
+    const roof = `${arc}L${P(half + ov + D.x, top + D.y)}Q${P(D.x, top - bow * 2 + D.y)} ${P(-half - ov + D.x, top + D.y)}Z`;
+    const wheelR = W * 0.115;
+    const hub = floor + W * 0.06;
+    const wheels = [-half * 0.62, half * 0.62];
+    const rim = (wx) => `M${P(wx - wheelR, hub)}a${r1(wheelR)} ${r1(wheelR)} 0 1 0 ${r1(wheelR * 2)} 0a${r1(wheelR)} ${r1(wheelR)} 0 1 0 ${r1(-wheelR * 2)} 0Z`;
+    b.ink.push(body, end, roof, `${arc}Z`, ...wheels.map(rim));
+    const paint = pick(rand, ['#a8443a', '#2f7a7a', '#3d5fa8', '#c2903d', '#6a4a8a']);
+    const parts = [
+      `<path d="M${P(-half * 0.8, floor)}H${r1(half * 0.8)}V${r1(hub)}H${r1(-half * 0.8)}Z" fill="#3a2a22"/>`,
+      `<path d="${end}" fill="${mix(paint, '#1a1014', 0.4)}"/>`,
+      `<path d="${body}" fill="${paint}"/>`,
+      k.siding(-half, half, top, floor, 'plank'),
+      `<path d="M${P(-half, floor - W * 0.02)}H${r1(half)}" stroke="#f6ead2" stroke-width="${r1(Math.max(1, W * 0.035))}"/>`,
+      `<path d="${arc}Z" fill="${mix(paint, '#f6ead2', 0.35)}"/>`,
+      `<path d="${roof}" fill="${c.roof}"/>`,
+    ];
+    // Wheels with spokes, half sunk in the snow.
+    wheels.forEach((wx) => {
+      let spokes = '';
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI + 0.3;
+        spokes += `M${P(wx - Math.cos(a) * wheelR * 0.82, hub - Math.sin(a) * wheelR * 0.82)}L${P(wx + Math.cos(a) * wheelR * 0.82, hub + Math.sin(a) * wheelR * 0.82)}`;
+      }
+      parts.push(`<path d="${rim(wx)}" fill="#f0dcb4" stroke="#4a3626" stroke-width="${r1(Math.max(1, wheelR * 0.26))}"/>
+        <path d="${spokes}" stroke="#4a3626" stroke-width="${r1(Math.max(0.6, wheelR * 0.13))}"/>
+        <circle cx="${r1(wx)}" cy="${r1(hub)}" r="${r1(wheelR * 0.22)}" fill="#4a3626"/>`);
+    });
+    const hx = -W * 0.09;
+    const hw = W * 0.2;
+    const hatchTop = top + tall * 0.2;
+    const sill = floor - tall * 0.36;
+    parts.push(k.hatch(hx, hatchTop, sill, hw));
+    parts.push(k.window(W * 0.29, lerp(hatchTop, sill, 0.5), W * 0.1, tall * 0.34));
+    // The stovepipe, the snow on the roof and the sign standing in it.
+    const pipe = pt(W * 0.24 + D.x * 0.5, top - bow * 1.1 + D.y * 0.5);
+    const pipeD = `M${P(pipe.x, pipe.y)}V${r1(pipe.y - W * 0.17)}`;
+    parts.push(`<path d="${pipeD}" stroke="#4a4850" stroke-width="${r1(W * 0.05)}" stroke-linecap="round"/>`);
+    b.inkStrokes.push({ d: pipeD, width: W * 0.05 });
+    b.smoke = { x: pipe.x, y: pipe.y - W * 0.21, r: W * 0.05 };
+    const lay = `M${P(-half - ov, top - W * 0.012)}Q${P(0, top - bow * 2 - W * 0.02)} ${P(half + ov, top - W * 0.012)}L${P(half + ov + D.x, top + D.y - W * 0.03)}Q${P(D.x, top - bow * 2 + D.y - W * 0.06)} ${P(-half - ov + D.x, top + D.y - W * 0.03)}Z`;
+    parts.push(snowRoof(b, env, lay));
+    parts.push(`<path d="${arc}" fill="none" stroke="${c.roof}" stroke-width="${r1(Math.max(1, W * 0.035))}" stroke-linecap="round"/>`);
+    const stalk = `M${P(-W * 0.2, top - bow * 1.2)}V${r1(top - bow * 1.2 - W * 0.1)}`;
+    parts.push(`<path d="${stalk}" stroke="#4a3626" stroke-width="${r1(Math.max(0.8, W * 0.022))}" stroke-linecap="round"/>`);
+    b.inkStrokes.push({ d: stalk, width: Math.max(0.8, W * 0.022) });
+    parts.push(k.sign(pt(-W * 0.2, top - bow * 1.2 - W * 0.19), W * 0.11, 'doughnut'));
+    parts.push(k.lights(pt(-half, top + W * 0.035), pt(half, top + W * 0.035), W * 0.012));
+    parts.push(k.awning(hx - hw - W * 0.03, hx + hw + W * 0.03, hatchTop - W * 0.02, W * 0.13, W * 0.06, pick(rand, AWNINGS)));
+    // The drawbar it was towed in by, and the snow drifted round its wheels.
+    const bar = `M${P(-half, floor + W * 0.02)}L${P(-half - W * 0.17, W * 0.01)}`;
+    parts.push(`<path d="${bar}" stroke="#6a4a30" stroke-width="${r1(Math.max(1, W * 0.03))}" stroke-linecap="round"/>`);
+    b.inkStrokes.push({ d: bar, width: Math.max(1, W * 0.03) });
+    parts.push(k.drift([pt(-W * 0.6, -W * 0.01), pt(-W * 0.3, -W * 0.05), pt(0, -W * 0.02), pt(W * 0.3, -W * 0.05), pt(half + D.x * 0.8, -W * 0.03), pt(W * 0.58, W * 0.06), pt(0, W * 0.08), pt(-W * 0.52, W * 0.06)]));
+    return parts.join('');
+  }
+
+  // Auto never picks the places to eat and drink: those are chosen for a hut in the Draw tab.
+  const HUT_STYLES = { cabin, lodge, booth, stall: booth, aframe: aFrame, yurt, cocoa, tavern, wagon };
 
   /** Which kinds of building suit a hut stamp of this size. */
   function hutChoices(W) {
@@ -3274,6 +3601,153 @@ const ParkSkinArt = (() => {
     return out.join('');
   }
 
+  const BOTTLES = ['#ff5fa2', '#49c98b', '#f2b631', '#7a5cff', '#ff7a45', '#2fb6ea', '#e8425a'];
+  const NEON = '#ff4f9a';
+
+  /**
+   * An ice bar: a back bar of ice with two shelves of bottles and a glass in
+   * neon over it, a pillar at each end, and a lit counter of ice blocks in
+   * front with stools. Someone serves behind it, and on a resort-style map a
+   * few people sit at it. A showpiece, so it is outlined and coloured to
+   * stand clear of the castle, and it always faces the viewer.
+   */
+  function iceBars(drawing, env, out) {
+    const { s } = env;
+    drawing.features.forEach((f) => {
+      if (f.type !== 'stamp' || f.kind !== 'icebar') return;
+      const rand = rng(hashStr(f.id) ^ Math.imul(s.seed, 40503));
+      const [u, sh] = env.STAMP_SIZE.icebar.map((v) => v * f.scale);
+      const x = f.x;
+      const cy = f.y + sh * 0.14;
+      const tint = env.light.index(x, cy);
+      const color = env.light.lit ? env.light.colors[tint] : s.glow;
+      const ink = showInk(env);
+      const line = r1(clamp(u * 0.02, 1, 2.2));
+      const fine = r1(clamp(u * 0.008, 0.5, 1.1));
+      const ice = `url(#skIce${tint})`;
+      const half = u * 0.4;
+      const back = cy - u * 0.1;
+      const front = cy + u * 0.13;
+      const tall = sh * 0.5;
+      const thick = u * 0.035;
+      const box = (x0, x1, y0, y1) => `M${P(x0, y0)}H${r1(x1)}V${r1(y1)}H${r1(x0)}Z`;
+      out.pools.push({ x, y: cy + u * 0.06, r: u * 0.9, aurora: false });
+
+      // The back bar: a wall of ice that rises to a crest over the middle.
+      const crest = tall * 1.34;
+      const wing = half * 0.42;
+      const wall = (up) => `M${P(x - half, back)}V${r1(back - tall - up)}H${r1(x - wing)}Q${P(x - wing, back - crest - up)} ${P(x, back - crest - up)}Q${P(x + wing, back - crest - up)} ${P(x + wing, back - tall - up)}H${r1(x + half)}V${r1(back)}Z`;
+      const parts = [`<path d="${wall(thick)}${wall(0)}" fill="${ink}" stroke="${ink}" stroke-width="${line}" stroke-linejoin="round"/>
+        <path d="${wall(thick)}" fill="${env.capSnow}"/><path d="${wall(0)}" fill="${ice}"/><path d="${wall(0)}" fill="${env.iceDeep}" opacity="0.22"/>`];
+      // Two shelves cut into it, dark so the bottles show, each with a line of light along its foot.
+      const inset = half * 0.88;
+      [[0.2, 0.5], [0.57, 0.87]].forEach(([low, high]) => {
+        const y0 = back - tall * low;
+        const y1 = back - tall * high;
+        parts.push(`<path d="${box(x - inset, x + inset, y1, y0)}" fill="${SHOW.deep}" opacity="0.82"/>
+          <path d="M${P(x - inset, y0)}H${r1(x + inset)}" stroke="${color}" stroke-width="${r1(clamp(tall * 0.05, 0.8, 2.2))}" opacity="0.9"/>`);
+        const count = clamp(Math.round((inset * 2) / (u * 0.052)), 5, 18);
+        for (let i = 0; i < count; i += 1) {
+          const bx = x - inset + ((i + 0.5 + (rand() - 0.5) * 0.3) / count) * inset * 2;
+          const bw = u * 0.026 * (0.8 + rand() * 0.4);
+          const bh = (y0 - y1) * (0.55 + rand() * 0.35);
+          const foot = y0 - tall * 0.025;
+          parts.push(`<path d="M${P(bx - bw / 2, foot)}V${r1(foot - bh * 0.6)}Q${P(bx - bw / 2, foot - bh * 0.76)} ${P(bx - bw * 0.2, foot - bh * 0.8)}V${r1(foot - bh)}H${r1(bx + bw * 0.2)}V${r1(foot - bh * 0.8)}Q${P(bx + bw / 2, foot - bh * 0.76)} ${P(bx + bw / 2, foot - bh * 0.6)}V${r1(foot)}Z" fill="${pick(rand, BOTTLES)}"/>`);
+        }
+      });
+      // The joints between its blocks.
+      let joints = `M${P(x - half, back - tall * 0.535)}H${r1(x + half)}`;
+      [-0.94, 0.94].forEach((at) => { joints += `M${P(x + half * at, back - tall)}V${r1(back)}`; });
+      parts.push(`<path d="${joints}" fill="none" stroke="#ffffff" stroke-width="${fine}" opacity="0.5"/>`);
+      // A cocktail glass in neon on the crest.
+      const g = tall * 0.15;
+      const gy = back - tall * 1.14;
+      const glass = `M${P(x - g, gy - g * 0.7)}H${r1(x + g)}L${P(x, gy + g * 0.3)}ZM${P(x, gy + g * 0.3)}V${r1(gy + g * 1.1)}M${P(x - g * 0.55, gy + g * 1.1)}H${r1(x + g * 0.55)}`;
+      parts.push(`<path d="${glass}" fill="none" stroke="${mix(NEON, '#3a0a22', 0.5)}" stroke-width="${r1(g * 0.5)}" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="${glass}" fill="${mix(NEON, '#ffffff', 0.25)}" fill-opacity="0.5" stroke="${NEON}" stroke-width="${r1(g * 0.3)}" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="${glass}" fill="none" stroke="#ffffff" stroke-width="${r1(g * 0.09)}" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>`);
+      out.sparks.push({ x, y: gy, r: tall * 0.55, color: NEON });
+      out.posts.push({ type: 'prop', x, y: back, w: half * 2, h: crest, lift: 0, body: parts.join('') });
+
+      // A pillar of castle ice at each end of the back bar.
+      [-1, 1].forEach((side) => {
+        const pillar = turret(rand, x + side * (half + u * 0.035), back - u * 0.01, u * 0.06, tall * (1.12 + rand() * 0.16), env, { tiers: 1, feet: 0 });
+        pillar.forEach((piece) => Object.assign(piece, { ink, inkWidth: line, deepen: 0.2, top: false }));
+        out.ice.push(...pillar);
+      });
+
+      // Whoever is serving stands between the two, so the counter hides their legs.
+      const person = clamp(u * 0.165, 6, 17);
+      out.posts.push(folk(rand, x + (rand() - 0.5) * half, back + u * 0.085, { size: person, w: person * 0.5, h: person, coat: '#2b2f3a', hat: pick(rand, ['#c8283c', '#f4b62c', '#f6ead2']) }));
+
+      // The counter: blocks of ice lit from inside, under a slab that overhangs a little.
+      const reach = half * 0.96;
+      const high = sh * 0.21;
+      const slab = u * 0.062;
+      const lip = u * 0.016;
+      const topBack = front - high - slab;
+      const topFront = front - high;
+      const bar = [`<path d="${box(x - reach - lip, x + reach + lip, topBack, topFront)}${box(x - reach, x + reach, topFront, front)}" fill="${ink}" stroke="${ink}" stroke-width="${line}" stroke-linejoin="round"/>
+        <path d="${box(x - reach, x + reach, topFront, front)}" fill="${ice}"/>
+        <path d="${box(x - reach, x + reach, topFront, front)}" fill="${env.iceDeep}" opacity="0.2"/>
+        <path d="${box(x - reach * 0.94, x + reach * 0.94, lerp(topFront, front, 0.22), lerp(topFront, front, 0.82))}" fill="${color}" opacity="0.45"/>
+        <path d="M${P(x - reach, front - high * 0.1)}H${r1(x + reach)}" stroke="${NEON}" stroke-width="${r1(clamp(high * 0.14, 0.9, 2.6))}" opacity="0.85"/>`];
+      let seams = `M${P(x - reach, lerp(topFront, front, 0.52))}H${r1(x + reach)}`;
+      const blocks = clamp(Math.round((reach * 2) / (u * 0.14)), 3, 9);
+      for (let i = 1; i < blocks; i += 1) {
+        const bx = x - reach + (i / blocks) * reach * 2;
+        seams += `M${P(bx, topFront)}V${r1(lerp(topFront, front, 0.52))}M${P(bx + reach / blocks, lerp(topFront, front, 0.52))}V${r1(front)}`;
+      }
+      bar.push(`<path d="${seams}" fill="none" stroke="#ffffff" stroke-width="${fine}" opacity="0.6"/>
+        <path d="${box(x - reach - lip, x + reach + lip, topBack, topFront)}" fill="${mix(s.ice, '#ffffff', 0.78)}"/>
+        <path d="M${P(x - reach * 0.9, lerp(topBack, topFront, 0.35))}H${r1(x + reach * 0.5)}" stroke="#ffffff" stroke-width="${r1(slab * 0.22)}" stroke-linecap="round" opacity="0.9"/>
+        <path d="M${P(x - reach, topFront + 0.5)}H${r1(x + reach)}" stroke="${env.iceDeep}" stroke-width="${r1(clamp(high * 0.1, 0.7, 2))}" opacity="0.35"/>`);
+      // Drinks waiting on the bar.
+      const drinks = clamp(Math.round(reach / (u * 0.11)), 2, 7);
+      for (let i = 0; i < drinks; i += 1) {
+        const dx = x - reach * 0.85 + ((i + rand() * 0.6) / drinks) * reach * 1.7;
+        const dw = clamp(u * 0.02, 0.9, 2.6);
+        const dh = slab * (0.7 + rand() * 0.5);
+        const dy = lerp(topBack, topFront, 0.6);
+        bar.push(`<path d="M${P(dx - dw / 2, dy)}V${r1(dy - dh)}H${r1(dx + dw / 2)}V${r1(dy)}Z" fill="${pick(rand, BOTTLES)}" stroke="#ffffff" stroke-width="${r1(fine * 0.7)}"/>`);
+      }
+      out.posts.push({ type: 'prop', x, y: front, w: reach * 2, h: high + slab, lift: 0, body: bar.join('') });
+
+      // Stools: cubes of ice with a fur on top, and now and then someone sitting on one.
+      const stools = clamp(Math.round((reach * 2) / (u * 0.19)), 2, 6);
+      for (let i = 0; i < stools; i += 1) {
+        const sx = x - reach * 0.82 + (stools > 1 ? i / (stools - 1) : 0.5) * reach * 1.64;
+        const sy = front + u * (0.07 + rand() * 0.015);
+        const w = u * 0.064;
+        const h = u * 0.052;
+        const d = u * 0.028;
+        out.posts.push({
+          type: 'prop',
+          x: sx,
+          y: sy,
+          w,
+          h,
+          lift: 0,
+          body: `<path d="${box(sx - w / 2, sx + w / 2, sy - h - d, sy)}" fill="${ink}" stroke="${ink}" stroke-width="${r1(line * 0.8)}" stroke-linejoin="round"/>
+            <path d="${box(sx - w / 2, sx + w / 2, sy - h, sy)}" fill="${ice}"/><path d="${box(sx - w / 2, sx + w / 2, sy - h, sy)}" fill="${env.iceDeep}" opacity="0.25"/>
+            <path d="${box(sx - w / 2, sx + w / 2, sy - h - d, sy - h)}" fill="${mix(s.ice, '#ffffff', 0.7)}"/>
+            <ellipse cx="${r1(sx)}" cy="${r1(sy - h - d * 0.5)}" rx="${r1(w * 0.56)}" ry="${r1(d * 0.72)}" fill="#8a5a32" stroke="${ink}" stroke-width="${r1(fine)}"/>
+            <ellipse cx="${r1(sx - w * 0.12)}" cy="${r1(sy - h - d * 0.62)}" rx="${r1(w * 0.26)}" ry="${r1(d * 0.3)}" fill="#c69a6a" opacity="0.8"/>`,
+        });
+        if (rand() < 0.25 + env.resort * 0.6) {
+          out.posts.push(folk(rand, sx, sy + 0.4, { size: person, w: person * 0.5, h: person, lift: h * 0.75 + d * 0.5, at: sy }));
+        }
+      }
+      if (s.shadows > 0) {
+        out.shade.push(env.resort > 0
+          ? cast(env, x, back, u * 0.86, tall * 1.1)
+          : `<ellipse cx="${r1(x + u * 0.1)}" cy="${r1(cy + u * 0.02)}" rx="${r1(u * 0.52)}" ry="${r1(Math.max(2, u * 0.16))}"/>`);
+        out.shade.push(`<ellipse cx="${r1(x + u * 0.04)}" cy="${r1(front + u * 0.02)}" rx="${r1(reach * 1.08)}" ry="${r1(Math.max(1.5, u * 0.06))}"/>`);
+      }
+      if (env.light.lit && s.castleGlow > 0) out.sparks.push({ x, y: front - high * 0.5, r: u * 0.5, color });
+    });
+  }
+
   /** A few snowmen built by visitors, on resort-style maps. */
   function snowmen(ctx, env, block, out) {
     const { s, resort } = env;
@@ -3929,6 +4403,7 @@ const ParkSkinArt = (() => {
     // Fountains, thrones and slides bring their own ice, which joins the castle's.
     fountains(drawing, env, out);
     thrones(drawing, env, out);
+    iceBars(drawing, env, out);
     const built = castle(drawing, ctx, env, out.ice);
     const trees = forest(drawing, ctx, env, block);
     const huts = buildings(drawing, env);

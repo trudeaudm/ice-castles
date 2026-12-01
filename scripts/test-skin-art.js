@@ -12,7 +12,7 @@ const drawing = require('../server/bundled-maps/nh/document.json');
 const STAMP_SIZE = {
   fir1: [71.6, 88], fir2: [74.3, 72], fir3: [41.4, 52], hut: [100, 97.9], lamp: [62.2, 78],
   tower: [62.8, 110], tower2: [51.9, 110], turret: [96, 83.3], keep: [168, 150], wall: [110, 68.9],
-  sleigh: [120, 70], firepit: [60, 56], fountain: [90, 84], throne: [74, 92],
+  sleigh: [120, 70], firepit: [60, 56], fountain: [90, 84], throne: [74, 92], icebar: [124, 86],
 };
 
 // Stand-ins for the Draw tab's geometry, which only loads in a browser.
@@ -195,6 +195,9 @@ const odd = {
     { id: 'th', type: 'stamp', kind: 'throne', x: 540, y: 420, rotation: 0, scale: 0.5 },
     { id: 'th2', type: 'stamp', kind: 'throne', x: 590, y: 420, rotation: 270, scale: 0.04 },
     { id: 'th3', type: 'stamp', kind: 'throne', x: 900, y: 420, rotation: 0, scale: 3 },
+    { id: 'ib', type: 'stamp', kind: 'icebar', x: 620, y: 300, rotation: 0, scale: 0.5 },
+    { id: 'ib2', type: 'stamp', kind: 'icebar', x: 660, y: 240, rotation: 90, scale: 0.04 },
+    { id: 'ib3', type: 'stamp', kind: 'icebar', x: 300, y: 700, rotation: 0, scale: 3 },
     { id: 's', type: 'path', style: 'snow', width: 4, points: [{ x: 600, y: 600 }, { x: 600, y: 600 }, { x: 760, y: 610 }] },
     { id: 'f1', type: 'path', style: 'fence', width: 6, look: 'rope', points: [{ x: 60, y: 60 }, { x: 200, y: 70 }, { x: 240, y: 130 }] },
     { id: 'f2', type: 'path', style: 'fence', width: 6, look: 'palisade', points: [{ x: 300, y: 60 }, { x: 380, y: 60 }, { x: 380, y: 120 }] },
@@ -225,6 +228,13 @@ assert.strictEqual(count(oddPainted.scene, '#ffe58a'), 6, 'each throne has a gol
 assert.strictEqual(count(paint(odd, { ...SKIN, resort: 0 }).scene, 'fill="#cf2b40"'), 6, 'whatever the map style');
 assert.ok(count(oddPainted.scene, `fill="${SKIN.ink}" stroke="${SKIN.ink}"`) > count(dry.scene, `fill="${SKIN.ink}" stroke="${SKIN.ink}"`), 'a showpiece is outlined on its own');
 sound(paint(odd, { ...SKIN, outline: 0 }), 'showpieces with no outline');
+
+// An ice bar is a showpiece too: bottles on its shelves and a neon glass over it.
+const sober = paint({ ...odd, features: odd.features.filter((f) => f.kind !== 'icebar') }, SKIN);
+assert.strictEqual(count(sober.scene, '#ff4f9a'), 0, 'no neon without a bar');
+assert.ok(count(oddPainted.scene, '#ff4f9a') >= 9, 'each ice bar has its neon glass and a lit counter');
+assert.ok(oddPainted.scene.length > sober.scene.length + 9000, 'an ice bar is painted with its bottles, counter and stools');
+sound(paint(odd, { ...SKIN, resort: 0, outline: 0, castleLights: 'off' }), 'an ice bar on a plain map');
 
 // A frozen river lies under every path and bridge, whichever was drawn first.
 const banks = (order) => paint({ width: 600, height: 400, features: [
@@ -305,6 +315,8 @@ assert.ok(oddPainted.defs.includes('skPond'), 'one lot is a frozen pond');
 ['island', 'forest', 'water'].forEach((setting) => sound(paint({ width: 800, height: 600, features: [] }, { ...SKIN, setting }), `empty drawing in ${setting}`));
 
 // A hut pinned to a look in the Draw tab is painted as that look, whatever the scatter number.
+// The places to eat and drink are only ever chosen that way: Auto never picks one.
+const EATERIES = ['cocoa', 'tavern', 'wagon'];
 const LOOKS = ['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt'];
 const huts = drawing.features.filter((f) => f.type === 'stamp' && f.kind === 'hut');
 assert.ok(huts.length >= LOOKS.length, 'the drawing has a hut for every look');
@@ -329,6 +341,21 @@ LOOKS.forEach((look) => assert.ok(Object.values(auto).every((style) => LOOKS.inc
 const samePin = pin([auto[huts[0].id]]);
 assert.strictEqual(paint(samePin, SKIN).scene, first.scene, 'pinning a hut to the look it already had changes nothing');
 
+// Each place to eat and drink is its own building, with its own sign.
+const eatery = (look, scale = 0.5) => paint({ width: 400, height: 300, features: [{ id: 'h', type: 'stamp', kind: 'hut', x: 200, y: 150, rotation: 0, scale, look }] }, SKIN);
+const served = EATERIES.map((look) => eatery(look).scene);
+assert.strictEqual(new Set(served).size, EATERIES.length, 'each eatery looks different');
+served.forEach((scene, i) => {
+  assert.ok(scene.includes('#f6ead2'), `${EATERIES[i]} has a signboard`);
+  assert.notStrictEqual(scene, eatery('cabin').scene, `${EATERIES[i]} is not a plain cabin`);
+});
+EATERIES.forEach((look) => [0.05, 0.3, 1, 3].forEach((scale) => sound(eatery(look, scale), `${look} at scale ${scale}`)));
+EATERIES.forEach((look) => assert.strictEqual(art.buildingLooks(pin([look]), SKIN, STAMP_SIZE)[huts[0].id], look, `a hut pinned to ${look} stays one`));
+[1, 2, 3, 77, 1234].forEach((seed) => [0, 0.5, 1].forEach((variety) => {
+  const picked = Object.values(art.buildingLooks(drawing, { ...SKIN, seed, variety }, STAMP_SIZE));
+  assert.ok(picked.every((style) => !EATERIES.includes(style)), `Auto never picks an eatery (seed ${seed}, variety ${variety})`);
+}));
+
 // A look the art does not know is ignored, not painted.
 const bogus = pin(['castle', 'constructor', '__proto__']);
 const bogusLooks = art.buildingLooks(bogus, SKIN, STAMP_SIZE);
@@ -343,16 +370,17 @@ const saved = normalizeDocument({
   height: 700,
   features: [
     { id: 'a', type: 'stamp', kind: 'hut', x: 1, y: 2, rotation: 0, scale: 0.5, look: 'yurt' },
+    { id: 'a2', type: 'stamp', kind: 'hut', x: 1, y: 2, rotation: 0, scale: 0.5, look: 'tavern' },
     { id: 'b', type: 'stamp', kind: 'hut', x: 1, y: 2, rotation: 0, scale: 0.5, look: 'castle' },
     { id: 'c', type: 'stamp', kind: 'fir1', x: 1, y: 2, rotation: 0, scale: 0.5, look: 'yurt' },
     { id: 'd', type: 'stamp', kind: 'hut', x: 1, y: 2, rotation: 0, scale: 0.5 },
   ],
 }, 'test-location');
-assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', undefined, undefined, undefined], 'only a hut keeps a known look');
+assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', 'tavern', undefined, undefined, undefined], 'only a hut keeps a known look');
 
 // The server keeps the newer pieces: tubing hills, sleighs and fire pits.
 const attractions = normalizeDocument({ features: odd.features }, 'test-location').features;
-['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 'f1', 'f2', 'f3', 'f4', 'rv', 'rv2', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 'ib', 'ib3', 'f1', 'f2', 'f3', 'f4', 'rv', 'rv2', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
 const looks = Object.fromEntries(attractions.map((f) => [f.id, f.look]));
 assert.strictEqual(looks.s3, 'single-covered', 'a slide keeps its kind');
 assert.strictEqual(looks.p2, 'pond', 'a parking lot keeps what it is painted as');

@@ -19,6 +19,7 @@ const ParkDraw = (() => {
     ['firepit', 'Fire pit'],
     ['fountain', 'Fountain'],
     ['throne', 'Ice throne'],
+    ['icebar', 'Ice bar'],
   ];
   // What to know about a stamp that is more than a picture.
   const STAMP_TIP = {
@@ -26,6 +27,8 @@ const ParkDraw = (() => {
     firepit: 'A fire pit with log benches. It glows in the Skin tab.',
     fountain: 'An ice fountain. In the Skin tab it throws water into a basin and glows in the castle lights.',
     throne: 'An ice throne for photos. The Skin tab carves it from the castle ice and lights it up. It always faces forward.',
+    icebar: 'An ice bar: a counter and a back bar of bottles carved from ice, with stools and someone serving. It always faces forward.',
+    hut: 'A building. Pick what it is under Building: Auto lets the Skin tab choose, and Cocoa cabin, Tavern and Snack wagon are places to eat and drink.',
   };
   const STAMP_LABEL = Object.fromEntries(STAMPS);
   STAMP_LABEL.keep = 'Castle';
@@ -38,6 +41,9 @@ const ParkDraw = (() => {
     ['booth', 'Shed'],
     ['aframe', 'A-frame'],
     ['yurt', 'Yurt'],
+    ['cocoa', 'Cocoa cabin'],
+    ['tavern', 'Tavern'],
+    ['wagon', 'Snack wagon'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
   const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence', river: 'Ice river' };
@@ -53,7 +59,7 @@ const ParkDraw = (() => {
     if (!looks) return null;
     return looks.find(([id]) => id === feature.look) || looks[0];
   };
-  const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55, sleigh: 58, firepit: 30, fountain: 46, throne: 48 };
+  const STAMP_R = { fir1: 44, fir2: 38, fir3: 26, hut: 50, lamp: 39, tower: 55, tower2: 55, turret: 48, keep: 110, wall: 55, sleigh: 58, firepit: 30, fountain: 46, throne: 48, icebar: 64 };
   const STAMP_SIZE = {
     fir1: [71.6, 88],
     fir2: [74.3, 72],
@@ -69,6 +75,7 @@ const ParkDraw = (() => {
     firepit: [60, 56],
     fountain: [90, 84],
     throne: [74, 92],
+    icebar: [124, 86],
   };
   const WALL_PAINT = {
     ink: '#2c241f',
@@ -165,6 +172,15 @@ const ParkDraw = (() => {
       <path d="M-27 2Q-27 -4 -21.5 -4Q-16 -4 -16 2V36H-27Z" fill="#dff3ff"/>
       <path d="M16 2Q16 -4 21.5 -4Q27 -4 27 2V36H16Z" fill="#dff3ff"/>
       <path d="M0 -19L2.4 -12.4L9 -10L2.4 -7.6L0 -1L-2.4 -7.6L-9 -10L-2.4 -12.4Z" fill="#ffffff" stroke-width="1.4"/>
+    </g>
+    <g id="icebar" stroke="#2c241f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-50 8V-20H-21Q-21 -40 0 -40Q21 -40 21 -20H50V8Z" fill="#bfe9ff"/>
+      <path d="M-43 -15H43V-3H-43Z" fill="#2b5f8f" stroke-width="1.4"/>
+      <g stroke-width="1"><path d="M-38 -3V-12H-33V-3Z" fill="#ff5fa2"/><path d="M-27 -3V-13H-22V-3Z" fill="#49c98b"/><path d="M-16 -3V-11H-11V-3Z" fill="#f2b631"/><path d="M-5 -3V-13H0V-3Z" fill="#7a5cff"/><path d="M6 -3V-12H11V-3Z" fill="#ff7a45"/><path d="M17 -3V-13H22V-3Z" fill="#2fb6ea"/><path d="M28 -3V-11H33V-3Z" fill="#e8425a"/></g>
+      <path d="M-8 -34H8L0 -26ZM0 -26V-21" fill="#ff5fa2" stroke-width="1.6"/>
+      <path d="M-55 20H55V38H-55Z" fill="#dff3ff"/>
+      <path d="M-58 11H58V20H-58Z" fill="#ffffff"/>
+      <path d="M-36 20V38M-12 20V38M12 20V38M36 20V38" stroke-width="1.2" stroke="#6fb3dd"/>
     </g>
   `;
 
