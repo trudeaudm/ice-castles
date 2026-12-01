@@ -980,7 +980,11 @@ const ParkSkin = (() => {
   }
 
   async function sceneImage(drawing, s, scale, wants = null) {
-    const markup = await draw().inlineArt(sceneSvg(drawing, s, scale, wants));
+    return svgImage(await draw().inlineArt(sceneSvg(drawing, s, scale, wants)));
+  }
+
+  /** Loads an SVG document as an image that can be drawn onto a canvas. */
+  async function svgImage(markup) {
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
       return await new Promise((resolve, reject) => {
@@ -994,17 +998,62 @@ const ParkSkin = (() => {
     }
   }
 
+  // A phone paints the preview whole, but comes back with an empty picture when asked to paint the
+  // full-size map in one go. Big pictures are painted in tiles about the preview's size instead.
+  const TILE = 1280;
+  const WHOLE = 4.2e6;
+
   async function paintCanvas(drawing, s, scale, target, wants = null) {
-    const img = await sceneImage(drawing, s, scale, wants);
     const canvas = target || document.createElement('canvas');
     const border = borderOf(s);
-    canvas.width = Math.round((drawing.width + border * 2) * scale);
-    canvas.height = Math.round((drawing.height + border * 2) * scale);
+    const fw = drawing.width + border * 2;
+    const fh = drawing.height + border * 2;
+    canvas.width = Math.round(fw * scale);
+    canvas.height = Math.round(fh * scale);
     const c2d = canvas.getContext('2d');
     c2d.clearRect(0, 0, canvas.width, canvas.height);
-    c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+    if (canvas.width * canvas.height <= WHOLE) {
+      const img = await sceneImage(drawing, s, scale, wants);
+      c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    }
+    // The same picture, seen through one window at a time.
+    const markup = await draw().inlineArt(sceneSvg(drawing, s, scale, wants));
+    const open = markup.indexOf('<svg');
+    const close = markup.indexOf('>', open);
+    const rest = markup.slice(close + 1);
+    for (let py = 0; py < canvas.height; py += TILE) {
+      for (let px = 0; px < canvas.width; px += TILE) {
+        const pw = Math.min(TILE, canvas.width - px);
+        const ph = Math.min(TILE, canvas.height - py);
+        const head = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${pw}" height="${ph}" viewBox="${-border + px / scale} ${-border + py / scale} ${pw / scale} ${ph / scale}" preserveAspectRatio="none">`;
+        const img = await svgImage(head + rest);
+        c2d.drawImage(img, px, py, pw, ph);
+      }
+    }
     return canvas;
   }
+
+  /**
+   * Whether a painted picture came out empty. A phone that runs out of room
+   * hands back a clear canvas without a word, so every bake is looked at
+   * before it can go anywhere.
+   */
+  function looksBlank(canvas) {
+    const probe = document.createElement('canvas');
+    probe.width = 48;
+    probe.height = 64;
+    const p2d = probe.getContext('2d', { willReadFrequently: true });
+    p2d.drawImage(canvas, 0, 0, probe.width, probe.height);
+    const { data } = p2d.getImageData(0, 0, probe.width, probe.height);
+    let solid = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 24) solid += 1;
+    return solid < (probe.width * probe.height) * 0.04;
+  }
+
+  /** A bake that came out empty: nothing is published or downloaded. */
+  const BLANK = 'blank_bake';
+  const blankWords = 'This device couldn’t paint the full-size map, so nothing was published. Guests still see the map they had. Try again from a computer.';
 
   function encode(canvas, quality) {
     return new Promise((resolve, reject) => {
@@ -1029,6 +1078,7 @@ const ParkSkin = (() => {
   async function bake(drawing, raw) {
     const s = cleanSettings(forVenue(raw));
     const canvas = await paintCanvas(drawing, s, s.scale);
+    if (looksBlank(canvas)) throw new Error(BLANK);
     return encode(canvas, s.quality);
   }
 
@@ -1041,6 +1091,7 @@ const ParkSkin = (() => {
     const s = cleanSettings(forVenue(raw));
     const wants = { motion: moves(s) };
     const canvas = await paintCanvas(drawing, s, s.scale, null, wants);
+    if (looksBlank(canvas)) throw new Error(BLANK);
     return { image: await encode(canvas, s.quality), motion: wants.list || null };
   }
 
@@ -1474,7 +1525,7 @@ const ParkSkin = (() => {
         : `Published the skinned map (${Math.round(image.size / 1024)} KB).`);
     } catch (err) {
       const turnedAway = window.PublishGate.refused(err) ? window.PublishGate.explain(err) : '';
-      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : turnedAway || 'Couldn’t publish that map.', true);
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : err.message === BLANK ? blankWords : turnedAway || 'Couldn’t publish that map.', true);
     } finally {
       buttons.forEach((button) => { button.disabled = false; });
       setBusy(false);
@@ -1497,8 +1548,8 @@ const ParkSkin = (() => {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-    } catch {
-      deps?.toast?.('Couldn’t bake that picture.', true);
+    } catch (err) {
+      deps?.toast?.(err?.message === BLANK ? 'This device couldn’t paint the full-size map. Try again from a computer.' : 'Couldn’t bake that picture.', true);
     } finally {
       if (button) button.disabled = false;
       setBusy(false);
@@ -1623,6 +1674,8 @@ const ParkSkin = (() => {
     open,
     bake,
     bakeForGuests,
+    /** Why a bake failed, in words, when it came out empty. */
+    blankWords: (err) => (err?.message === BLANK ? blankWords : ''),
     publishBody,
     /** How far a skin's picture runs past the drawing, for whoever publishes it. */
     border: (raw) => borderOf(cleanSettings(forVenue(raw))),

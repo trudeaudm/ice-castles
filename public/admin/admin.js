@@ -98,7 +98,8 @@ function toast(message, bad = false) {
   node.classList.toggle('is-bad', bad);
   node.classList.add('is-on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.remove('is-on'), 2800);
+  // A longer message stays long enough to read.
+  toastTimer = setTimeout(() => node.classList.remove('is-on'), Math.max(2800, String(message).length * 60));
 }
 
 let saveTimer = null;
