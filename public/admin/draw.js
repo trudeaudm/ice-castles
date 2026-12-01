@@ -40,13 +40,14 @@ const ParkDraw = (() => {
     ['yurt', 'Yurt'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
-  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot' };
+  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence' };
   // Paths that come in more than one kind. The first of each is what a new one starts as.
   const PATH_LOOKS = {
     slide: [['single', 'Single lane'], ['double', 'Double lane'], ['single-covered', 'Single, covered'], ['double-covered', 'Double, covered']],
     parking: [['sleighs', 'Sleigh yard'], ['pond', 'Frozen pond'], ['crystals', 'Crystal garden']],
+    fence: [['rope', 'Rope and post'], ['palisade', 'Palisade'], ['rail', 'Split rail']],
   };
-  const PATH_LOOK_TITLE = { slide: 'Slide', parking: 'Painted as' };
+  const PATH_LOOK_TITLE = { slide: 'Slide', parking: 'Painted as', fence: 'Fence' };
   const pathLook = (feature) => {
     const looks = PATH_LOOKS[feature?.style];
     if (!looks) return null;
@@ -176,7 +177,9 @@ const ParkDraw = (() => {
     wall: 'Click along the wall. The pale band is the top of the ice, and the blue face hangs toward the bottom of the map. Double-click to finish.',
     tubing: 'Click at the top of the hill, then down the slope to the bottom. The arrows point downhill. Width is the whole hill from side to side. Double-click to finish.',
     slide: 'Click where riders start, then along the slide to where they come out. The arrows point downhill. Width is the whole slide. Double-click to finish.',
-    parking: 'Click around the lot. Double-click to close the shape. The Skin tab never paints it as a car park.',
+    parking: 'Click around the lot. Double-click to close the shape. A sleigh yard is fenced, and its way in is the side between the first two points you click, marked in yellow. The Skin tab never paints it as a car park.',
+    lot: 'Drag a point to move it. Click a point, then Delete to remove it. The yellow mark is the way in to a sleigh yard: Move way in steps it round to the next side.',
+    fence: 'Click along the fence line. Double-click to finish. Width sets how big the fence stands.',
     stamp: 'Click the map to place the chosen stamp. Drag it with Select.',
     reference: 'Drag the photo until it lines up, then lock it. Publish leaves it out.',
   };
@@ -625,6 +628,7 @@ const ParkDraw = (() => {
     if (feature.style === 'ground') return groundShape(feature);
     if (feature.style === 'parking') return parkingShape(feature);
     if (feature.style === 'slide') return slideShape(feature);
+    if (feature.style === 'fence') return fenceShape(feature);
     if (feature.style === 'wall') return wallMarkup(feature);
     if (feature.style === 'tubing') return tubingMarkup(feature);
     if (feature.style === 'bridge') {
@@ -688,6 +692,61 @@ const ParkDraw = (() => {
       <path d="${d}" fill="#5d6f8a" fill-opacity="0.85" stroke="#f7fbff" stroke-width="3" stroke-dasharray="10 7" stroke-linejoin="round"/>
       <text x="${r1(cx)}" y="${r1(cy + 12)}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="34" fill="#f7fbff">P</text>
     </g>`;
+  }
+
+  /**
+   * Where the sleighs drive in to a sleigh yard: the middle of the side between
+   * its first two points, marked with a bar across the gap and an arrow inward.
+   * It is a guide for whoever is drawing, so it never goes into a published picture.
+   */
+  function wayIn(feature) {
+    if (feature?.type !== 'path' || feature.style !== 'parking' || pathLook(feature)[0] !== 'sleighs' || feature.points.length < 2) return '';
+    const [a, b] = feature.points;
+    const side = Math.hypot(b.x - a.x, b.y - a.y);
+    if (side < 1) return '';
+    const cx = feature.points.reduce((sum, p) => sum + p.x, 0) / feature.points.length;
+    const cy = feature.points.reduce((sum, p) => sum + p.y, 0) / feature.points.length;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const tx = (b.x - a.x) / side;
+    const ty = (b.y - a.y) / side;
+    // The arrow points to whichever side of the edge the lot lies on.
+    const turn = (cx - mx) * -ty + (cy - my) * tx < 0 ? -1 : 1;
+    const nx = -ty * turn;
+    const ny = tx * turn;
+    const half = Math.min(side * 0.4, side < 70 ? 15 : 30);
+    const tip = 16;
+    const bar = `<path d="M${r1(mx - tx * half)} ${r1(my - ty * half)}L${r1(mx + tx * half)} ${r1(my + ty * half)}" fill="none" stroke="#16324c" stroke-width="9" stroke-linecap="round"/>
+      <path d="M${r1(mx - tx * half)} ${r1(my - ty * half)}L${r1(mx + tx * half)} ${r1(my + ty * half)}" fill="none" stroke="#ffd24a" stroke-width="5" stroke-linecap="round"/>`;
+    // Until the shape has a third point there is no inside for the arrow to point at.
+    if (feature.points.length < 3) return bar;
+    return `${bar}
+      <path d="M${r1(mx + nx * 5)} ${r1(my + ny * 5)}L${r1(mx + nx * (tip + 6))} ${r1(my + ny * (tip + 6))}M${r1(mx + nx * tip - tx * 6)} ${r1(my + ny * tip - ty * 6)}L${r1(mx + nx * (tip + 7))} ${r1(my + ny * (tip + 7))}L${r1(mx + nx * tip + tx * 6)} ${r1(my + ny * tip + ty * 6)}" fill="none" stroke="#ffd24a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+
+  /** A fence in the drawing: posts along a line, drawn to show which kind it is. */
+  function fenceShape(feature) {
+    const d = pathD(feature.points);
+    const w = feature.width;
+    const look = pathLook(feature)[0];
+    const total = polyLength(feature.points);
+    if (look === 'palisade') {
+      return `<g>
+        <path d="${d}" fill="none" stroke="#2c241f" stroke-width="${w + 4}" stroke-linejoin="round" stroke-linecap="butt"/>
+        <path d="${d}" fill="none" stroke="#a9794c" stroke-width="${w}" stroke-linejoin="round" stroke-dasharray="${r1(Math.max(3, w * 0.6))} 1.6"/>
+      </g>`;
+    }
+    const gap = Math.max(14, w * 2.6);
+    const count = Math.max(1, Math.round(total / gap));
+    let posts = '';
+    for (let i = 0; i <= count; i += 1) {
+      const at = pointAlong(feature.points, (i / count) * total);
+      posts += `<circle cx="${r1(at.x)}" cy="${r1(at.y)}" r="${r1(Math.max(2.4, w * 0.5))}"/>`;
+    }
+    const rails = look === 'rail'
+      ? `<path d="${d}" fill="none" stroke="#2c241f" stroke-width="${r1(Math.max(4, w * 0.9))}" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#c9a36a" stroke-width="${r1(Math.max(1.6, w * 0.36))}" stroke-linejoin="round"/>`
+      : `<path d="${d}" fill="none" stroke="#2c241f" stroke-width="2.6" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#e6c88a" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="4 3"/>`;
+    return `<g>${rails}<g fill="#8a5a32" stroke="#2c241f" stroke-width="1.4">${posts}</g></g>`;
   }
 
   /** An ice slide in the drawing: a pale blue run with arrows pointing down it. */
@@ -766,6 +825,8 @@ const ParkDraw = (() => {
 
   function sceneMarkup(drawing, { reference = false, editor = false } = {}) {
     const paint = (feature) => featureMarkup(feature, editor && feature.id === selectedId);
+    // Guides for whoever is drawing lie over everything, and stay out of a published picture.
+    const guides = editor ? drawing.features.map(wayIn).join('') : '';
     const grounds = drawing.features.filter(isGround).map(paint).join('');
     const features = drawing.features.filter((feature) => !isGround(feature)).map(paint).join('');
     let draftMarkup = '';
@@ -779,12 +840,13 @@ const ParkDraw = (() => {
         look: PATH_LOOKS[style] ? $('drawPathLook').value : undefined,
         points: draft.length === 1 ? [draft[0], draft[0]] : draft,
       }, false);
+      if (style === 'parking' && draft.length > 1) draftMarkup += wayIn({ type: 'path', style, look: $('drawPathLook').value, points: draft });
     }
     const frame = editor
       ? `<rect x="1" y="1" width="${drawing.width - 2}" height="${drawing.height - 2}" fill="none" stroke="rgba(166,203,226,0.45)" stroke-width="${r1(2 / Math.max(view.z, 0.05))}"/>`
       : '';
     const photo = reference ? referenceMarkup() : '';
-    return `${skyMarkup(drawing)}${grounds}${photo}${features}${draftMarkup}${frame}`;
+    return `${skyMarkup(drawing)}${grounds}${photo}${features}${guides}${draftMarkup}${frame}`;
   }
 
   function svgText(markup, drawing) {
@@ -839,6 +901,8 @@ const ParkDraw = (() => {
     $('drawGroundOpacity').closest('label').hidden = !ground;
     $('drawPathLookRow').hidden = !(showPath && PATH_LOOKS[style]);
     $('drawPathLookTitle').textContent = PATH_LOOK_TITLE[style] || '';
+    const yard = selected?.type === 'path' && selected.style === 'parking' && pathLook(selected)[0] === 'sleighs';
+    $('drawWayIn').hidden = !yard;
     const finish = $('drawFinishPath');
     finish.hidden = tool !== 'path' || draft.length < (areaStyle(style) ? 3 : 2);
     finish.textContent = areaStyle(style) ? 'Finish shape' : 'Finish path';
@@ -848,7 +912,7 @@ const ParkDraw = (() => {
     const hint = $('drawHint');
     if (hint) {
       let hintKey = tool;
-      if (tool === 'select' && selected?.type === 'path') hintKey = selected.style === 'wall' ? 'wallOpen' : 'points';
+      if (tool === 'select' && selected?.type === 'path') hintKey = selected.style === 'wall' ? 'wallOpen' : yard ? 'lot' : 'points';
       else if (tool === 'path' && HINTS[style]) hintKey = style;
       hint.innerHTML = `<strong>${tool === 'reference' ? 'Line up the photo.' : 'Draw what the photo can’t show.'}</strong>${HINTS[hintKey] || ''}`;
     }
@@ -1605,6 +1669,13 @@ const ParkDraw = (() => {
       else if (stock) $('drawPathWidth').value = String(PATH_WIDTH);
       render();
       updateChrome();
+    });
+    $('drawWayIn').addEventListener('click', () => {
+      const selected = selectedFeature();
+      if (selected?.type !== 'path' || selected.style !== 'parking') return;
+      // The way in is the side after the first point, so starting the shape one point later moves it on a side.
+      vertexIndex = null;
+      edit(() => { selected.points.push(selected.points.shift()); });
     });
     $('drawPathLook').addEventListener('change', () => {
       if (syncing) return;

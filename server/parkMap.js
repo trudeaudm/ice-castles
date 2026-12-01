@@ -11,13 +11,14 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const MAPS_DIR = path.join(DATA_DIR, 'maps');
 
 const STAMPS = new Set(['fir1', 'fir2', 'fir3', 'hut', 'lamp', 'tower', 'tower2', 'turret', 'keep', 'wall', 'sleigh', 'firepit', 'fountain', 'throne']);
-const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall', 'tubing', 'slide', 'parking']);
+const PATH_STYLES = new Set(['ground', 'snow', 'boardwalk', 'bridge', 'wall', 'tubing', 'slide', 'parking', 'fence']);
 // Closed shapes, which need three corners.
 const AREA_STYLES = new Set(['ground', 'parking']);
 // Paths that come in more than one kind. Left off, the first is used.
 const PATH_LOOKS = {
   slide: new Set(['single', 'double', 'single-covered', 'double-covered']),
   parking: new Set(['sleighs', 'pond', 'crystals']),
+  fence: new Set(['rope', 'palisade', 'rail']),
 };
 // How the Skin tab paints a hut stamp. Left off, the skin chooses.
 const HUT_LOOKS = new Set(['cabin', 'lodge', 'stall', 'booth', 'aframe', 'yurt']);

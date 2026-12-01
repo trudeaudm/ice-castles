@@ -196,6 +196,11 @@ const odd = {
     { id: 'th2', type: 'stamp', kind: 'throne', x: 590, y: 420, rotation: 270, scale: 0.04 },
     { id: 'th3', type: 'stamp', kind: 'throne', x: 900, y: 420, rotation: 0, scale: 3 },
     { id: 's', type: 'path', style: 'snow', width: 4, points: [{ x: 600, y: 600 }, { x: 600, y: 600 }, { x: 760, y: 610 }] },
+    { id: 'f1', type: 'path', style: 'fence', width: 6, look: 'rope', points: [{ x: 60, y: 60 }, { x: 200, y: 70 }, { x: 240, y: 130 }] },
+    { id: 'f2', type: 'path', style: 'fence', width: 6, look: 'palisade', points: [{ x: 300, y: 60 }, { x: 380, y: 60 }, { x: 380, y: 120 }] },
+    { id: 'f3', type: 'path', style: 'fence', width: 6, look: 'rail', points: [{ x: 760, y: 560 }, { x: 860, y: 540 }] },
+    { id: 'f4', type: 'path', style: 'fence', width: 200, points: [{ x: 60, y: 640 }, { x: 400, y: 660 }] },
+    { id: 'f5', type: 'path', style: 'fence', width: 4, look: 'palisade', points: [{ x: 840, y: 640 }, { x: 841, y: 640 }] },
     ...[0.2, 0.5, 0.9, 1.4, 3].map((scale, i) => ({ id: `h${i}`, type: 'stamp', kind: 'hut', x: 150 + i * 150, y: 620, rotation: 0, scale })),
   ],
 };
@@ -218,6 +223,59 @@ const cushions = (skin) => {
 };
 assert.strictEqual(cushions({ ...SKIN, resort: 0.6 }), 3, 'each throne has a cushion on a resort-style map');
 assert.strictEqual(cushions({ ...SKIN, resort: 0 }), 0, 'and none on a plain one');
+// A wall with a way through stays whole: the opening is an archway in a gatehouse set into it.
+const walled = (tunnels) => paint({ width: 600, height: 400, features: [
+  { id: 'g', type: 'path', style: 'ground', width: 6, points: [{ x: 10, y: 10 }, { x: 590, y: 10 }, { x: 590, y: 390 }, { x: 10, y: 390 }] },
+  { id: 'gw', type: 'path', style: 'wall', width: 15, tunnels, points: [{ x: 100, y: 200 }, { x: 500, y: 180 }] },
+] }, { ...SKIN, turrets: 0 });
+const solid = walled([]);
+const opened = walled([200]);
+sound(opened, 'a wall with an opening');
+assert.strictEqual(count(solid.scene, 'url(#skMouth'), 0, 'a wall with no opening has no archway');
+assert.strictEqual(count(opened.scene, 'url(#skMouth'), 1, 'an opening is one archway');
+// The archway is painted as part of a lump of wall: after it comes that lump's snowy top, not bare ground.
+const overhead = (scene) => scene.slice(scene.indexOf('url(#skMouth') + 12).match(/url\(#sk(Ice|Top|Dome)/)[1];
+assert.strictEqual(overhead(opened.scene), 'Top', 'the wall carries on over its opening');
+assert.ok(count(opened.scene, 'url(#skIce') > count(solid.scene, 'url(#skIce') - 12, 'no stretch of wall is cleared for an opening');
+[0, 30, 60, 90, 120, 150].forEach((turn) => {
+  const a = (turn * Math.PI) / 180;
+  const steep = paint({ width: 600, height: 600, features: [
+    { id: 'gw', type: 'path', style: 'wall', width: 12, tunnels: [150], points: [{ x: 300 - Math.cos(a) * 150, y: 300 - Math.sin(a) * 150 }, { x: 300 + Math.cos(a) * 150, y: 300 + Math.sin(a) * 150 }] },
+  ] }, SKIN);
+  assert.strictEqual(count(steep.scene, 'url(#skMouth'), 1, `a wall turned ${turn} degrees still shows its archway`);
+  assert.strictEqual(overhead(steep.scene), 'Top', `a wall turned ${turn} degrees carries on over it`);
+  assert.ok(!/NaN|undefined/.test(steep.scene), `a wall turned ${turn} degrees paints cleanly`);
+});
+
+// A fence is painted as the kind it was drawn as, and a different kind looks different.
+const fenced = (look) => paint({ width: 600, height: 400, features: [
+  { id: 'fx', type: 'path', style: 'fence', width: 6, look, points: [{ x: 100, y: 200 }, { x: 300, y: 180 }, { x: 420, y: 260 }] },
+] }, SKIN);
+const fences = ['rope', 'palisade', 'rail'].map((look) => fenced(look).scene);
+fences.forEach((scene, i) => {
+  assert.ok(scene.length > 1500, `fence ${i} is painted`);
+  assert.ok(!/NaN|undefined/.test(scene), `fence ${i} paints cleanly`);
+});
+assert.strictEqual(new Set(fences).size, 3, 'each kind of fence looks different');
+assert.strictEqual(fenced(undefined).scene, fences[0], 'a fence with no kind is rope and post');
+assert.ok(fences[1].length > fences[0].length * 2, 'a palisade is a wall of stakes');
+
+// A sleigh yard is fenced, and its way in is the side between the first two points drawn.
+const yard = [{ x: 100, y: 100 }, { x: 500, y: 100 }, { x: 500, y: 340 }, { x: 100, y: 340 }];
+const lanterns = (points) => {
+  const flat = paint({ width: 600, height: 440, features: [{ id: 'lot', type: 'path', style: 'parking', width: 6, look: 'sleighs', points }] }, SKIN).flat;
+  const pools = [...flat.matchAll(/<circle cx="([\d.-]+)" cy="([\d.-]+)" r="30"\/>/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+  assert.strictEqual(pools.length, 2, 'a lantern stands either side of the way in');
+  return { x: (pools[0].x + pools[1].x) / 2, y: (pools[0].y + pools[1].y) / 2 };
+};
+yard.forEach((corner, i) => {
+  const turned = [...yard.slice(i), ...yard.slice(0, i)];
+  const mid = { x: (turned[0].x + turned[1].x) / 2, y: (turned[0].y + turned[1].y) / 2 };
+  const gate = lanterns(turned);
+  assert.ok(Math.hypot(gate.x - mid.x, gate.y - mid.y) < 6, `the way in follows the first side (start ${i})`);
+});
+const backward = lanterns([...yard].reverse());
+assert.ok(Math.hypot(backward.x - 300, backward.y - 340) < 6, 'drawn the other way round, it is still the first side');
 // A parking lot is painted, and never as rows of cars: each look leaves its own mark.
 assert.ok(count(oddPainted.defs, '<clipPath id="skLot') >= 3, 'each parking lot is painted');
 assert.ok(oddPainted.defs.includes('skPond'), 'one lot is a frozen pond');
@@ -272,7 +330,7 @@ assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', undefined, un
 
 // The server keeps the newer pieces: tubing hills, sleighs and fire pits.
 const attractions = normalizeDocument({ features: odd.features }, 'test-location').features;
-['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 'f1', 'f2', 'f3', 'f4', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
 const looks = Object.fromEntries(attractions.map((f) => [f.id, f.look]));
 assert.strictEqual(looks.s3, 'single-covered', 'a slide keeps its kind');
 assert.strictEqual(looks.p2, 'pond', 'a parking lot keeps what it is painted as');
