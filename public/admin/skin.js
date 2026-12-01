@@ -883,7 +883,7 @@ const ParkSkin = (() => {
       }
       if (f.style === 'boardwalk' || f.style === 'bridge') return woodMarkup(f, ctx);
       // Kinds of path the stamps look has no art for stay as the Draw tab shows them.
-      if (f.style === 'tubing' || f.style === 'slide' || f.style === 'parking' || f.style === 'fence' || f.style === 'river') return draw().plainPath(f);
+      if (f.style === 'tubing' || f.style === 'slide' || f.style === 'parking' || f.style === 'fence' || f.style === 'river' || f.style === 'arch') return draw().plainPath(f);
       return trailMarkup(f, ctx);
     }).join('');
   }

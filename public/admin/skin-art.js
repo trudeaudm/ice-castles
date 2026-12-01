@@ -848,19 +848,31 @@ const ParkSkinArt = (() => {
       .map(([id, blur]) => `<filter id="${id}" ${whole}><feGaussianBlur stdDeviation="${blur}"/></filter>`).join('');
   }
 
+  /** The colours of castle ice lit in the `k`th of the castle's lights: its body, and its deep side. */
+  function iceTones(env, k) {
+    const { s, light } = env;
+    const lit = light.lit ? s.castleGlow : 0;
+    const body = mix(s.ice, light.colors[k], lit * 0.8);
+    const deep = mix(mix(body, light.colors[k], lit * 0.5), s.cliffDeep, 0.34);
+    return { body, deep };
+  }
+
+  /** Ice shaded as a round column: bright where the light strikes its left, deep on its right. */
+  function iceStops(env, k) {
+    const { body, deep } = iceTones(env, k);
+    return `<stop offset="0" stop-color="${mix(body, deep, 0.35)}"/>
+          <stop offset="0.26" stop-color="${mix(body, '#ffffff', 0.46)}"/>
+          <stop offset="0.6" stop-color="${mix(body, deep, 0.12)}"/>
+          <stop offset="1" stop-color="${mix(deep, env.s.cliffDeep, 0.12)}"/>`;
+  }
+
   function iceDefs(env) {
     const { s, light } = env;
     return light.colors.map((color, k) => {
-      const lit = light.lit ? s.castleGlow : 0;
-      const body = mix(s.ice, color, lit * 0.8);
-      const deep = mix(mix(body, color, lit * 0.5), s.cliffDeep, 0.34);
+      const { body } = iceTones(env, k);
       const snow = env.capSnow;
-      // Ice is shaded as a round column: bright where the light strikes its left, deep on its right.
       return `<linearGradient id="skIce${k}" x1="0" y1="0" x2="1" y2="0.18">
-          <stop offset="0" stop-color="${mix(body, deep, 0.35)}"/>
-          <stop offset="0.26" stop-color="${mix(body, '#ffffff', 0.46)}"/>
-          <stop offset="0.6" stop-color="${mix(body, deep, 0.12)}"/>
-          <stop offset="1" stop-color="${mix(deep, s.cliffDeep, 0.12)}"/>
+          ${iceStops(env, k)}
         </linearGradient>
         <radialGradient id="skTop${k}" cx="0.46" cy="0.42" r="0.6">
           <stop offset="0" stop-color="${snow}"/>
@@ -1135,6 +1147,7 @@ const ParkSkinArt = (() => {
         else if (f.style === 'tubing') r = f.width * 0.7 + 24;
         else if (f.style === 'slide') r = f.width / 2 + 9;
         else if (f.style === 'river') r = Math.max(10, f.width) * 0.62 + 12;
+        else if (f.style === 'arch') r = f.width * 0.7 + 8;
         for (let i = 1; i < f.points.length; i += 1) segs.push({ a: f.points[i - 1], b: f.points[i], r });
       }
     });
@@ -4240,6 +4253,150 @@ const ParkSkinArt = (() => {
     (LOT_LOOKS[feature.look] || sleighYard)(shape, env, out, rand, tag);
   }
 
+  /* ------------------------------ grand arches ---------------------------- */
+
+  /**
+   * A grand arch: a tall pillar of castle ice at every point of the path, and
+   * a great arch of ice sprung between each pair, so three points make two
+   * arches. The arch is a ring of ice lifted off the ground: its top carries
+   * snow, the side that faces the viewer shows the opening, and icicles hang
+   * from its underside. One that runs across the page shows its whole opening.
+   * One that runs up the page is seen end on, as two pillars and the snow
+   * along its back.
+   */
+  function grandArch(feature, env, out) {
+    const { s } = env;
+    const rand = rng(hashStr(feature.id) ^ Math.imul(s.seed, 40503));
+    const posts = feature.points.filter((p, i, all) => !i || Math.hypot(p.x - all[i - 1].x, p.y - all[i - 1].y) > 2);
+    const wide = clamp(feature.width, 6, 120);
+    const R = wide / 2;
+    const tall = (wide * 1.5 + 16) * Math.pow(s.castleHeight, 0.8);
+    const girth = R * 0.6;
+    const fine = r1(clamp(wide * 0.035, 0.6, 1.4));
+
+    posts.forEach((p) => {
+      out.ice.push(...turret(rand, p.x, p.y, R * (0.94 + rand() * 0.12), tall * (0.97 + rand() * 0.06), env, { tiers: 2, flare: 0.08 + rand() * 0.08 }));
+      if (s.shadows > 0) {
+        out.shade.push(env.resort > 0
+          ? cast(env, p.x, p.y, R * 2.3, tall * 1.5)
+          : `<ellipse cx="${r1(p.x + R * 0.3)}" cy="${r1(p.y + R * 0.2)}" rx="${r1(R * 1.3)}" ry="${r1(Math.max(2, R * 0.5))}"/>`);
+      }
+    });
+
+    for (let n = 1; n < posts.length; n += 1) {
+      const a = posts[n - 1];
+      const b = posts[n];
+      const span = Math.hypot(b.x - a.x, b.y - a.y);
+      // Pillars that all but touch have no room for an arch between them.
+      if (span < R * 2.6) continue;
+      // Across the arch, toward the viewer.
+      let nx = -(b.y - a.y) / span;
+      let ny = (b.x - a.x) / span;
+      if (ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const foot = tall * 0.96;
+      const crown = tall + clamp(span * 0.16, 4, tall * 0.45);
+      const ring = clamp(wide * 0.5, 6, 24);
+      const spring = tall * 0.36;
+      // How much of the arch's face the viewer sees: all of it across the page, none of it end on.
+      const facing = ny;
+      const inset = (R * 0.5) / span;
+      const steps = clamp(Math.round(span / 4), 12, 72);
+      const near = [];
+      const far = [];
+      const under = [];
+      const ground = [];
+      for (let i = 0; i <= steps; i += 1) {
+        const t = lerp(inset, 1 - inset, i / steps);
+        const round = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2));
+        const gx = lerp(a.x, b.x, t);
+        const gy = lerp(a.y, b.y, t);
+        // The top climbs fast and runs level, like the head of a gate; the opening under it is a round arch.
+        const outer = lerp(foot, crown, Math.pow(round, 0.4));
+        const inner = lerp(spring, crown - ring, round);
+        const sx = gx + nx * girth;
+        const sy = gy + ny * girth * SQUASH;
+        near.push({ x: sx, y: sy - outer });
+        under.push({ x: sx, y: sy - inner });
+        far.push({ x: gx - nx * girth, y: gy - ny * girth * SQUASH - outer });
+        ground.push(sy);
+      }
+      const run = (list) => list.map((q, i) => `${i ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
+      const back = (list) => list.slice().reverse().map((q) => `L${P(q.x, q.y)}`).join('');
+      const tint = env.light.index((a.x + b.x) / 2, (a.y + b.y) / 2);
+      // One shading for the whole arch, so it reads as a single piece of ice however it is cut up below.
+      const xs = [...near, ...under].map((q) => q.x);
+      const shade = `skArch${out.defs.length}`;
+      out.defs.push(`<linearGradient id="${shade}" gradientUnits="userSpaceOnUse" x1="${r1(Math.min(...xs) - girth)}" y1="0" x2="${r1(Math.max(...xs) + girth)}" y2="0">${iceStops(env, tint)}</linearGradient>`);
+      out.inks.push({ d: `${run(near)}${back(under)}Z${run(far)}${back(near)}Z`, w: wide });
+      if (s.shadows > 0) {
+        const reach = tall * (0.3 + env.resort * 0.9) * 0.5;
+        out.shade.push(`<path d="M${P(a.x, a.y)}L${P(b.x, b.y)}" fill="none" stroke-width="${r1(girth * 1.6)}" stroke-linecap="round" transform="translate(${r1(env.sun.x * reach)} ${r1(env.sun.y * reach)})"/>`);
+      }
+      if (env.light.lit && s.castleGlow > 0) {
+        out.sparks.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - spring, r: clamp(span * 0.3, 10, 60), color: env.light.colors[tint] });
+      }
+
+      // The arch is painted in stretches, each sorted by where it stands, so
+      // whatever is behind one end and in front of the other falls in the right place.
+      const cuts = clamp(Math.round(span / 40), 2, 8);
+      for (let c = 0; c < cuts; c += 1) {
+        const i0 = Math.round((c / cuts) * steps);
+        const i1 = Math.round(((c + 1) / cuts) * steps);
+        const cut = (list) => list.slice(i0, i1 + 1);
+        const body = [`<path d="${run(cut(far))}${back(cut(near))}Z" fill="${env.capSnow}"/>
+          <path d="${run(cut(near))}${back(cut(under))}Z" fill="url(#${shade})"/>`];
+        // The joints between its blocks, the bright line along its top edge and the shade under it.
+        let joints = '';
+        for (let i = i0 + 1; i < i1 && facing > 0.3; i += 1) {
+          if (i % 3 === 0) joints += `M${P(near[i].x, near[i].y)}L${P(lerp(near[i].x, under[i].x, 0.5), lerp(near[i].y, under[i].y, 0.5))}`;
+        }
+        if (joints) body.push(`<path d="${joints}" fill="none" stroke="#ffffff" stroke-width="${fine}" stroke-linecap="round" opacity="0.5"/>`);
+        body.push(`<path d="${run(cut(under))}" fill="none" stroke="${env.iceDeep}" stroke-width="${r1(clamp(ring * 0.22, 1, 3.4))}" stroke-linejoin="round" opacity="0.42" transform="translate(0 ${r1(-clamp(ring * 0.1, 0.5, 1.6))})"/>
+          <path d="${run(cut(near))}" fill="none" stroke="${env.capSnow}" stroke-width="${r1(clamp(ring * 0.28, 1.4, 4.4))}" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 ${r1(clamp(ring * 0.1, 0.5, 1.8))})"/>`);
+        // Icicles from the underside, longest where the arch is thickest.
+        let hang = '';
+        for (let i = i0; i < i1; i += 1) {
+          if (rand() < 0.3 || facing < 0.3) continue;
+          const q = under[i];
+          const next = under[i + 1];
+          const thick = q.y - near[i].y;
+          const len = clamp(thick * (0.12 + rand() * rand() * 0.5), 1.5, spring * 0.5);
+          const w = Math.hypot(next.x - q.x, next.y - q.y) * (0.22 + rand() * 0.2);
+          const hx = lerp(q.x, next.x, rand());
+          const hy = lerp(q.y, next.y, 0.5);
+          hang += `M${P(hx - w, hy - 0.4)}L${P(hx + w * 0.2, hy + len)}L${P(hx + w, hy - 0.4)}Z`;
+        }
+        if (hang) body.push(`<path d="${hang}" fill="${env.icicle}" stroke="${env.iceEdge}" stroke-width="0.45" stroke-linejoin="round"/>`);
+        out.posts.push({ type: 'prop', x: (near[i0].x + near[i1].x) / 2, y: Math.max(...ground.slice(i0, i1 + 1)) - 0.02, w: wide, h: crown, lift: 0, body: body.join('') });
+      }
+
+      // A keystone at the crown with a gold star, so the way in is marked. An arch seen end on shows none.
+      if (facing < 0.4) continue;
+      const mid = Math.round(steps / 2);
+      const top = near[mid];
+      const low = under[mid];
+      const kw = clamp(ring * 0.6, 3, 12);
+      const stone = `M${P(top.x - kw, top.y - kw * 0.5)}L${P(top.x + kw, top.y - kw * 0.5)}L${P(low.x + kw * 0.62, low.y + kw * 0.16)}L${P(low.x - kw * 0.62, low.y + kw * 0.16)}Z`;
+      const e = { x: (top.x + low.x) / 2, y: (top.y + low.y) / 2 - kw * 0.1, r: kw * 0.6 };
+      const k = e.r * 0.3;
+      out.inks.push({ d: stone, w: wide });
+      out.posts.push({
+        type: 'prop',
+        x: top.x,
+        y: ground[mid] + 0.02,
+        w: kw * 2,
+        h: crown,
+        lift: 0,
+        body: `<path d="${stone}" fill="url(#${shade})"/><path d="${stone}" fill="#ffffff" opacity="0.3"/>
+          <path d="M${P(top.x - kw * 1.1, top.y - kw * 0.5)}Q${P(top.x, top.y - kw * 1.25)} ${P(top.x + kw * 1.1, top.y - kw * 0.5)}Z" fill="${env.capSnow}"/>
+          <path d="M${P(e.x, e.y - e.r)}L${P(e.x + k, e.y - k)}L${P(e.x + e.r, e.y)}L${P(e.x + k, e.y + k)}L${P(e.x, e.y + e.r)}L${P(e.x - k, e.y + k)}L${P(e.x - e.r, e.y)}L${P(e.x - k, e.y - k)}Z" fill="${SHOW.gold}" stroke="${showInk(env)}" stroke-width="${r1(clamp(kw * 0.08, 0.4, 0.9))}" stroke-linejoin="round"/>`,
+      });
+    }
+  }
+
   /* -------------------------------- fences -------------------------------- */
 
   const FENCE_WOOD = ['#8a5a32', '#7a4d2b', '#9a6a3e', '#6f4526'];
@@ -4397,6 +4554,7 @@ const ParkSkinArt = (() => {
       else if (f.style === 'slide') iceSlide(f, env, out);
       else if (f.style === 'parking') parkingLot(f, env, out);
       else if (f.style === 'fence') fence(f, env, out);
+      else if (f.style === 'arch') grandArch(f, env, out);
       else if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
       else trail(f, env, out);
     });
