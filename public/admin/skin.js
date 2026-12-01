@@ -1412,24 +1412,60 @@ const ParkSkin = (() => {
     scheduleSave();
   }
 
+  // Two fingers pinch the preview, the same way they do in the Draw tab.
+  let fingers = null;
+
   function onPointerDown(event) {
     if (!doc || event.button === 2) return;
     if (event.target.closest?.('.skinTools, #skinHint')) return;
     stage.setPointerCapture?.(event.pointerId);
-    pointer = { sx: event.clientX, sy: event.clientY, vx: view.x, vy: view.y };
     stage.classList.add('is-grabbing');
+    if (event.pointerType === 'touch') {
+      fingers = fingers || draw().fingerTracker();
+      if (fingers.add(event) >= 2) {
+        pointer = { pinch: true };
+        return;
+      }
+    }
+    pointer = { sx: event.clientX, sy: event.clientY, vx: view.x, vy: view.y };
   }
 
   function onPointerMove(event) {
+    if (event.pointerType === 'touch' && fingers) {
+      const step = fingers.move(event);
+      if (pointer?.pinch) {
+        if (step) {
+          view = draw().pinched(view, step, stage.getBoundingClientRect(), 0.05, 4);
+          applyView();
+        }
+        return;
+      }
+    }
     if (!pointer) return;
     view.x = pointer.vx + (event.clientX - pointer.sx);
     view.y = pointer.vy + (event.clientY - pointer.sy);
     applyView();
   }
 
-  function onPointerUp() {
+  function onPointerUp(event) {
+    // After a pinch, the finger still down does nothing more until it lifts too.
+    if (event?.pointerType === 'touch' && fingers && fingers.remove(event) > 0 && pointer?.pinch) return;
     pointer = null;
     stage?.classList.remove('is-grabbing');
+  }
+
+  /** Zooms about the middle of the stage, for the buttons on it. */
+  function zoomBy(factor) {
+    if (!doc || !stage) return;
+    const rect = stage.getBoundingClientRect();
+    const sx = rect.width / 2;
+    const sy = rect.height / 2;
+    const wx = (sx - view.x) / view.z;
+    const wy = (sy - view.y) / view.z;
+    view.z = clamp(view.z * factor, 0.05, 4);
+    view.x = sx - wx * view.z;
+    view.y = sy - wy * view.z;
+    applyView();
   }
 
   function onWheel(event) {
@@ -1457,6 +1493,8 @@ const ParkSkin = (() => {
     $('skinDownload')?.addEventListener('click', download);
     $('skinReset')?.addEventListener('click', resetPreset);
     $('skinFit')?.addEventListener('click', fit);
+    $('skinZoomIn')?.addEventListener('click', () => zoomBy(1.3));
+    $('skinZoomOut')?.addEventListener('click', () => zoomBy(1 / 1.3));
     const pins = $('skinShowPins');
     if (pins) {
       pins.checked = showPins;
@@ -1471,6 +1509,8 @@ const ParkSkin = (() => {
     stage.addEventListener('pointerup', onPointerUp);
     stage.addEventListener('pointercancel', onPointerUp);
     stage.addEventListener('wheel', onWheel, { passive: false });
+    // Safari has its own pinch that would zoom the whole page.
+    stage.addEventListener('gesturestart', (event) => event.preventDefault());
     buildFields();
   }
 

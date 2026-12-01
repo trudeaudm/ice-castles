@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600;1,9..144,700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/admin/admin.css?v=7">
+<link rel="stylesheet" href="/admin/admin.css?v=8">
 </head>
 <body>
 
@@ -153,6 +153,23 @@
       <div id="drawViewport">
         <svg id="drawSvg" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
+      <!-- Controls on the stage itself. On a phone the tools live here too, so the map never has to be scrolled away to change tool. -->
+      <div class="stageBar" id="drawStageBar">
+        <div class="stageTools" id="drawStageTools" role="toolbar" aria-label="Drawing tools">
+          <button type="button" data-tool="pan">Pan</button>
+          <button type="button" data-tool="select">Select</button>
+          <button type="button" data-tool="path">Path</button>
+          <button type="button" data-tool="stamp">Stamp</button>
+          <button type="button" data-tool="reference">Ref</button>
+        </div>
+        <div class="stageZoom">
+          <button class="stageBar__phone" type="button" id="drawStageFinish" hidden>Finish</button>
+          <button class="stageBar__phone" type="button" id="drawStageUndo">Undo</button>
+          <button type="button" id="drawZoomOut" aria-label="Zoom out">−</button>
+          <button type="button" id="drawZoomIn" aria-label="Zoom in">+</button>
+          <button type="button" id="drawFit">Fit</button>
+        </div>
+      </div>
       <div class="mapHint" id="drawHint"></div>
     </div>
     <aside class="inspector" id="drawInspector">
@@ -260,12 +277,14 @@
       <div class="skinPins" id="skinPins"></div>
       <div class="skinTools">
         <label class="skinToggle"><input type="checkbox" id="skinShowPins" checked><span>Pins</span></label>
+        <button class="ghostButton" id="skinZoomOut" type="button" aria-label="Zoom out">−</button>
+        <button class="ghostButton" id="skinZoomIn" type="button" aria-label="Zoom in">+</button>
         <button class="ghostButton" id="skinFit" type="button">Fit</button>
       </div>
       <p class="skinBusy" id="skinBusy" hidden>Painting…</p>
       <div class="mapHint" id="skinHint">
         <strong>This is the guest map with this skin.</strong>
-        The sky around it is the guest app’s own page. Drag to move. Scroll to zoom.
+        The sky around it is the guest app’s own page. Drag to move. Scroll or pinch to zoom.
       </div>
     </div>
     <aside class="inspector" id="skinInspector">
@@ -400,9 +419,9 @@
 
 <script src="/vendor/leaflet.js"></script>
 <script src="/js/grid.js"></script>
-<script src="/admin/draw.js?v=58"></script>
+<script src="/admin/draw.js?v=59"></script>
 <script src="/admin/skin-art.js?v=9"></script>
-<script src="/admin/skin.js?v=10"></script>
+<script src="/admin/skin.js?v=11"></script>
 <script src="/admin/admin.js?v=7"></script>
 </body>
 </html>
