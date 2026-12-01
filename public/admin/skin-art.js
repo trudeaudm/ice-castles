@@ -408,7 +408,9 @@ const ParkSkinArt = (() => {
   function drumMarkup(p, env) {
     const base = p.cy - p.lift;
     const top = base - p.h;
-    const out = [`<path d="${p.d}" fill="url(#skIce${p.tint})"/>`];
+    // A showpiece is outlined on its own, so it stands clear of the castle behind it.
+    const out = [`${p.ink ? `<path d="${p.d}" fill="${p.ink}" stroke="${p.ink}" stroke-width="${p.inkWidth}" stroke-linejoin="round"/>` : ''}<path d="${p.d}" fill="url(#skIce${p.tint})"/>`];
+    if (p.deepen) out.push(`<path d="${p.d}" fill="${env.iceDeep}" opacity="${p.deepen}"/>`);
     const width = r1(clamp(p.r * 0.13, 0.7, 2));
     if (p.pale) out.push(`<path d="${p.pale}" fill="none" stroke="#ffffff" stroke-width="${width}" stroke-linecap="round" opacity="0.5"/>`);
     if (p.dark) out.push(`<path d="${p.dark}" fill="none" stroke="${env.iceDeep}" stroke-width="${width}" stroke-linecap="round" opacity="0.32"/>`);
@@ -1132,6 +1134,7 @@ const ParkSkinArt = (() => {
         if (f.style === 'wall') r = wallHalf(Math.max(4, f.width)) * 1.6 + wallHeight(Math.max(4, f.width), s) * 0.5;
         else if (f.style === 'tubing') r = f.width * 0.7 + 24;
         else if (f.style === 'slide') r = f.width / 2 + 9;
+        else if (f.style === 'river') r = Math.max(10, f.width) * 0.62 + 12;
         for (let i = 1; i < f.points.length; i += 1) segs.push({ a: f.points[i - 1], b: f.points[i], r });
       }
     });
@@ -1697,21 +1700,24 @@ const ParkSkinArt = (() => {
   /* ---------------------------- trails and wood --------------------------- */
 
   /** A band along a path whose edges wander, so it never reads as a tube. */
-  function ribbon(samples, half, id, wander, lane = 1) {
+  function ribbon(samples, half, id, wander, lane = 1, girth = null) {
     const nl = noise1(id + 3);
     const nr = noise1(id + 4);
     const left = [];
     const right = [];
     samples.forEach((at) => {
-      const wl = half * lane * (1 + wander * ((nl(at.d / 46) - 0.5) * 0.6 + (nl(at.d / 13) - 0.5) * 0.28));
-      const wr = half * lane * (1 + wander * ((nr(at.d / 46) - 0.5) * 0.6 + (nr(at.d / 13) - 0.5) * 0.28));
+      const g = girth ? girth(at) : 1;
+      const wl = half * lane * g * (1 + wander * ((nl(at.d / 46) - 0.5) * 0.6 + (nl(at.d / 13) - 0.5) * 0.28));
+      const wr = half * lane * g * (1 + wander * ((nr(at.d / 46) - 0.5) * 0.6 + (nr(at.d / 13) - 0.5) * 0.28));
       left.push({ x: at.x + at.nx * wl, y: at.y + at.ny * wl });
       right.push({ x: at.x - at.nx * wr, y: at.y - at.ny * wr });
     });
     const first = samples[0];
     const last = samples[samples.length - 1];
-    const capA = { x: last.x + last.tx * half * lane * 0.9, y: last.y + last.ty * half * lane * 0.9 };
-    const capB = { x: first.x - first.tx * half * lane * 0.9, y: first.y - first.ty * half * lane * 0.9 };
+    const endA = half * lane * 0.9 * (girth ? girth(last) : 1);
+    const endB = half * lane * 0.9 * (girth ? girth(first) : 1);
+    const capA = { x: last.x + last.tx * endA, y: last.y + last.ty * endA };
+    const capB = { x: first.x - first.tx * endB, y: first.y - first.ty * endB };
     return { d: blob([...left, capA, ...right.slice().reverse(), capB]), left, right };
   }
 
@@ -1802,6 +1808,119 @@ const ParkSkinArt = (() => {
       }
     }
   }
+
+  /**
+   * A frozen river: a winding band of blue ice between banks of snow. It swells
+   * and narrows as it goes and tapers away at each end, and it carries the
+   * marks of a river frozen while it ran: long streaks down the current, cracks
+   * across it, patches of frost, and drifts along its edges. It is painted in
+   * layers, so that where two rivers meet they join without a seam.
+   */
+  function iceRiver(feature, env, out) {
+    const { s, geo } = env;
+    const id = hashStr(feature.id);
+    const rand = rng(id ^ Math.imul(s.seed, 40503));
+    const points = geo.roundCorners(feature.points, 50 + s.smooth * 90);
+    const w = Math.max(10, feature.width);
+    const { samples, total } = resample(points, 6);
+    if (total < 10 || samples.length < 2) return null;
+    const lip = clamp(w * 0.16, 3.5, 11);
+    // Both ends narrow over about its own width, like a stream running out.
+    const run = Math.min(total * 0.3, w * 1.1);
+    const girth = (at) => {
+      const t = clamp(Math.min(at.d, total - at.d) / run, 0, 1);
+      return 0.3 + 0.7 * t * t * (3 - 2 * t);
+    };
+    const bank = ribbon(samples, w / 2 + lip, id + 11, 0.7, 1, girth);
+    const ice = ribbon(samples, w / 2, id, 0.85, 1, girth);
+    const channel = ribbon(samples, w / 2, id + 23, 1.5, 0.52, girth);
+    const body = mix(s.ice, RIVER.blue, 0.55);
+    const deep = mix(body, RIVER.deep, 0.5);
+    const tag = `skRiver${out.defs.length}`;
+    out.defs.push(`<clipPath id="${tag}"><path d="${ice.d}"/></clipPath>`);
+    const inside = [`<path d="${ice.d}" fill="none" stroke="${deep}" stroke-width="${r1(clamp(w * 0.22, 5, 14))}" opacity="0.28"/>
+      <path d="${channel.d}" fill="${deep}" opacity="0.32"/>
+      <path d="${ice.d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.07, 1.6, 4))}" opacity="0.5" transform="translate(${r1(-lip * 0.2)} ${r1(-lip * 0.34)})"/>`];
+
+    // Patches of frost, drawn out along the current.
+    let frost = '';
+    for (let d = rand() * 60; d < total; d += 26 + rand() * 80) {
+      const at = samples[Math.round((d / total) * (samples.length - 1))];
+      const off = (rand() - 0.5) * w * 0.6 * girth(at);
+      const rx = w * (0.25 + rand() * 0.5);
+      const turn = (Math.atan2(at.ty, at.tx) * 180) / Math.PI;
+      frost += `<ellipse cx="${r1(at.x + at.nx * off)}" cy="${r1(at.y + at.ny * off)}" rx="${r1(rx)}" ry="${r1(rx * (0.16 + rand() * 0.14))}" transform="rotate(${r1(turn)} ${P(at.x + at.nx * off, at.y + at.ny * off)})"/>`;
+    }
+    if (frost) inside.push(`<g fill="#ffffff" opacity="0.2">${frost}</g>`);
+
+    // Streaks frozen along the current.
+    let streaks = '';
+    const lanes = clamp(Math.round(w / 9), 2, 8);
+    for (let lane = 0; lane < lanes; lane += 1) {
+      const off = ((lane + 0.5) / lanes - 0.5) * w * 0.8;
+      let i = Math.floor(rand() * 6);
+      while (i < samples.length - 2) {
+        const len = 3 + Math.floor(rand() * 9);
+        const end = Math.min(samples.length - 1, i + len);
+        const drift = (rand() - 0.5) * w * 0.08;
+        for (let j = i; j <= end; j += 1) {
+          const at = samples[j];
+          const side = (off + drift * ((j - i) / len)) * girth(at);
+          streaks += `${j === i ? 'M' : 'L'}${P(at.x + at.nx * side, at.y + at.ny * side)}`;
+        }
+        i = end + 2 + Math.floor(rand() * 8);
+      }
+    }
+    inside.push(`<path d="${streaks}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.03, 0.8, 1.6))}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`);
+
+    // Cracks run across it, each with a branch or two.
+    let cracks = '';
+    for (let d = 30 + rand() * 50; d < total - 12; d += 40 + rand() * 90) {
+      const at = samples[Math.round((d / total) * (samples.length - 1))];
+      const from = (rand() - 0.5) * w * 0.7;
+      const reach = w * (0.25 + rand() * 0.45) * (rand() < 0.5 ? -1 : 1);
+      let x = at.x + at.nx * from;
+      let y = at.y + at.ny * from;
+      cracks += `M${P(x, y)}`;
+      const kinks = 3 + Math.floor(rand() * 3);
+      for (let k = 1; k <= kinks; k += 1) {
+        const slip = (rand() - 0.5) * w * 0.3;
+        x += (at.nx * reach) / kinks + at.tx * slip;
+        y += (at.ny * reach) / kinks + at.ty * slip;
+        cracks += `L${P(x, y)}`;
+        if (rand() < 0.4) cracks += `l${r1(at.tx * w * 0.14 * (rand() < 0.5 ? -1 : 1))} ${r1(at.ty * w * 0.14 + (rand() - 0.5) * 3)}M${P(x, y)}`;
+      }
+    }
+    if (cracks) {
+      inside.push(`<path d="${cracks}" fill="none" stroke="${deep}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.4" transform="translate(0.7 0.9)"/>
+        <path d="${cracks}" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>`);
+    }
+
+    // Drifts slumped over the edge, so the banks are never two clean lines.
+    let drifts = '';
+    let next = 12 + rand() * 40;
+    let side = rand() < 0.5 ? 1 : -1;
+    samples.forEach((at, i) => {
+      if (at.d < next) return;
+      next = at.d + 16 + rand() * 60;
+      side = rand() < 0.7 ? -side : side;
+      const edge = side > 0 ? ice.left[i] : ice.right[i];
+      const rx = (4 + rand() * rand() * (6 + w * 0.3)) * girth(at);
+      const ry = rx * (0.4 + rand() * 0.25);
+      const turn = (Math.atan2(at.ty, at.tx) * 180) / Math.PI;
+      drifts += `<ellipse cx="${r1(edge.x + at.nx * side * ry * 0.2)}" cy="${r1(edge.y + at.ny * side * ry * 0.2)}" rx="${r1(rx)}" ry="${r1(ry)}" transform="rotate(${r1(turn)} ${P(edge.x, edge.y)})"/>`;
+    });
+    return {
+      // Snow heaped along both banks.
+      bank: `<path d="${bank.d}" fill="${mix(s.shade, s.cliff, 0.35)}" transform="translate(1.5 2.5)"/><path d="${bank.d}" fill="${env.capSnow}"/>`,
+      rim: `<path d="${ice.d}" fill="none" stroke="${deep}" stroke-width="2.2" stroke-linejoin="round"/>`,
+      ice: `<path d="${ice.d}" fill="${body}"/>`,
+      marks: `<g clip-path="url(#${tag})">${inside.join('')}</g>`,
+      drifts: drifts ? `<g fill="${mix(s.shade, s.cliff, 0.3)}" transform="translate(0.8 1.4)">${drifts}</g><g fill="${env.capSnow}">${drifts}</g>` : '',
+    };
+  }
+
+  const RIVER = { blue: '#3fa9e6', deep: '#12508f' };
 
   const PLANKS = ['#b98a58', '#a87a4b', '#c79a66', '#9a6c42', '#b48555'];
 
@@ -2826,26 +2945,31 @@ const ParkSkinArt = (() => {
       const y = f.y + sh * 0.2;
       const tint = env.light.index(x, y);
       const color = env.light.lit ? env.light.colors[tint] : s.glow;
-      const water = mix(mix(s.ice, color, 0.55), s.cliffDeep, 0.1);
+      // The water is a strong blue of its own, so the fountain reads against pale ice.
+      const water = mix(SHOW.water, s.cliffDeep, 0.12);
+      const ink = showInk(env);
+      const line = r1(clamp(R * 0.07, 1, 2.2));
 
-      // The basin: a pool of lit water inside a rim of ice.
+      // The basin: a pool of bright water inside a rim of ice, on a patch of warm light.
+      out.pools.push({ x, y, r: R * 2.3, aurora: false });
       if (s.shadows > 0) out.shade.push(`<ellipse cx="${r1(x + R * 0.12)}" cy="${r1(y + R * 0.16)}" rx="${r1(R * 1.12)}" ry="${r1(R * SQUASH * 1.12)}" opacity="0.8"/>`);
       let ripples = '';
       [0.36, 0.56, 0.76].forEach((k) => {
         ripples += `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * k)}" ry="${r1(R * k * SQUASH)}"/>`;
       });
       out.flat.push(`<g>
-        <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * 0.98)}" ry="${r1(R * SQUASH * 0.98)}" fill="${mix(water, s.cliffDeep, 0.3)}"/>
+        <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * 1.2)}" ry="${r1(R * SQUASH * 1.22)}" fill="${ink}"/>
+        <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * 0.98)}" ry="${r1(R * SQUASH * 0.98)}" fill="${mix(water, SHOW.deep, 0.55)}"/>
         <ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(R * 0.9)}" ry="${r1(R * SQUASH * 0.9)}" fill="${water}"/>
-        <ellipse cx="${r1(x - R * 0.12)}" cy="${r1(y - R * 0.1)}" rx="${r1(R * 0.55)}" ry="${r1(R * SQUASH * 0.5)}" fill="#ffffff" opacity="0.35"/>
-        <g fill="none" stroke="#ffffff" stroke-width="${r1(clamp(R * 0.04, 0.6, 1.4))}" opacity="0.6">${ripples}</g>
+        <ellipse cx="${r1(x - R * 0.12)}" cy="${r1(y - R * 0.1)}" rx="${r1(R * 0.55)}" ry="${r1(R * SQUASH * 0.5)}" fill="#ffffff" opacity="0.28"/>
+        <g fill="none" stroke="#ffffff" stroke-width="${r1(clamp(R * 0.04, 0.6, 1.4))}" opacity="0.7">${ripples}</g>
       </g>`);
       // The rim is a ring of small lumps, low enough to see the water over.
       const lumps = clamp(Math.round(R), 10, 24);
       const turn = rand() * Math.PI * 2;
       for (let i = 0; i < lumps; i += 1) {
         const a = turn + (i / lumps) * Math.PI * 2 + (rand() - 0.5) * 0.2;
-        out.ice.push(drum(rand, x + Math.cos(a) * R, y + Math.sin(a) * R * SQUASH, R * (0.11 + rand() * 0.07), clamp(R * (0.09 + rand() * 0.08), 1.6, 6), env, { edge: true }));
+        out.ice.push(drum(rand, x + Math.cos(a) * R, y + Math.sin(a) * R * SQUASH, R * (0.11 + rand() * 0.07), clamp(R * (0.09 + rand() * 0.08), 1.6, 6), env, { ink, inkWidth: r1(line * 0.7), deepen: 0.12 }));
       }
 
       // The column the water climbs: two tiers that widen at the top, so they drip.
@@ -2854,6 +2978,7 @@ const ParkSkinArt = (() => {
       const crown = column.find((piece) => piece.top);
       crown.top = false;
       crown.ring = false;
+      column.forEach((piece) => Object.assign(piece, { ink, inkWidth: line, deepen: 0.2 }));
       out.ice.push(...column);
       const peak = crown.peak;
 
@@ -2870,12 +2995,17 @@ const ParkSkinArt = (() => {
           drops: [0.55 + rand() * 0.15, 0.75 + rand() * 0.15],
         });
       }
-      const spray = { x, peak, plume: tall * (0.9 + rand() * 0.35), R, water: mix(water, s.cliffDeep, 0.12) };
+      const spray = { x, cy: y, peak, plume: tall * (1 + rand() * 0.35), R, water, ink, line, swell: tall * 0.62 };
       out.posts.push({ type: 'fountain', y: y - 0.5, w: R * 2, h: tall * 2, ...spray, arcs: arcs.filter((arc) => Math.sin(arc.a) < 0), back: true });
       out.posts.push({ type: 'fountain', y: y + R * SQUASH * 1.3, w: R * 2, h: tall * 2, ...spray, arcs: arcs.filter((arc) => Math.sin(arc.a) >= 0), back: false });
       if (env.light.lit && s.castleGlow > 0) out.sparks.push({ x, y: y - tall * 0.4, r: R * 1.5, color });
     });
   }
+
+  // Showpieces (the fountain and the throne) carry strong colour and an outline
+  // of their own, so they can be picked out from the castle at a glance.
+  const SHOW = { water: '#1aa7ec', deep: '#0b3f7a', gold: '#f4b62c', goldLight: '#ffe58a', goldDark: '#a86a12', red: '#cf2b40', redDark: '#8d1728' };
+  const showInk = (env) => (env.s.outline > 0 ? env.s.ink : mix(env.s.cliffDeep, env.s.ink, 0.6));
 
   // How far out a jet of water travels before it turns over and falls.
   const ARC_OUT = 0.78;
@@ -2902,18 +3032,33 @@ const ParkSkinArt = (() => {
       rings += `<ellipse cx="${r1(arc.to.x)}" cy="${r1(arc.to.y)}" rx="${r1(R * 0.11)}" ry="${r1(R * 0.06)}"/>`;
     });
     const out = [];
+    const dark = mix(item.water, SHOW.deep, 0.75);
+    if (!item.back) {
+      // A veil of falling water gives the fountain a body of colour, not just lines.
+      const reach = R * 0.74;
+      const over = item.peak - item.swell;
+      out.push(`<path d="M${P(x, peak)}Q${P(x - reach * ARC_OUT, over)} ${P(x - reach, item.cy)}A${r1(reach)} ${r1(reach * SQUASH)} 0 0 0 ${P(x + reach, item.cy)}Q${P(x + reach * ARC_OUT, over)} ${P(x, peak)}Z" fill="${item.water}" opacity="0.34"/>`);
+    }
     if (streams) {
-      out.push(`<path d="${streams}" fill="none" stroke="${item.water}" stroke-width="${r1(thin * 3)}" stroke-linecap="round" opacity="0.85"/>
-        <path d="${streams}" fill="none" stroke="#ffffff" stroke-width="${r1(thin * 1.3)}" stroke-linecap="round"/>
-        <g fill="#ffffff">${drops}</g>
-        <g fill="none" stroke="#ffffff" stroke-width="${r1(thin * 0.8)}" opacity="0.85">${rings}</g>`);
+      out.push(`<path d="${streams}" fill="none" stroke="${dark}" stroke-width="${r1(thin * 5)}" stroke-linecap="round"/>
+        <path d="${streams}" fill="none" stroke="${item.water}" stroke-width="${r1(thin * 3.4)}" stroke-linecap="round"/>
+        <path d="${streams}" fill="none" stroke="#ffffff" stroke-width="${r1(thin * 0.95)}" stroke-linecap="round" opacity="0.95"/>
+        <g fill="#ffffff" stroke="${dark}" stroke-width="${r1(thin * 0.4)}">${drops}</g>
+        <g fill="none" stroke="#ffffff" stroke-width="${r1(thin * 0.8)}" opacity="0.9">${rings}</g>`);
     }
     if (!item.back) {
       // The plume straight up from the crown, painted last so it stands in front of everything.
       const w = R * 0.13;
       const tip = peak - item.plume;
       const plume = `M${P(x - w, peak)}Q${P(x - w * 1.5, lerp(peak, tip, 0.6))} ${P(x, tip)}Q${P(x + w * 1.5, lerp(peak, tip, 0.6))} ${P(x + w, peak)}Z`;
-      out.push(`<path d="${plume}" fill="${item.water}" opacity="0.9"/>
+      // A gold bowl at the head of the column, where the water comes up.
+      const bowl = R * 0.36;
+      const rim = r1(clamp(item.line * 0.5, 0.5, 1));
+      out.push(`<path d="M${P(x - bowl, peak)}Q${P(x - bowl * 0.5, peak + bowl * 0.95)} ${P(x, peak + bowl * 0.95)}Q${P(x + bowl * 0.5, peak + bowl * 0.95)} ${P(x + bowl, peak)}Z" fill="${SHOW.gold}" stroke="${item.ink}" stroke-width="${rim}" stroke-linejoin="round"/>
+        <path d="M${P(x - bowl * 0.7, peak + bowl * 0.5)}Q${P(x, peak + bowl * 0.95)} ${P(x + bowl * 0.7, peak + bowl * 0.5)}" fill="none" stroke="${SHOW.goldDark}" stroke-width="${r1(bowl * 0.16)}" stroke-linecap="round"/>
+        <ellipse cx="${r1(x)}" cy="${r1(peak)}" rx="${r1(bowl)}" ry="${r1(bowl * 0.34)}" fill="${SHOW.goldLight}" stroke="${item.ink}" stroke-width="${rim}"/>
+        <ellipse cx="${r1(x)}" cy="${r1(peak)}" rx="${r1(bowl * 0.68)}" ry="${r1(bowl * 0.2)}" fill="${item.water}"/>`);
+      out.push(`<path d="${plume}" fill="${item.water}" stroke="${dark}" stroke-width="${r1(thin * 0.9)}" stroke-linejoin="round"/>
         <path d="M${P(x, peak)}L${P(x, tip + item.plume * 0.12)}" stroke="#ffffff" stroke-width="${r1(w * 0.9)}" stroke-linecap="round"/>
         <g fill="#ffffff"><circle cx="${r1(x - w * 1.6)}" cy="${r1(tip + item.plume * 0.2)}" r="${r1(thin * 0.8)}"/><circle cx="${r1(x + w * 1.9)}" cy="${r1(tip + item.plume * 0.34)}" r="${r1(thin * 0.7)}"/><circle cx="${r1(x + w * 0.4)}" cy="${r1(tip - thin * 1.6)}" r="${r1(thin * 0.7)}"/></g>`);
     }
@@ -2948,12 +3093,17 @@ const ParkSkinArt = (() => {
       const tint = env.light.index(x, cy);
       const color = env.light.lit ? env.light.colors[tint] : s.glow;
 
-      // The platform, and a step up to it at the front.
+      const ink = showInk(env);
+      const line = r1(clamp(u * 0.035, 1, 2.2));
+
+      // The platform, and a step up to it at the front, on a patch of warm light.
       const R = u * 0.47;
       const rise = clamp(u * 0.11, 2, 10);
-      const dais = drum(rand, x, cy, R, rise, env, { rough: 0.3 });
+      out.pools.push({ x, y: cy, r: u * 1.15, aurora: false });
+      const dais = drum(rand, x, cy, R, rise, env, { rough: 0.3, ink, inkWidth: line, deepen: 0.14 });
       out.ice.push(dais);
-      out.ice.push(drum(rand, x + (rand() - 0.5) * R * 0.3, cy + R * SQUASH * 0.8, R * 0.5, rise * 0.5, env, { rough: 0.4 }));
+      const step = drum(rand, x + (rand() - 0.5) * R * 0.3, cy + R * SQUASH * 0.8, R * 0.5, rise * 0.5, env, { rough: 0.4, ink, inkWidth: line, deepen: 0.14 });
+      out.ice.push(step);
 
       // The chair is measured across its front: seat, arms and back.
       const seat = u * 0.21;
@@ -3015,6 +3165,9 @@ const ParkSkinArt = (() => {
         d: `${back(thick)}${back(0)}${box(x - seat - arm, x + seat + arm, armTop.back, front)}`,
         snow: back(thick),
         face: back(0),
+        crown: `M${P(crown[0].x, crown[0].y)}${trace(crown, false)}`,
+        ink,
+        line,
         seat,
         arm,
         wide,
@@ -3026,7 +3179,7 @@ const ParkSkinArt = (() => {
         armTop,
         hang,
         emblem: { x: x + lean * 0.5, y: lerp(shoulder, seatTop.back, 0.3), r: clamp(u * 0.075, 1.6, 9) },
-        cushion: env.resort >= 0.25 ? pick(rand, ['#c23a4b', '#8a4fc9', '#2f6fd0', '#c9962b']) : null,
+        cushion: SHOW.red,
         runs: [0, 1, 2].map(() => ({ at: (rand() - 0.5) * 1.5, from: rand() * 0.25, len: 0.25 + rand() * 0.4 })),
       });
       // A rounded post ends each arm.
@@ -3037,7 +3190,30 @@ const ParkSkinArt = (() => {
           key: key + 0.002 + i * 0.001,
           dome: 0.5 + rand() * 0.3,
           rough: 0.7,
+          ink,
+          inkWidth: line,
+          deepen: 0.2,
         }));
+      });
+
+      // A red carpet runs from the seat, down over the platform and its step, on to the snow.
+      const half = seat * 0.62;
+      const lip = cy - rise + R * SQUASH * 0.9;
+      const tread = cy + R * SQUASH * 1.2 - rise * 0.5;
+      const end = cy + R * SQUASH * 1.3 + R * 0.3;
+      const fold = (at) => `M${P(x - half, at)}H${r1(x + half)}`;
+      const edge = clamp(half * 0.16, 0.5, 1.6);
+      out.posts.push({
+        type: 'prop',
+        x,
+        y: Math.max(step.y, dais.y) + 0.004,
+        w: half * 2,
+        h: 0,
+        lift: 0,
+        body: `<path d="M${P(x - half, front)}H${r1(x + half)}V${r1(end)}H${r1(x - half)}Z" fill="${SHOW.red}" stroke="${ink}" stroke-width="${r1(line * 0.7)}" stroke-linejoin="round"/>
+          <path d="M${P(x - half + edge * 1.3, front)}V${r1(end)}M${P(x + half - edge * 1.3, front)}V${r1(end)}" stroke="${SHOW.gold}" stroke-width="${r1(edge)}"/>
+          <path d="${fold(lip)}${fold(lip + rise * 0.5)}${fold(tread)}${fold(tread + rise * 0.5)}" stroke="${SHOW.redDark}" stroke-width="${r1(clamp(rise * 0.14, 0.5, 1.4))}" opacity="0.85"/>
+          <path d="M${P(x - half, end)}H${r1(x + half)}" stroke="${SHOW.gold}" stroke-width="${r1(edge * 1.6)}" stroke-linecap="round"/>`,
       });
 
       if (s.shadows > 0) {
@@ -3054,7 +3230,8 @@ const ParkSkinArt = (() => {
     const ice = `url(#skIce${p.tint})`;
     const snow = `url(#skTop${p.tint})`;
     const fine = r1(clamp(p.w * 0.022, 0.5, 1.5));
-    const out = [`<path d="${p.snow}" fill="${env.capSnow}"/><path d="${p.face}" fill="${ice}"/>`];
+    const out = [`<path d="${p.d}" fill="${p.ink}" stroke="${p.ink}" stroke-width="${p.line}" stroke-linejoin="round"/>
+      <path d="${p.snow}" fill="${env.capSnow}"/><path d="${p.face}" fill="${ice}"/><path d="${p.face}" fill="${env.iceDeep}" opacity="0.26"/>`];
     // A panel carved into the back, with a star cut above the seat.
     const inset = p.foot * 0.62;
     const spring = lerp(p.shoulder, seatTop.back, 0.22);
@@ -3067,27 +3244,31 @@ const ParkSkinArt = (() => {
       runs += `M${P(rx, from)}V${r1(lerp(from, seatTop.back, run.len))}`;
     });
     out.push(`<path d="${runs}" fill="none" stroke="#ffffff" stroke-width="${fine}" stroke-linecap="round" opacity="0.4"/>`);
+    // A band of gold follows the crown, and the star on the back is gold too.
+    const band = r1(clamp(p.w * 0.07, 1.2, 4));
+    out.push(`<path d="${p.crown}" fill="none" stroke="${p.ink}" stroke-width="${r1(band + p.line * 1.2)}" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 ${r1(band * 0.55)})"/>
+      <path d="${p.crown}" fill="none" stroke="${SHOW.gold}" stroke-width="${band}" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 ${r1(band * 0.55)})"/>
+      <path d="${p.crown}" fill="none" stroke="${SHOW.goldLight}" stroke-width="${r1(band * 0.3)}" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 ${r1(band * 0.3)})"/>`);
     const e = p.emblem;
-    const k = e.r * 0.26;
-    out.push(`<path d="M${P(e.x, e.y - e.r)}L${P(e.x + k, e.y - k)}L${P(e.x + e.r, e.y)}L${P(e.x + k, e.y + k)}L${P(e.x, e.y + e.r)}L${P(e.x - k, e.y + k)}L${P(e.x - e.r, e.y)}L${P(e.x - k, e.y - k)}Z" fill="#ffffff" opacity="0.95"/>`);
+    const k = e.r * 0.3;
+    out.push(`<path d="M${P(e.x, e.y - e.r)}L${P(e.x + k, e.y - k)}L${P(e.x + e.r, e.y)}L${P(e.x + k, e.y + k)}L${P(e.x, e.y + e.r)}L${P(e.x - k, e.y + k)}L${P(e.x - e.r, e.y)}L${P(e.x - k, e.y - k)}Z" fill="${SHOW.gold}" stroke="${p.ink}" stroke-width="${r1(p.line * 0.6)}" stroke-linejoin="round"/>`);
     // The arms, then the seat between them.
     [-1, 1].forEach((side) => {
       const x0 = x + side * seat;
       const x1 = x + side * (seat + arm);
       const [l, r] = x0 < x1 ? [x0, x1] : [x1, x0];
-      out.push(`<path d="M${P(l, armTop.front)}H${r1(r)}V${r1(front)}H${r1(l)}Z" fill="${ice}"/>
+      out.push(`<path d="M${P(l, armTop.front)}H${r1(r)}V${r1(front)}H${r1(l)}Z" fill="${ice}"/><path d="M${P(l, armTop.front)}H${r1(r)}V${r1(front)}H${r1(l)}Z" fill="${env.iceDeep}" opacity="0.26"/>
         <path d="M${P(l, armTop.back)}H${r1(r)}V${r1(armTop.front)}H${r1(l)}Z" fill="${env.capSnow}"/>
         <path d="M${P(side < 0 ? r : l, armTop.back)}V${r1(seatTop.front)}" stroke="${env.iceDeep}" stroke-width="${fine}" opacity="0.4"/>`);
     });
-    out.push(`<path d="M${P(x - seat, seatTop.front)}H${r1(x + seat)}V${r1(front)}H${r1(x - seat)}Z" fill="${ice}"/>
+    out.push(`<path d="M${P(x - seat, seatTop.front)}H${r1(x + seat)}V${r1(front)}H${r1(x - seat)}Z" fill="${ice}"/><path d="M${P(x - seat, seatTop.front)}H${r1(x + seat)}V${r1(front)}H${r1(x - seat)}Z" fill="${env.iceDeep}" opacity="0.26"/>
       <path d="M${P(x - seat, seatTop.front + 0.6)}H${r1(x + seat)}" stroke="${env.iceDeep}" stroke-width="${r1(clamp(seat * 0.12, 0.8, 2.6))}" opacity="0.3"/>`);
     if (p.hang) out.push(`<path d="${p.hang}" fill="${env.icicle}" stroke="${env.iceEdge}" stroke-width="0.45" stroke-linejoin="round"/>`);
     out.push(`<path d="M${P(x - seat, seatTop.back)}H${r1(x + seat)}V${r1(seatTop.front)}H${r1(x - seat)}Z" fill="${snow}"/>`);
     if (p.cushion) {
       const cyc = lerp(seatTop.back, seatTop.front, 0.5);
       const ry = Math.max(0.9, (seatTop.front - seatTop.back) * 0.42);
-      const ink = env.s.outline > 0 ? env.s.ink : mix(p.cushion, '#0a1626', 0.6);
-      out.push(`<ellipse cx="${r1(x)}" cy="${r1(cyc)}" rx="${r1(seat * 0.78)}" ry="${r1(ry)}" fill="${p.cushion}" stroke="${ink}" stroke-width="${r1(clamp(seat * 0.05, 0.35, 0.8))}"/>
+      out.push(`<ellipse cx="${r1(x)}" cy="${r1(cyc)}" rx="${r1(seat * 0.78)}" ry="${r1(ry)}" fill="${p.cushion}" stroke="${p.ink}" stroke-width="${r1(clamp(seat * 0.05, 0.35, 0.8))}"/>
         <ellipse cx="${r1(x - seat * 0.2)}" cy="${r1(cyc - ry * 0.3)}" rx="${r1(seat * 0.36)}" ry="${r1(ry * 0.34)}" fill="#ffffff" opacity="0.3"/>`);
     }
     return out.join('');
@@ -3732,8 +3913,12 @@ const ParkSkinArt = (() => {
     const env = environment(s, ctx, kit);
     const block = blockers(drawing, env);
     const out = { flat: [], posts: [], pools: [], shade: [], glow: [], defs: [], ice: [], sparks: [], inks: [] };
+    // Rivers lie under every trail and bridge, whichever was drawn first. All their
+    // banks go down, then all their ice, so two that meet run into each other.
+    const rivers = drawing.features.filter((f) => f.type === 'path' && f.style === 'river').map((f) => iceRiver(f, env, out)).filter(Boolean);
+    if (rivers.length) out.flat.push(`<g>${['bank', 'rim', 'ice', 'marks', 'drifts'].map((layer) => rivers.map((river) => river[layer]).join('')).join('')}</g>`);
     drawing.features.forEach((f) => {
-      if (f.type !== 'path' || f.style === 'ground' || f.style === 'wall') return;
+      if (f.type !== 'path' || f.style === 'ground' || f.style === 'wall' || f.style === 'river') return;
       if (f.style === 'tubing') tubingHill(f, env, out);
       else if (f.style === 'slide') iceSlide(f, env, out);
       else if (f.style === 'parking') parkingLot(f, env, out);
@@ -3795,6 +3980,7 @@ const ParkSkinArt = (() => {
         case 'folk': return folkMarkup(item, env);
         case 'slide': return item.body;
         case 'fence': return item.body;
+        case 'prop': return item.body;
         case 'bales': return balesMarkup(item, env);
         case 'stone': return stoneMarkup(item, env);
         case 'sleigh': return sleighMarkup(item, env);
