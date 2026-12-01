@@ -1,16 +1,22 @@
 /**
- * The park drawing lives in the database, and the tracing photo lives on disk.
+ * The park drawing lives in the database, and its reference images live on disk.
  * Render's database is not this computer's database, and its disk starts empty,
  * so the New Hampshire drawing ships with the site and is copied in on boot.
  *
- * An empty park receives the drawing once. A park that already has one
- * keeps it. A missing tracing photo is put back, because a new container
- * does not keep files from the last deploy.
+ * An empty park receives the drawing once, with the photo it was traced from
+ * as its first reference image. A park that already has a drawing keeps it,
+ * and keeps every reference image added since. Only the shipped photo is ever
+ * put back, and only when its own file is missing, because a host without a
+ * kept disk loses files at each deploy.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const db = require('./db');
-const { MAPS_DIR, normalizeDocument, saveParkMap, publishMap } = require('./parkMap');
+const { normalizeDocument, saveParkMap, publishMap, migrateReferences, referenceFile, writeReferenceFile } = require('./parkMap');
+
+const SHIPPED = 'shipped';
+const digest = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
 
 const BUNDLES = [
   {
@@ -22,7 +28,24 @@ const BUNDLES = [
   },
 ];
 
+/** Whether a file on disk is one of the photos that ship with the site. */
+function shippedPhotos() {
+  const known = BUNDLES.map((bundle) => path.join(bundle.dir, 'reference.jpg'))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => ({ size: fs.statSync(file).size, hash: digest(file) }));
+  return (file) => {
+    const size = fs.statSync(file).size;
+    return known.some((photo) => photo.size === size && photo.hash === digest(file));
+  };
+}
+
 async function installBundledMaps() {
+  // Parks drawn before reference images came in layers have one photo to carry over.
+  try {
+    await migrateReferences(shippedPhotos());
+  } catch (err) {
+    console.error('[map] could not carry over the tracing photos:', err.message);
+  }
   for (const bundle of BUNDLES) {
     const documentPath = path.join(bundle.dir, 'document.json');
     const referencePath = path.join(bundle.dir, 'reference.jpg');
@@ -44,7 +67,6 @@ async function installBundledMaps() {
       }
     }
     const count = Array.isArray(existing?.features) ? existing.features.length : 0;
-    const dest = path.join(MAPS_DIR, location.id, 'reference.jpg');
     // A park that already has a drawing keeps it. The revision marks the copy
     // that shipped with the site, so an empty park still receives that copy.
     const installed = existing?.bundleRevision === bundle.revision || count >= 3;
@@ -53,23 +75,30 @@ async function installBundledMaps() {
     if (!installed) {
       const raw = JSON.parse(fs.readFileSync(documentPath, 'utf8'));
       raw.bundleRevision = bundle.revision;
-      if (raw.reference) raw.reference.url = `/api/admin/locations/${location.id}/map/reference`;
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      if (fs.existsSync(referencePath)) fs.copyFileSync(referencePath, dest);
+      // The photo the drawing was traced from comes along as its first reference image.
+      const photo = raw.reference;
+      delete raw.reference;
+      raw.references = [];
+      if (photo && fs.existsSync(referencePath)) {
+        writeReferenceFile(location.id, SHIPPED, '.jpg', referencePath);
+        raw.references.push({ ...photo, id: SHIPPED, name: 'Original photo', shipped: true, visible: true });
+      }
       const normalized = normalizeDocument(raw, location.id);
-      if (!normalized.reference || normalized.features.length < 200) {
+      if (!normalized.references.length || normalized.features.length < 200) {
         throw new Error(`bundled ${bundle.venue} map is incomplete (${normalized.features.length} features)`);
       }
-      const saved = await saveParkMap(location.id, raw);
-      if (!saved?.document?.reference || saved.document.features.length < 200) {
+      const saved = await saveParkMap(location.id, raw, { trusted: true });
+      if (!saved?.document?.references.length || saved.document.features.length < 200) {
         throw new Error(`bundled ${bundle.venue} map did not save`);
       }
       document = saved.document;
       console.log(`[map] installed ${bundle.venue} drawing (${saved.document.features.length} features)`);
-    } else if (!fs.existsSync(dest) && fs.existsSync(referencePath)) {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(referencePath, dest);
-      console.log(`[map] restored ${bundle.venue} tracing photo`);
+    } else if (fs.existsSync(referencePath)) {
+      const shipped = (existing?.references || []).find((reference) => reference?.shipped === true);
+      if (shipped && !referenceFile(location.id, shipped.id)) {
+        writeReferenceFile(location.id, shipped.id, '.jpg', referencePath);
+        console.log(`[map] restored ${bundle.venue} original photo`);
+      }
     }
 
     await installPicture(bundle, location.id, document);

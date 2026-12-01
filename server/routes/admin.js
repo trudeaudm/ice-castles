@@ -903,25 +903,34 @@ router.put('/locations/:id/map/skin', async (req, res) => {
   res.json(map);
 });
 
+// The picture for one reference image. A picture never changes once added, so the browser may keep it.
+router.get('/locations/:id/map/references/:ref', async (req, res) => {
+  const found = await readReference(req.params.id, req.params.ref);
+  if (!found) return res.status(404).json({ error: 'not_found' });
+  res.set('Cache-Control', 'private, max-age=604800').type(found.mime).sendFile(found.file);
+});
+
+// An editor left open from before reference images came in layers asks for "the" photo.
 router.get('/locations/:id/map/reference', async (req, res) => {
   const found = await readReference(req.params.id);
   if (!found) return res.status(404).json({ error: 'not_found' });
-  res.type(found.mime).sendFile(found.file);
+  res.set('Cache-Control', 'no-store').type(found.mime).sendFile(found.file);
 });
 
 router.post(
-  '/locations/:id/map/reference',
+  '/locations/:id/map/references',
   express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '30mb' }),
   async (req, res) => {
     const mime = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    const map = await saveReference(req.params.id, req.body, mime);
+    const map = await saveReference(req.params.id, req.body, mime, String(req.query.name || ''));
     if (!map) return res.status(400).json({ error: 'bad_reference' });
+    if (map.error) return res.status(409).json({ error: map.error });
     res.json(map);
   }
 );
 
-router.delete('/locations/:id/map/reference', async (req, res) => {
-  const map = await clearReference(req.params.id);
+router.delete('/locations/:id/map/references/:ref', async (req, res) => {
+  const map = await clearReference(req.params.id, req.params.ref);
   if (!map) return res.status(404).json({ error: 'not_found' });
   res.json(map);
 });

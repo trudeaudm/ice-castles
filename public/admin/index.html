@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600;1,9..144,700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/admin/admin.css?v=6">
+<link rel="stylesheet" href="/admin/admin.css?v=7">
 </head>
 <body>
 
@@ -161,15 +161,15 @@
           <h2 class="drawTitle">Draw the park</h2>
         </div>
         <p class="pane__note drawNote">
-          Import a drone photo as a tracing guide, then draw paths and buildings.
-          Snow ground is the base layer. Draw it with Path, and fade it with Opacity. Publish leaves the photo out.
+          Add reference images to trace over, then draw paths and buildings.
+          Snow ground is the base layer. Draw it with Path, and fade it with Opacity. Publish leaves reference images out.
         </p>
         <div class="drawTools" id="drawTools">
           <button type="button" data-tool="pan">Pan</button>
           <button type="button" data-tool="select">Select</button>
           <button type="button" data-tool="path">Path</button>
           <button type="button" data-tool="stamp">Stamp</button>
-          <button type="button" data-tool="reference">Photo</button>
+          <button type="button" data-tool="reference">Reference</button>
         </div>
 
         <div id="drawPathOptions">
@@ -208,16 +208,27 @@
         </div>
 
         <div id="drawRefOptions">
-          <input id="drawRefFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-          <button class="ghostButton" id="drawRefImport" type="button">Import drone photo</button>
-          <label>Opacity<input id="drawRefOpacity" type="range" min="0" max="1" step="0.05" value="0.55"></label>
-          <div class="form__row">
-            <label>Photo width<input id="drawRefWidth" type="number" min="10" max="20000"></label>
-            <label>Photo rotation<input id="drawRefRotation" type="number" step="1" value="0"></label>
+          <p class="pane__note drawNote" id="drawRefNone">Pick an image under Reference images to line it up, or add one there.</p>
+          <div id="drawRefSettings">
+            <label>Name<input id="drawRefName" type="text" maxlength="60"></label>
+            <label>Opacity<input id="drawRefOpacity" type="range" min="0" max="1" step="0.05" value="0.55"></label>
+            <div class="form__row">
+              <label>Image width<input id="drawRefWidth" type="number" min="10" max="20000"></label>
+              <label>Image rotation<input id="drawRefRotation" type="number" step="1" value="0"></label>
+            </div>
+            <label class="check"><input id="drawRefLock" type="checkbox"><span>Lock image</span></label>
+            <div class="form__row">
+              <button class="ghostButton" id="drawRefFront" type="button">Bring to front</button>
+              <button class="dangerButton" id="drawRefClear" type="button">Remove image</button>
+            </div>
           </div>
-          <label class="check"><input id="drawRefLock" type="checkbox"><span>Lock photo</span></label>
-          <button class="dangerButton" id="drawRefClear" type="button">Remove photo</button>
         </div>
+
+        <h3 class="form__section">Reference images</h3>
+        <p class="pane__note drawNote">Photos and plans to trace over. Tick the ones to show, and click a name to line that one up. Guests never see them.</p>
+        <div class="drawRefs" id="drawRefList"></div>
+        <input id="drawRefFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <button class="ghostButton" id="drawRefImport" type="button">Add reference image</button>
 
         <h3 class="form__section">Canvas</h3>
         <div class="form__row">
