@@ -125,6 +125,23 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   assert.match(res.headers.get('cache-control'), /immutable/, 'a build\'s motion never changes, so phones keep it');
   assert.strictEqual((await call('GET', `/api/admin/locations/${loc}/map/history`, { token })).body.builds[0].moves, true, 'the history knows this build moves');
 
+  // A picture with its ?v= never changes, so phones keep it for good. Without one, only for the hour.
+  const live = (await call('GET', '/api/bootstrap?adventure_id=' + advId)).body.map.imageUrl;
+  assert.match((await call('GET', live)).headers.get('cache-control'), /max-age=31536000.*immutable/, 'a published picture is kept for good');
+  assert.match((await call('GET', `/maps/${loc}/published.webp`)).headers.get('cache-control'), /max-age=3600\b/, 'the bare address is checked again within the hour');
+
+  // The small preview shows while the full picture loads. Until the editor has sent one, there is none.
+  assert.strictEqual((await boot()).previewUrl, null, 'no preview yet');
+  const thumb = Buffer.from(Array.from({ length: 900 }, (_, i) => (i * 3) % 251));
+  res = await call('POST', `/api/admin/locations/${loc}/map/history/${moving}/thumb`, { token, raw: thumb, type: 'image/webp' });
+  assert.strictEqual(res.status, 200);
+  const previewUrl = (await boot()).previewUrl;
+  assert.strictEqual(previewUrl, `/maps/${loc}/preview/${moving}`, 'guests are pointed at the live build\'s preview');
+  res = await fetch(base + previewUrl);
+  assert.strictEqual(res.status, 200);
+  assert.ok(Buffer.from(await res.arrayBuffer()).equals(thumb), 'the preview is the one the editor made');
+  assert.match(res.headers.get('cache-control'), /immutable/);
+
   // A bundle that is not one is refused, and costs the ticket nothing it could misuse.
   res = await call('POST', `/api/admin/locations/${loc}/map/publish?map=park&skin=1`, { token, raw: Buffer.from('{oops\nabc'), type: 'application/x-ice-map', headers: { 'X-Publish-Ticket': await ticket() } });
   assert.deepStrictEqual([res.status, res.body], [400, { error: 'bad_publish' }]);
@@ -133,6 +150,8 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   res = await call('POST', `/api/admin/locations/${loc}/map/publish?map=park&skin=0`, { token, raw: picture, type: 'image/webp', headers: { 'X-Publish-Ticket': await ticket() } });
   assert.strictEqual(res.status, 200);
   assert.strictEqual((await boot()).motionUrl, null, 'a still map that goes live takes the motion with it');
+  assert.strictEqual((await boot()).previewUrl, null, 'and its preview: the new build has none yet');
+  assert.strictEqual((await call('GET', previewUrl)).status, 404, 'an old build\'s preview is not served once another is live');
   assert.strictEqual((await call('GET', url)).status, 404, 'the old build\'s motion is not served once another is live');
 
   // Putting the moving build back live brings its motion back.
@@ -140,10 +159,12 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   assert.strictEqual(res.status, 200);
   assert.strictEqual((await boot()).motionUrl, url);
   assert.strictEqual((await call('GET', url)).status, 200);
+  assert.strictEqual((await boot()).previewUrl, previewUrl, 'its preview comes back with it');
 
   // A season pointed at some other picture by hand gets no motion: it would not line up.
   await db.run('UPDATE adventures SET map_image_url = ? WHERE id = ?', ['/assets/park-map.webp', advId]);
   assert.strictEqual((await boot()).motionUrl, null);
+  assert.strictEqual((await boot()).previewUrl, null);
 
   // Nothing else in the folder is public, and a made-up build is nobody's.
   assert.strictEqual((await call('GET', `/maps/${loc}/motion/bnothere1.json`)).status, 404);

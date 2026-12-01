@@ -13,7 +13,7 @@ const {
 } = require('../adventures');
 const quest = require('../quest');
 
-const { motionUrlFor } = require('../mapMotion');
+const { liveExtrasFor } = require('../mapMotion');
 const router = express.Router();
 
 /* ------------------------------------------------------------------ *
@@ -207,7 +207,7 @@ router.get('/bootstrap', async (req, res) => {
   res.json({
     adventure: pubAdv,
     park: parkFromAdventure(adventure),
-    map: { ...mapFromAdventure(adventure), motionUrl: await motionUrlFor(adventure) },
+    map: { ...mapFromAdventure(adventure), ...(await liveExtrasFor(adventure)) },
     guest: { token: guest.id, nickname: guest.nickname },
     session: pack.public,
     operatingDate: quest.operatingDateKey(),
