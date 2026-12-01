@@ -52,7 +52,8 @@ const ParkMap = (() => {
       bounceAtZoomLimits: false,
       zoomAnimation: true,
       fadeAnimation: false,
-      markerZoomAnimation: false,
+      // Pins ride along with a zoom. Left out, they vanish until it ends.
+      markerZoomAnimation: true,
     });
 
     bounds = L.latLngBounds(toLatLng(0, dims.height), toLatLng(dims.width, 0));
