@@ -185,6 +185,21 @@ const ParkDraw = (() => {
     </g>
   `;
 
+  /** The same hint for fingers: taps for clicks, a pinch for the scroll wheel, and how to move around. */
+  function touchWords(key, text) {
+    const said = text
+      .replace(/Double-click/g, 'Double-tap')
+      .replace(/double-click/g, 'double-tap')
+      .replace(/\bClick/g, 'Tap')
+      .replace(/\bclick/g, 'tap')
+      .replace('Scroll to zoom', 'Pinch to zoom')
+      .replace('Delete removes it', 'The Delete button removes it')
+      .replace(/, then Delete to remove it/g, ', then the Delete button to remove it');
+    if (key === 'pan') return said;
+    if (key === 'select') return 'Tap a path or stamp to pick it, then drag it. Drag anywhere else to move around, and pinch to zoom.';
+    return `${said} Drag to move around, and pinch to zoom.`;
+  }
+
   const HINTS = {
     pan: 'Drag to move around. Scroll to zoom.',
     select: 'Click a path or stamp, then drag it. Delete removes it.',
@@ -238,6 +253,62 @@ const ParkDraw = (() => {
   const stage = $('drawStage');
   const viewport = $('drawViewport');
   const svg = $('drawSvg');
+
+  /* ------------------------------ touch gestures ----------------------------- */
+
+  // How far a finger may wander and still be a tap, in screen pixels.
+  const TAP_SLOP = 9;
+  // Whether the last thing to touch the stage was a finger. It picks the wording of the hints.
+  let touchInput = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  let lastTap = null;
+
+  /**
+   * The fingers on a stage. Two of them make a pinch: `move` says how far
+   * apart they have come and where the point between them went, so the view
+   * can zoom about that point and follow it.
+   */
+  function fingerTracker() {
+    const down = new Map();
+    let last = null;
+    const read = () => {
+      const [a, b] = [...down.values()];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+    };
+    return {
+      add(event) {
+        down.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        last = down.size >= 2 ? read() : null;
+        return down.size;
+      },
+      move(event) {
+        if (!down.has(event.pointerId)) return null;
+        down.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (down.size < 2) return null;
+        const now = read();
+        const step = last ? { scale: now.span / last.span, dx: now.x - last.x, dy: now.y - last.y, x: now.x, y: now.y } : null;
+        last = now;
+        return step;
+      },
+      remove(event) {
+        down.delete(event.pointerId);
+        last = down.size >= 2 ? read() : null;
+        return down.size;
+      },
+      count: () => down.size,
+    };
+  }
+
+  /** A view after one step of a pinch: what was under the fingers stays under them. */
+  function pinched(at, step, rect, min, max) {
+    const px = step.x - rect.left;
+    const py = step.y - rect.top;
+    const wx = (px - step.dx - at.x) / at.z;
+    const wy = (py - step.dy - at.y) / at.z;
+    const z = clamp(at.z * step.scale, min, max);
+    return { x: px - wx * z, y: py - wy * z, z };
+  }
+
+  const fingers = fingerTracker();
 
   function nextId() {
     idSeq += 1;
@@ -978,7 +1049,7 @@ const ParkDraw = (() => {
   }
 
   function updateChrome() {
-    document.querySelectorAll('#drawTools button').forEach((btn) => {
+    document.querySelectorAll('#drawTools button, #drawStageTools button').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.tool === tool);
     });
     document.querySelectorAll('#drawStamps button').forEach((btn) => {
@@ -1014,6 +1085,7 @@ const ParkDraw = (() => {
     const finish = $('drawFinishPath');
     finish.hidden = tool !== 'path' || draft.length < (areaStyle(style) ? 3 : 2);
     finish.textContent = areaStyle(style) ? 'Finish shape' : 'Finish path';
+    if ($('drawStageFinish')) $('drawStageFinish').hidden = finish.hidden;
     $('drawDelete').hidden = !selected;
     $('drawFront').hidden = !selected;
 
@@ -1023,7 +1095,10 @@ const ParkDraw = (() => {
       if (tool === 'select' && selected?.type === 'path') hintKey = selected.style === 'wall' ? 'wallOpen' : yard ? 'lot' : 'points';
       else if (tool === 'path' && HINTS[style]) hintKey = style;
       if (tool === 'reference' && !lining) hintKey = 'noReference';
-      hint.innerHTML = `<strong>${tool === 'reference' ? 'Line up the image.' : 'Draw what the photo can’t show.'}</strong>${HINTS[hintKey] || ''}`;
+      const words = HINTS[hintKey] || '';
+      // The hint lets clicks through to the map under it. Only its fold button takes them.
+      const folded = hint.classList.contains('is-folded');
+      hint.innerHTML = `<button class="mapHint__fold" type="button" aria-label="${folded ? 'Show the hint' : 'Hide the hint'}">${folded ? '?' : '×'}</button><strong>${tool === 'reference' ? 'Line up the image.' : 'Draw what the photo can’t show.'}</strong><span>${touchInput ? touchWords(hintKey, words) : words}</span>`;
     }
 
     const list = $('drawFeatureList');
@@ -1488,9 +1563,9 @@ const ParkDraw = (() => {
     }
   }
 
-  function vertexAt(feature, x, y) {
+  function vertexAt(feature, x, y, reach = 10) {
     if (!feature || feature.type !== 'path' || !feature.points) return -1;
-    const limit = 10 / Math.max(view.z, 0.05);
+    const limit = reach / Math.max(view.z, 0.05);
     let best = -1;
     let bestDist = limit;
     feature.points.forEach((point, index) => {
@@ -1523,28 +1598,68 @@ const ParkDraw = (() => {
     return true;
   }
 
+  /** Drops a drag a second finger has interrupted, and puts the piece back where it was. */
+  function abandonGesture() {
+    if (!pointer) return;
+    const { mode, moved } = pointer;
+    pointer = null;
+    if (mode !== 'ref' && mode !== 'feature' && mode !== 'vertex') return;
+    const before = undo.pop();
+    if (before && moved) {
+      doc = JSON.parse(before);
+      rev += 1;
+      render();
+    }
+  }
+
   function onPointerDown(event) {
     if (!doc || event.button === 2) return;
-    if (event.target.closest?.('#drawHint')) return;
+    if (event.target.closest?.('#drawHint, .stageBar')) return;
+    const touch = event.pointerType === 'touch';
+    if (touch !== touchInput) {
+      touchInput = touch;
+      updateChrome();
+    }
     stage.setPointerCapture?.(event.pointerId);
+    if (touch && fingers.add(event) >= 2) {
+      // A second finger turns whatever the first was doing into a pinch.
+      abandonGesture();
+      pointer = { mode: 'pinch' };
+      stage.classList.add('is-grabbing');
+      return;
+    }
     const world = toWorld(event);
+    const panning = () => ({ mode: 'pan', sx: event.clientX, sy: event.clientY, vx: view.x, vy: view.y });
+    // A finger that lands may be about to drag the view, or be joined by a second one.
+    // So on a touch screen a tap only lands when the finger lifts without having moved.
+    const tapping = (act) => ({ ...panning(), mode: 'tap', act, x0: world.x, y0: world.y });
     if (event.button === 1 || event.altKey || tool === 'pan') {
-      pointer = { mode: 'pan', sx: event.clientX, sy: event.clientY, vx: view.x, vy: view.y };
+      pointer = panning();
       stage.classList.add('is-grabbing');
       return;
     }
     if (tool === 'reference') {
       const lining = activeReference();
-      if (!lining || lining.locked || !lining.visible) return;
+      if (!lining || lining.locked || !lining.visible) {
+        // Nothing to line up, so a drag moves the view.
+        pointer = panning();
+        stage.classList.add('is-grabbing');
+        return;
+      }
       snapshot();
-      pointer = { mode: 'ref', x0: world.x, y0: world.y, sx: event.clientX, sy: event.clientY, ox: lining.x, oy: lining.y, moved: false };
+      pointer = { mode: 'ref', x0: world.x, y0: world.y, sx: event.clientX, sy: event.clientY, ox: lining.x, oy: lining.y, moved: false, touch };
       return;
     }
     if (tool === 'stamp') {
-      placeStamp(world.x, world.y);
+      if (touch) pointer = tapping('stamp');
+      else placeStamp(world.x, world.y);
       return;
     }
     if (tool === 'path') {
+      if (touch) {
+        pointer = tapping('path');
+        return;
+      }
       draft.push({ x: world.x, y: world.y });
       render();
       updateChrome();
@@ -1553,7 +1668,7 @@ const ParkDraw = (() => {
     const hit = hitFeature(world.x, world.y);
     const selected = selectedFeature();
     if (selected?.type === 'path') {
-      const index = vertexAt(selected, world.x, world.y);
+      const index = vertexAt(selected, world.x, world.y, touch ? 24 : 10);
       if (index >= 0) {
         vertexIndex = index;
         snapshot();
@@ -1568,6 +1683,7 @@ const ParkDraw = (() => {
           ox: selected.points[index].x,
           oy: selected.points[index].y,
           moved: false,
+          touch,
         };
         syncInputs();
         updateChrome();
@@ -1575,13 +1691,24 @@ const ParkDraw = (() => {
         return;
       }
     }
+    if (touch && (!hit || hit.id !== selectedId)) {
+      // The snow ground lies under everything, so a finger nearly always lands on a piece.
+      // A drag only moves the piece already picked. Anywhere else it moves the view, and a tap picks.
+      pointer = tapping('select');
+      return;
+    }
     vertexIndex = null;
     const tunnel = Boolean(hit && hit.id === selectedId && hit.type === 'path' && hit.style === 'wall');
     selectedId = hit?.id || null;
     syncInputs();
     updateChrome();
     render();
-    if (!hit) return;
+    if (!hit) {
+      // Empty space: a drag moves the view.
+      pointer = panning();
+      stage.classList.add('is-grabbing');
+      return;
+    }
     snapshot();
     pointer = {
       mode: 'feature',
@@ -1595,11 +1722,57 @@ const ParkDraw = (() => {
       points: hit.points ? hit.points.map((p) => ({ ...p })) : null,
       moved: false,
       tunnel,
+      touch,
     };
   }
 
+  /** A finger lifted without moving: do what the tool does with a tap. */
+  function landTap(tap) {
+    if (tap.act === 'stamp') {
+      placeStamp(tap.x0, tap.y0);
+      return;
+    }
+    if (tap.act === 'path') {
+      const before = lastTap;
+      lastTap = { at: Date.now(), sx: tap.sx, sy: tap.sy };
+      // A second tap on the same spot finishes the line, as a double-click does.
+      if (before && lastTap.at - before.at < 400 && Math.hypot(tap.sx - before.sx, tap.sy - before.sy) < 30 && draft.length >= 2) {
+        lastTap = null;
+        finishDraft();
+        return;
+      }
+      draft.push({ x: tap.x0, y: tap.y0 });
+      render();
+      updateChrome();
+      return;
+    }
+    const hit = hitFeature(tap.x0, tap.y0);
+    vertexIndex = null;
+    selectedId = hit?.id || null;
+    syncInputs();
+    updateChrome();
+    render();
+  }
+
   function onPointerMove(event) {
+    if (event.pointerType === 'touch') {
+      const step = fingers.move(event);
+      if (pointer?.mode === 'pinch') {
+        if (step) {
+          view = pinched(view, step, stage.getBoundingClientRect(), 0.05, 6);
+          applyView();
+        }
+        return;
+      }
+    }
     if (!pointer || !doc) return;
+    if (pointer.mode === 'tap') {
+      if (Math.hypot(event.clientX - pointer.sx, event.clientY - pointer.sy) < TAP_SLOP) return;
+      // The finger is dragging, so it is moving the view from where it is now.
+      pointer = { mode: 'pan', sx: event.clientX, sy: event.clientY, vx: view.x, vy: view.y };
+      stage.classList.add('is-grabbing');
+      return;
+    }
     if (pointer.mode === 'pan') {
       view.x = pointer.vx + (event.clientX - pointer.sx);
       view.y = pointer.vy + (event.clientY - pointer.sy);
@@ -1611,7 +1784,9 @@ const ParkDraw = (() => {
     const dy = world.y - pointer.y0;
     const screenDx = event.clientX - (pointer.sx ?? event.clientX);
     const screenDy = event.clientY - (pointer.sy ?? event.clientY);
-    if (Math.hypot(screenDx, screenDy) > 4) pointer.moved = true;
+    if (Math.hypot(screenDx, screenDy) > (pointer.touch ? TAP_SLOP : 4)) pointer.moved = true;
+    // A finger is never quite still. Until it has plainly moved, the piece stays put.
+    if (pointer.touch && !pointer.moved) return;
     if (pointer.mode === 'ref') {
       const lining = activeReference();
       if (!lining) return;
@@ -1664,9 +1839,27 @@ const ParkDraw = (() => {
     });
   }
 
-  function onPointerUp() {
+  function onPointerUp(event) {
+    if (event?.pointerType === 'touch') {
+      const left = fingers.remove(event);
+      if (pointer?.mode === 'pinch') {
+        // The finger still down does nothing more until it lifts too.
+        if (left > 0) return;
+        pointer = null;
+        stage?.classList.remove('is-grabbing');
+        // Handles are drawn to suit the zoom.
+        render();
+        return;
+      }
+    }
     stage?.classList.remove('is-grabbing');
     if (!pointer) return;
+    if (pointer.mode === 'tap') {
+      const tap = pointer;
+      pointer = null;
+      if (event?.type !== 'pointercancel') landTap(tap);
+      return;
+    }
     const { moved, mode, tunnel, id, x0, y0 } = pointer;
     pointer = null;
     if ((mode === 'ref' || mode === 'feature' || mode === 'vertex') && !moved && undo.length) {
@@ -1690,6 +1883,20 @@ const ParkDraw = (() => {
     view.z = clamp(view.z * factor, 0.05, 6);
     view.x = px - beforeX * view.z;
     view.y = py - beforeY * view.z;
+    render();
+  }
+
+  /** Zooms about the middle of the stage, for the buttons on it. */
+  function zoomBy(factor) {
+    if (!doc) return;
+    const rect = stage.getBoundingClientRect();
+    const px = rect.width / 2;
+    const py = rect.height / 2;
+    const wx = (px - view.x) / view.z;
+    const wy = (py - view.y) / view.z;
+    view.z = clamp(view.z * factor, 0.05, 6);
+    view.x = px - wx * view.z;
+    view.y = py - wy * view.z;
     render();
   }
 
@@ -1749,11 +1956,41 @@ const ParkDraw = (() => {
       stampBox.appendChild(btn);
     });
 
-    $('drawTools').addEventListener('click', (event) => {
+    [$('drawTools'), $('drawStageTools')].forEach((bar) => bar?.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-tool]');
       if (!btn) return;
       setTool(btn.dataset.tool);
+    }));
+    $('drawZoomIn')?.addEventListener('click', () => zoomBy(1.3));
+    $('drawZoomOut')?.addEventListener('click', () => zoomBy(1 / 1.3));
+    $('drawFit')?.addEventListener('click', () => {
+      fit();
+      render();
     });
+    $('drawStageUndo')?.addEventListener('click', doUndo);
+    $('drawStageFinish')?.addEventListener('click', finishDraft);
+    // A long hint covers a good part of a small screen, so it folds away. A phone starts with it folded.
+    const hint = $('drawHint');
+    if (hint) {
+      let kept = null;
+      try {
+        kept = localStorage.getItem('ic_draw_hint');
+      } catch {
+        kept = null;
+      }
+      const small = Boolean(window.matchMedia?.('(max-width: 860px)').matches);
+      hint.classList.toggle('is-folded', kept ? kept === 'folded' : small);
+      hint.addEventListener('click', (event) => {
+        if (!event.target.closest('.mapHint__fold')) return;
+        const folded = hint.classList.toggle('is-folded');
+        try {
+          localStorage.setItem('ic_draw_hint', folded ? 'folded' : 'open');
+        } catch {
+          /* The choice just lasts until the page is reloaded. */
+        }
+        updateChrome();
+      });
+    }
     $('drawFeatureList').addEventListener('click', (event) => {
       const btn = event.target.closest('[data-id]');
       if (!btn) return;
@@ -1970,6 +2207,8 @@ const ParkDraw = (() => {
     stage.addEventListener('pointerup', onPointerUp);
     stage.addEventListener('pointercancel', onPointerUp);
     stage.addEventListener('wheel', onWheel, { passive: false });
+    // Safari has its own pinch that would zoom the whole page.
+    stage.addEventListener('gesturestart', (event) => event.preventDefault());
     stage.addEventListener('dblclick', onDoubleClick);
     window.addEventListener('keydown', onKey);
     updateChrome();
@@ -1984,6 +2223,9 @@ const ParkDraw = (() => {
     plainImage,
     inlineArt: inlineStampArt,
     postBinary,
+    // The Skin tab's stage pinches the same way.
+    fingerTracker,
+    pinched,
     wallMarkup,
     // How a path looks in the plain drawing, for skins that leave a kind of path as drawn.
     plainPath: pathMarkup,
