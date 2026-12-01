@@ -21,7 +21,7 @@ const { kindColumn, saveRecording, clearRecording } = require('../recordings');
 
 const router = express.Router();
 
-const { requireAdmin, requireOwner, requireTicket } = users;
+const { requireAdmin, guardEditors, requireOwner, requireTicket } = users;
 const POI_MARKERS = new Set(['park', 'water', 'earth', 'fire', 'air', 'spirit']);
 
 function normalizeMarker(value, fallback = 'park') {
@@ -39,6 +39,8 @@ router.post('/login', async (req, res) => {
 });
 
 router.use(requireAdmin);
+// An editor can look at everything. Changing what guests see takes a publisher or an owner.
+router.use(guardEditors);
 
 /* ------------------------------ who is signed in ----------------------------- */
 

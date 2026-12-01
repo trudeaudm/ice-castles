@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600;1,9..144,700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/admin/admin.css?v=9">
+<link rel="stylesheet" href="/admin/admin.css?v=10">
 </head>
 <body>
 
@@ -44,8 +44,8 @@
         <span>Adventure</span>
         <select id="adventureSelect"></select>
       </label>
-      <button class="ghostButton" id="activateAdventure" type="button" title="Make this the live package for its short URL">Set active</button>
-      <button class="ghostButton" id="newAdventure" type="button">New year</button>
+      <button class="ghostButton guestEdit" id="activateAdventure" type="button" title="Make this the live package for its short URL">Set active</button>
+      <button class="ghostButton guestEdit" id="newAdventure" type="button">New year</button>
     </div>
     <nav class="tabs" id="tabs">
       <button class="tab is-active" data-tab="map" type="button">Map</button>
@@ -73,21 +73,25 @@
     <div class="mapWrap">
       <div id="adminMap"></div>
       <div class="mapHint" id="mapHint">
-        <strong>Click anywhere on the map to add a marker there.</strong>
-        Drag a marker to move it — the new position saves by itself.
+        <span class="guestEdit"><strong>Click anywhere on the map to add a marker there.</strong>
+        Drag a marker to move it. Guests see the new position straight away.</span>
+        <span class="viewerOnly"><strong>Markers are view only for you.</strong>
+        Click one to read it. Only publishers and owners can add or move markers, because guests see changes straight away.</span>
       </div>
     </div>
     <aside class="inspector" id="inspector">
       <div class="inspector__empty" id="inspectorEmpty">
         <p class="inspector__emptyMark">◇</p>
         <h2>Nothing selected</h2>
-        <p>Click a marker to edit it, or click open ground to place a new one.</p>
+        <p class="guestEdit">Click a marker to edit it, or click open ground to place a new one.</p>
+        <p class="viewerOnly">Click a marker to read it.</p>
       </div>
       <form class="form" id="poiForm" hidden>
         <div class="form__head">
           <span class="codeTag" id="poiCode">------</span>
-          <button class="dangerButton" id="deletePoi" type="button">Delete</button>
+          <button class="dangerButton guestEdit" id="deletePoi" type="button">Delete</button>
         </div>
+        <p class="pane__note viewerOnly viewOnlyNote">You can look around. Only publishers and owners can change what guests see.</p>
 
         <label>Name<input name="name" maxlength="120" required></label>
         <div class="form__row">
@@ -143,7 +147,7 @@
         </label>
 
         <div class="form__foot">
-          <button class="primaryButton" type="submit">Save marker</button>
+          <button class="primaryButton guestEdit" type="submit">Save marker</button>
           <a class="ghostButton" id="qrLink" href="#" target="_blank" rel="noopener">Open SVG</a>
           <a class="ghostButton" id="qrPngLink" href="#" download="qr.png">Download PNG</a>
           <button class="ghostButton" id="qrPngCopy" type="button">Copy PNG</button>
@@ -358,8 +362,9 @@
     <div class="pane">
       <div class="pane__head">
         <h2>Markers</h2>
-        <button class="primaryButton" id="addPoiButton" type="button">Add marker</button>
+        <button class="primaryButton guestEdit" id="addPoiButton" type="button">Add marker</button>
       </div>
+      <p class="pane__note viewerOnly viewOnlyNote">You can look around. Only publishers and owners can change what guests see.</p>
       <div class="tableWrap">
         <table class="table" id="poiTable">
           <thead>
@@ -376,8 +381,9 @@
     <div class="pane">
       <div class="pane__head">
         <h2>Trails</h2>
-        <button class="primaryButton" id="addHuntButton" type="button">New trail</button>
+        <button class="primaryButton guestEdit" id="addHuntButton" type="button">New trail</button>
       </div>
+      <p class="pane__note viewerOnly viewOnlyNote">You can look around. Only publishers and owners can change what guests see.</p>
       <p class="pane__note">
         A trail is a set of markers. Each stop can use a different activation — QR scan,
         acknowledge, code entry, multiple choice, or a short reflection. The reward unlocks
@@ -392,8 +398,9 @@
     <div class="pane">
       <div class="pane__head">
         <h2>Journey</h2>
-        <button class="primaryButton" id="addTouchButton" type="button">Add touchpoint</button>
+        <button class="primaryButton guestEdit" id="addTouchButton" type="button">Add touchpoint</button>
       </div>
+      <p class="pane__note viewerOnly viewOnlyNote">You can look around. Only publishers and owners can change what guests see.</p>
       <p class="pane__note">
         Each location has one sign URL, <code>/nh/cascade</code> and the rest. You can set it until the station is published. After that it stays put when the title, story, or season changes.
         First-time guests see the Castle Quest landing. They enter a party size, then Begin Quest opens the quest brief and Continue frames the Guardian stops. Map opens the full park with every marker on. An unfinished Guardian QR (live session) opens a zoomed map with a begin modal. Monument and the Winter Keeper Throne still open the station page.
@@ -425,6 +432,7 @@
   <section class="view" data-view="settings">
     <div class="pane pane--narrow">
       <div class="pane__head"><h2>Settings</h2></div>
+      <p class="pane__note viewerOnly viewOnlyNote">You can look around. Only publishers and owners can change what guests see.</p>
       <form class="form" id="settingsForm">
         <label>Park / location name<input name="park_name" maxlength="80"></label>
         <label>Region line<input name="location_name" maxlength="120"></label>
@@ -449,7 +457,7 @@
         </div>
 
         <div class="form__foot">
-          <button class="primaryButton" type="submit">Save settings</button>
+          <button class="primaryButton guestEdit" type="submit">Save settings</button>
         </div>
       </form>
 
@@ -465,7 +473,7 @@
         <h2>Users</h2>
       </div>
       <p class="pane__note">
-        Everyone signs in under their own name and password. An <strong>editor</strong> can do everything except put a map live. A <strong>publisher</strong> can also put a map live, after typing their own password again. An <strong>owner</strong> can also add and remove users.
+        Everyone signs in under their own name and password. An <strong>editor</strong> draws maps of their own and can look at everything else. A <strong>publisher</strong> can also change what guests see: markers, trails, the journey and settings go live straight away, and a map picture goes live after they type their own password again. An <strong>owner</strong> can also add and remove users.
       </p>
       <div class="tableWrap">
         <table class="table" id="userTable">
@@ -551,7 +559,7 @@
 <script src="/admin/skin-art.js?v=9"></script>
 <script src="/admin/skin.js?v=12"></script>
 <script src="/admin/history.js?v=1"></script>
-<script src="/admin/users.js?v=1"></script>
-<script src="/admin/admin.js?v=8"></script>
+<script src="/admin/users.js?v=2"></script>
+<script src="/admin/admin.js?v=9"></script>
 </body>
 </html>

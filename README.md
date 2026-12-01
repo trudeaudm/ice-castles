@@ -52,14 +52,19 @@ Everyone signs in to the admin under their own name and password. An owner adds 
 
 | Role | Can |
 | --- | --- |
-| Editor | Everything in the admin, except the two things below |
-| Publisher | Also put a map live to guests |
+| Editor | Draw maps of their own, and look at everything else |
+| Publisher | Also change what guests see, and put a map live |
 | Owner | Also add, change and remove users |
 
-**Putting a map live** takes more than being signed in. A publisher types their own password
-again each time, whether they are publishing a new map, putting an older one back, or changing
-a season's map artwork by hand in Settings. Five wrong passwords in a row lock that name out
-for five minutes, and longer each time after.
+**What guests see** is markers, trails, journey stations, season text and settings, which season
+is active, and the map picture. Only publishers and owners can change any of it, and the server
+refuses everyone else. Changes to markers, trails, the journey and settings reach guests straight
+away. The admin shows an editor all of it as view only.
+
+**Putting a map picture live** takes more than that. A publisher types their own password again
+each time, whether they are publishing a new map, putting an older one back, or changing a
+season's map artwork by hand in Settings. Five wrong passwords in a row lock that name out for
+five minutes, and longer each time after.
 
 **The owner recovery password** is `ADMIN_PASSWORD` on the server. Sign in with the name left
 empty and that password to get in as an owner without an account. It is how the first users are
