@@ -81,18 +81,34 @@ function splitBundle(buffer) {
   return { motion: normalizeMotion(parsed), image: buffer.subarray(end + 1) };
 }
 
-/** Where guests fetch the motion for a season's map, or null when it has none. */
-async function motionUrlFor(adventure) {
-  if (!adventure?.location_id) return null;
+/**
+ * What goes with a season's live map, for guests: where to fetch what moves in
+ * it, and a small preview that shows while the full picture loads. Each is
+ * null when the live build has none, or when the season is pointed at some
+ * other picture by hand, since neither would line up with it.
+ */
+async function liveExtrasFor(adventure) {
+  const none = { motionUrl: null, previewUrl: null };
+  if (!adventure?.location_id) return none;
   const row = await db.get(
     `SELECT p.live_build, p.published_url, CASE WHEN b.motion IS NULL THEN 0 ELSE 1 END AS has
        FROM park_maps p LEFT JOIN map_builds b ON b.id = p.live_build
       WHERE p.location_id = ?`,
     [adventure.location_id]
   );
-  // A season pointed at some other picture by hand gets no motion: it would not line up.
-  if (!row?.live_build || Number(row.has) !== 1 || row.published_url !== adventure.map_image_url) return null;
-  return `/maps/${adventure.location_id}/motion/${row.live_build}.json`;
+  if (!row?.live_build || row.published_url !== adventure.map_image_url) return none;
+  const base = `/maps/${adventure.location_id}`;
+  // Required here, not at the top: the history needs this file too.
+  const preview = require('./mapHistory').previewFile(adventure.location_id, row.live_build);
+  return {
+    motionUrl: Number(row.has) === 1 ? `${base}/motion/${row.live_build}.json` : null,
+    previewUrl: preview ? `${base}/preview/${row.live_build}` : null,
+  };
+}
+
+/** Where guests fetch the motion for a season's map, or null when it has none. */
+async function motionUrlFor(adventure) {
+  return (await liveExtrasFor(adventure)).motionUrl;
 }
 
 /** The motion of a park's live build, as kept. Null for any other build. */
@@ -105,4 +121,4 @@ async function liveMotion(locationId, buildId) {
   return row?.motion || null;
 }
 
-module.exports = { normalizeMotion, splitBundle, motionUrlFor, liveMotion, KINDS };
+module.exports = { normalizeMotion, splitBundle, motionUrlFor, liveExtrasFor, liveMotion, KINDS };

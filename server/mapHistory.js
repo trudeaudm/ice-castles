@@ -278,4 +278,14 @@ async function seedHistory() {
   return seeded;
 }
 
-module.exports = { publish, recordBuild, listBuilds, liveInfo, readBuildFile, saveThumb, putBuildLive, openBuildAsMap, seedHistory, prune, KEEP };
+/**
+ * The small preview of a park's live build, which guests see while the full
+ * picture loads. It is the same preview the History tab shows. Null for any
+ * other build, or when the live build has none yet.
+ */
+function previewFile(locationId, buildId) {
+  if (!parkMap.locationOk(locationId) || !BUILD_ID.test(String(buildId || ''))) return null;
+  return thumbFile(locationId, buildId);
+}
+
+module.exports = { previewFile, publish, recordBuild, listBuilds, liveInfo, readBuildFile, saveThumb, putBuildLive, openBuildAsMap, seedHistory, prune, KEEP };

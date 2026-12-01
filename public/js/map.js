@@ -63,7 +63,24 @@ const ParkMap = (() => {
     const picture = border
       ? L.latLngBounds(toLatLng(-border, dims.height + border), toLatLng(dims.width + border, -border))
       : bounds;
-    L.imageOverlay(mapConfig.imageUrl, picture, { interactive: false }).addTo(map);
+    // Fog swirls over the park until its picture is in. A small preview shows first, softly, under
+    // the full picture, so the park is there almost at once and sharpens when the rest arrives.
+    const fog = fogOver();
+    const preview = mapConfig.previewUrl
+      ? L.imageOverlay(mapConfig.previewUrl, picture, { interactive: false, className: 'mapPreview' }).addTo(map)
+      : null;
+    const full = L.imageOverlay(mapConfig.imageUrl, picture, { interactive: false }).addTo(map);
+    preview?.once('load', () => fog.thin());
+    const arrived = () => {
+      fog.clear();
+      showMotion();
+      // The preview is no longer seen once the full picture covers it.
+      if (preview) setTimeout(() => map && map.removeLayer(preview), 1200);
+    };
+    full.once('load', arrived);
+    // A picture that never arrives still lets the fog lift, so the pins are never hidden for good.
+    full.once('error', () => { fog.clear(); showMotion(); });
+    setTimeout(() => fog.clear(), 30000);
     map.setMaxBounds(border ? picture.pad(0.02) : bounds.pad(0.12));
     if (mapConfig.motionUrl) addMotion(mapConfig.motionUrl, picture, border);
     fit();
@@ -94,6 +111,47 @@ const ParkMap = (() => {
 
   // What moves in the picture: fires, riders, horses, flags. Drawn live over it.
   let motionSvg = null;
+  // Motion waits for the picture: riders over an empty sky look lost.
+  let pictureIn = false;
+  function showMotion() {
+    pictureIn = true;
+    if (motionSvg) motionSvg.classList.add('is-shown');
+  }
+
+  /** Fog that swirls over the map while its picture loads, thins when the preview is in, and lifts when the picture is. */
+  function fogOver() {
+    // Its own layer, above the picture and below the pins, so the pins stay sharp over it.
+    const pane = map.createPane('fog');
+    pane.style.zIndex = 450;
+    pane.style.pointerEvents = 'none';
+    const fog = L.DomUtil.create('div', 'mapFog', pane);
+    fog.setAttribute('aria-hidden', 'true');
+    fog.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+    // Layers move with the map; the fog stays put over the screen.
+    const pin = () => {
+      const size = map.getSize();
+      L.DomUtil.setPosition(fog, map.containerPointToLayerPoint([0, 0]));
+      fog.style.width = size.x + 'px';
+      fog.style.height = size.y + 'px';
+    };
+    pin();
+    map.on('move zoomend resize viewreset', pin);
+    let gone = false;
+    return {
+      thin() {
+        if (!gone) fog.classList.add('is-thin');
+      },
+      clear() {
+        if (gone) return;
+        gone = true;
+        fog.classList.add('is-clearing');
+        setTimeout(() => {
+          map.off('move zoomend resize viewreset', pin);
+          fog.remove();
+        }, 1600);
+      },
+    };
+  }
 
   /** Guests who have asked for less motion, where the park allows it, get the picture standing still. */
   const calm = () => document.documentElement.classList.contains('cq-motion-flag')
@@ -120,6 +178,7 @@ const ParkMap = (() => {
     const svg = window.MapMotion.build(list, { x0: -border, y0: -border, width: dims.width + border * 2, height: dims.height + border * 2 });
     if (!svg) return;
     motionSvg = svg;
+    if (pictureIn) svg.classList.add('is-shown');
     L.svgOverlay(svg, picture, { interactive: false, className: 'mapMotion' }).addTo(map);
     if (calm()) {
       // Shown as a still moment: everyone where they stand part way through.
