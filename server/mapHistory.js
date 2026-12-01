@@ -16,6 +16,7 @@ const db = require('./db');
 const { now, num, mapBorder } = require('./helpers');
 const parkMap = require('./parkMap');
 const drawings = require('./drawings');
+const { normalizeMotion } = require('./mapMotion');
 
 const KEEP = Math.min(1000, Math.max(2, Math.round(Number(process.env.MAP_HISTORY_KEEP) || 100)));
 const BUILD_ID = /^b[a-z0-9]{6,24}$/;
@@ -54,6 +55,7 @@ function describe(row) {
     has_image: Boolean(row.image_file),
     image_bytes: num(row.image_bytes),
     has_thumb: Boolean(thumbFile(row.location_id, row.id)),
+    moves: Boolean(row.has_motion),
   };
 }
 
@@ -101,7 +103,7 @@ async function prune(locationId, keep = KEEP) {
  * Keeps a build and makes it the live one. `source` is the picture, as bytes
  * or as a file to copy. `user` published it from `map`.
  */
-async function recordBuild(locationId, { source, mime, border = 0, document, note = '', user = null, by = '', map = null, sig = '', at = '' }) {
+async function recordBuild(locationId, { source, mime, border = 0, document, note = '', user = null, by = '', map = null, sig = '', at = '', motion = null }) {
   if (!parkMap.locationOk(locationId) || !document || !source) return null;
   const ext = IMAGE_EXT[mime];
   if (!ext) return null;
@@ -122,6 +124,7 @@ async function recordBuild(locationId, { source, mime, border = 0, document, not
     map_id: map?.id || drawings.PARK,
     map_name: String(map?.name || 'Park map').slice(0, 60),
     sig: SIG.test(String(sig || '')) ? String(sig) : '',
+    motion: motion ? JSON.stringify(motion) : null,
     image_file: imageFile,
     image_mime: mime,
     image_bytes: fs.statSync(dest).size,
@@ -132,9 +135,9 @@ async function recordBuild(locationId, { source, mime, border = 0, document, not
     skinned: document.skin?.active ? 1 : 0,
   };
   await db.run(
-    `INSERT INTO map_builds (id, location_id, created_at, note, by_id, by_name, map_id, map_name, sig, image_file, image_mime, image_bytes, width, height, border, features, skinned, document)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [row.id, row.location_id, row.created_at, row.note, row.by_id, row.by_name, row.map_id, row.map_name, row.sig, row.image_file, row.image_mime, row.image_bytes,
+    `INSERT INTO map_builds (id, location_id, created_at, note, by_id, by_name, map_id, map_name, sig, motion, image_file, image_mime, image_bytes, width, height, border, features, skinned, document)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [row.id, row.location_id, row.created_at, row.note, row.by_id, row.by_name, row.map_id, row.map_name, row.sig, row.motion, row.image_file, row.image_mime, row.image_bytes,
       row.width, row.height, row.border, row.features, row.skinned, JSON.stringify(document)]
   );
   await db.run('UPDATE park_maps SET live_build = ?, live_at = ?, live_by = ? WHERE location_id = ?', [id, row.created_at, row.by_name, locationId]);
@@ -148,7 +151,7 @@ async function recordBuild(locationId, { source, mime, border = 0, document, not
  * `skinned` says whether its skin was on, and `sig` is the editor's
  * fingerprint of what was baked.
  */
-async function publish(locationId, buffer, mime, border = 0, { note = '', skinned, mapId = drawings.PARK, user = null, by = '', sig = '' } = {}) {
+async function publish(locationId, buffer, mime, border = 0, { note = '', skinned, mapId = drawings.PARK, user = null, by = '', sig = '', motion = null } = {}) {
   const found = await drawings.findMap(locationId, mapId);
   if (!found) return null;
   if (!Buffer.isBuffer(buffer) || buffer.length < 32) return null;
@@ -163,7 +166,7 @@ async function publish(locationId, buffer, mime, border = 0, { note = '', skinne
       await drawings.saveMapSkin(locationId, found.meta.id, skin, null, { force: true });
       document = { ...document, skin };
     }
-    build = await recordBuild(locationId, { source: buffer, mime, border: live.border, document, note, user, by, map: found.meta, sig });
+    build = await recordBuild(locationId, { source: buffer, mime, border: live.border, document, note, user, by, map: found.meta, sig, motion: normalizeMotion(motion) });
   } catch (err) {
     // The map is live either way. A history that cannot be written must not undo that.
     console.error(`[map] published ${locationId} but could not keep it in the history:`, err.message);
@@ -175,7 +178,8 @@ async function publish(locationId, buffer, mime, border = 0, { note = '', skinne
 async function listBuilds(locationId) {
   if (!(await parkMap.getParkMap(locationId))) return null;
   const rows = await db.all(
-    `SELECT id, location_id, created_at, note, by_name, map_id, map_name, image_file, image_bytes, width, height, border, features, skinned
+    `SELECT id, location_id, created_at, note, by_name, map_id, map_name, image_file, image_bytes, width, height, border, features, skinned,
+            CASE WHEN motion IS NULL THEN 0 ELSE 1 END AS has_motion
        FROM map_builds WHERE location_id = ? ORDER BY created_at DESC, id DESC`,
     [locationId]
   );

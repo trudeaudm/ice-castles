@@ -207,6 +207,7 @@ CREATE TABLE IF NOT EXISTS map_builds (
   map_id        TEXT,
   map_name      TEXT,
   sig           TEXT,
+  motion        TEXT,
   image_file    TEXT,
   image_mime    TEXT,
   image_bytes   INTEGER NOT NULL DEFAULT 0,
@@ -410,6 +411,8 @@ async function migrate() {
   await ensureColumn('park_maps', 'live_build', 'live_build TEXT');
   await ensureColumn('park_maps', 'live_at', 'live_at TEXT');
   await ensureColumn('park_maps', 'live_by', 'live_by TEXT');
+  // What moves in a published map, drawn live over its picture.
+  await ensureColumn('map_builds', 'motion', 'motion TEXT');
 
   await db.exec(INDEX_DDL);
   await dropLegacyGlobalSlugConstraints();

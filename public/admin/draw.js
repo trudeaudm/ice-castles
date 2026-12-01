@@ -1713,16 +1713,18 @@ const ParkDraw = (() => {
       const id = currentId;
       const drawing = doc;
       const skinned = Boolean(drawing.skin?.active && window.ParkSkin);
-      const image = skinned ? await window.ParkSkin.bake(drawing, drawing.skin) : await plainImage(drawing);
-      const type = image.type === 'image/png' ? 'image/png' : 'image/webp';
+      // A skinned map goes with what moves in it, which the guest map draws live.
+      const baked = skinned ? await window.ParkSkin.bakeForGuests(drawing, drawing.skin) : { image: await plainImage(drawing), motion: null };
+      const { image } = baked;
+      const sent = skinned ? window.ParkSkin.publishBody(image, baked.motion) : { body: image, type: image.type === 'image/png' ? 'image/png' : 'image/webp', query: '' };
       // A forest or water skin paints past the drawing; the server has to know by how much.
       const border = skinned ? window.ParkSkin.border(drawing.skin) : 0;
       // A fingerprint of what was baked, so any tab can tell whether its map is the one guests see.
       const sig = window.ParkSkin?.signatureFor?.(drawing, skinned) || '';
       const published = await postBinary(
-        `/locations/${id}/map/publish?${mapQ()}&skin=${skinned ? 1 : 0}&sig=${encodeURIComponent(sig)}${border ? `&border=${border}` : ''}`,
-        image,
-        type,
+        `/locations/${id}/map/publish?${mapQ()}&skin=${skinned ? 1 : 0}&sig=${encodeURIComponent(sig)}${border ? `&border=${border}` : ''}${sent.query}`,
+        sent.body,
+        sent.type,
         window.PublishGate.header(asked.ticket)
       );
       if (id === currentId) {

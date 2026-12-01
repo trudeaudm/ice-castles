@@ -425,6 +425,34 @@ body.map-moving .aurora__band { animation-play-state: paused; }
 
 .pin.is-selected { transform: scale(1.5); z-index: 500; }
 
+/* Pins float a little above the map and bob, each to its own beat, so they never sink into a busy picture. */
+.pin__art { animation: pinBob 2.4s ease-in-out infinite; animation-delay: var(--bob-delay, 0s); will-change: transform; }
+.pin__shadow {
+  position: absolute;
+  bottom: 1px;
+  width: 18px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(4, 16, 31, 0.55), rgba(4, 16, 31, 0));
+  animation: pinShadow 2.4s ease-in-out infinite;
+  animation-delay: var(--bob-delay, 0s);
+}
+.pin.is-realm .pin__shadow { width: 24px; height: 7px; bottom: 0; }
+@keyframes pinBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes pinShadow {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(0.72); opacity: 0.55; }
+}
+.pin.is-dimmed .pin__art, .pin.is-dimmed .pin__shadow { animation: none; }
+body.map-moving .pin__art,
+body.map-moving .pin__shadow { animation-play-state: paused; }
+
+/* What moves in the picture sits under the pins and never takes a tap. */
+.leaflet-overlay-pane svg.mapMotion { pointer-events: none; }
+
 .pin__label {
   position: absolute;
   top: 30px;

@@ -130,6 +130,7 @@ const MapHistory = (() => {
             <strong>${escapeHtml(when(build.created_at))}</strong>
             ${isLive ? '<span class="tag tag--live">Live now</span>' : ''}
             <span class="tag">${build.skinned ? 'Skinned' : 'Plain drawing'}</span>
+            ${build.moves ? '<span class="tag">Moving</span>' : ''}
           </div>
           <p class="build__who">${escapeHtml(who)}</p>
           <p class="build__facts">${escapeHtml(facts)}</p>

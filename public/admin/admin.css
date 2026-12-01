@@ -1175,3 +1175,6 @@ body.is-viewOnly .pane .form input:disabled,
 body.is-viewOnly .pane .form select:disabled,
 body.is-viewOnly .pane .form textarea:disabled { opacity: 0.75; cursor: default; }
 .userRole__can { margin: 5px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--frost-500); max-width: 26ch; }
+
+/* What moves in a skinned map, laid over the Skin tab's preview. */
+#skinViewport .mapMotion { position: absolute; pointer-events: none; overflow: visible; }
