@@ -46,7 +46,7 @@ const ParkDraw = (() => {
     ['wagon', 'Snack wagon'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
-  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence', river: 'Ice river' };
+  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence', river: 'Ice river', arch: 'Grand arch' };
   // Paths that come in more than one kind. The first of each is what a new one starts as.
   const PATH_LOOKS = {
     slide: [['single', 'Single lane'], ['double', 'Double lane'], ['single-covered', 'Single, covered'], ['double-covered', 'Double, covered']],
@@ -93,6 +93,7 @@ const ParkDraw = (() => {
   const TUBING_WIDTH = 90;
   const SLIDE_WIDTH = 12;
   const RIVER_WIDTH = 44;
+  const ARCH_WIDTH = 28;
   const ISLAND_CURVES = [
     { c: [520, 140], e: [820, 170] },
     { c: [1030, 192], e: [1220, 156] },
@@ -197,6 +198,7 @@ const ParkDraw = (() => {
     parking: 'Click around the lot. Double-click to close the shape. A sleigh yard is fenced, and its way in is the side between the first two points you click, marked in yellow. The Skin tab never paints it as a car park.',
     lot: 'Drag a point to move it. Click a point, then Delete to remove it. The yellow mark is the way in to a sleigh yard: Move way in steps it round to the next side.',
     fence: 'Click along the fence line. Double-click to finish. Width sets how big the fence stands.',
+    arch: 'Click where each pillar stands. A great arch of ice spans between every two pillars, so three clicks make two arches. Double-click to finish. Width is how thick the pillars are, and thicker ones stand taller.',
     river: 'Click along the river. Double-click to finish. Width is the ice from bank to bank. Its ends taper away, so run one past the edge of the snow to carry it off the map. Paths, boardwalks and bridges that cross it are painted on top.',
     stamp: 'Click the map to place the chosen stamp. Drag it with Select.',
     reference: 'Drag the image until it lines up, then lock it. Tick the images to show under Reference images. Publish leaves them all out.',
@@ -652,6 +654,7 @@ const ParkDraw = (() => {
     if (feature.style === 'slide') return slideShape(feature);
     if (feature.style === 'fence') return fenceShape(feature);
     if (feature.style === 'river') return riverShape(feature);
+    if (feature.style === 'arch') return archShape(feature);
     if (feature.style === 'wall') return wallMarkup(feature);
     if (feature.style === 'tubing') return tubingMarkup(feature);
     if (feature.style === 'bridge') {
@@ -745,6 +748,28 @@ const ParkDraw = (() => {
     if (feature.points.length < 3) return bar;
     return `${bar}
       <path d="M${r1(mx + nx * 5)} ${r1(my + ny * 5)}L${r1(mx + nx * (tip + 6))} ${r1(my + ny * (tip + 6))}M${r1(mx + nx * tip - tx * 6)} ${r1(my + ny * tip - ty * 6)}L${r1(mx + nx * (tip + 7))} ${r1(my + ny * (tip + 7))}L${r1(mx + nx * tip + tx * 6)} ${r1(my + ny * tip + ty * 6)}" fill="none" stroke="#ffd24a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+
+  /** A grand arch in the drawing: a pillar at every point and a bow of ice between each pair. */
+  function archShape(feature) {
+    const w = feature.width;
+    let bows = '';
+    for (let i = 1; i < feature.points.length; i += 1) {
+      const a = feature.points[i - 1];
+      const b = feature.points[i];
+      const span = Math.hypot(b.x - a.x, b.y - a.y);
+      const lift = Math.min(span * 0.4, 30 + w);
+      bows += `M${r1(a.x)} ${r1(a.y)}Q${r1((a.x + b.x) / 2)} ${r1((a.y + b.y) / 2 - lift * 2)} ${r1(b.x)} ${r1(b.y)}`;
+    }
+    const pillars = feature.points.map((p) => `<circle cx="${r1(p.x)}" cy="${r1(p.y)}" r="${r1(w / 2)}"/>`).join('');
+    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="${pathD(feature.points)}" stroke="#2c241f" stroke-width="2" stroke-dasharray="5 5" opacity="0.5"/>
+      <path d="${bows}" stroke="#2c241f" stroke-width="${r1(w * 0.5 + 4)}"/>
+      <path d="${bows}" stroke="#bfe9ff" stroke-width="${r1(w * 0.5)}"/>
+      <path d="${bows}" stroke="#ffffff" stroke-width="${r1(Math.max(1.5, w * 0.14))}" transform="translate(0 ${r1(-w * 0.12)})"/>
+      <g fill="#7ec4ee" stroke="#2c241f" stroke-width="2.5">${pillars}</g>
+      <g fill="#f7fbff" stroke="none">${feature.points.map((p) => `<circle cx="${r1(p.x)}" cy="${r1(p.y - w * 0.08)}" r="${r1(w * 0.3)}"/>`).join('')}</g>
+    </g>`;
   }
 
   /** A frozen river in the drawing: a blue band between white banks, with streaks down its length. */
@@ -1829,8 +1854,9 @@ const ParkDraw = (() => {
       }
       // Each kind of path starts at a width that suits it, unless one was typed in.
       const width = Number($('drawPathWidth').value);
-      const stock = [WALL_WIDTH, PATH_WIDTH, TUBING_WIDTH, SLIDE_WIDTH, RIVER_WIDTH].includes(width);
+      const stock = [WALL_WIDTH, PATH_WIDTH, TUBING_WIDTH, SLIDE_WIDTH, RIVER_WIDTH, ARCH_WIDTH].includes(width);
       if (style === 'wall') $('drawPathWidth').value = String(WALL_WIDTH);
+      else if (style === 'arch') $('drawPathWidth').value = String(stock ? ARCH_WIDTH : width);
       else if (style === 'river') $('drawPathWidth').value = String(stock ? RIVER_WIDTH : width);
       else if (style === 'tubing') $('drawPathWidth').value = String(stock ? TUBING_WIDTH : Math.max(width, 24));
       else if (style === 'slide') $('drawPathWidth').value = String(stock ? SLIDE_WIDTH : width);

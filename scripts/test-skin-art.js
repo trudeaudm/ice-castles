@@ -204,6 +204,9 @@ const odd = {
     { id: 'f3', type: 'path', style: 'fence', width: 6, look: 'rail', points: [{ x: 760, y: 560 }, { x: 860, y: 540 }] },
     { id: 'f4', type: 'path', style: 'fence', width: 200, points: [{ x: 60, y: 640 }, { x: 400, y: 660 }] },
     { id: 'f5', type: 'path', style: 'fence', width: 4, look: 'palisade', points: [{ x: 840, y: 640 }, { x: 841, y: 640 }] },
+    { id: 'ga', type: 'path', style: 'arch', width: 28, points: [{ x: 100, y: 180 }, { x: 220, y: 180 }, { x: 300, y: 120 }] },
+    { id: 'ga2', type: 'path', style: 'arch', width: 200, points: [{ x: 500, y: 760 }, { x: 900, y: 700 }] },
+    { id: 'ga3', type: 'path', style: 'arch', width: 4, points: [{ x: 40, y: 700 }, { x: 40, y: 700 }, { x: 41, y: 700 }] },
     { id: 'rv', type: 'path', style: 'river', width: 44, points: [{ x: 60, y: 300 }, { x: 300, y: 340 }, { x: 520, y: 300 }] },
     { id: 'rv2', type: 'path', style: 'river', width: 200, points: [{ x: 700, y: 700 }, { x: 760, y: 720 }] },
     { id: 'rv3', type: 'path', style: 'river', width: 4, points: [{ x: 900, y: 300 }, { x: 900, y: 300 }, { x: 903, y: 301 }] },
@@ -235,6 +238,26 @@ assert.strictEqual(count(sober.scene, '#ff4f9a'), 0, 'no neon without a bar');
 assert.ok(count(oddPainted.scene, '#ff4f9a') >= 9, 'each ice bar has its neon glass and a lit counter');
 assert.ok(oddPainted.scene.length > sober.scene.length + 9000, 'an ice bar is painted with its bottles, counter and stools');
 sound(paint(odd, { ...SKIN, resort: 0, outline: 0, castleLights: 'off' }), 'an ice bar on a plain map');
+
+// A grand arch stands a pillar at every point and springs an arch between each pair.
+const gateway = (points, width = 28) => paint({ width: 600, height: 400, features: [{ id: 'ga', type: 'path', style: 'arch', width, points }] }, { ...SKIN, turrets: 0 });
+const arches = (painted) => count(painted.defs, '<linearGradient id="skArch');
+const one = gateway([{ x: 200, y: 200 }, { x: 330, y: 200 }]);
+const two = gateway([{ x: 150, y: 200 }, { x: 280, y: 200 }, { x: 410, y: 200 }]);
+sound(one, 'a grand arch');
+assert.deepStrictEqual([arches(one), arches(two)], [1, 2], 'two points make one arch and three make two');
+assert.ok(count(two.scene, 'url(#skTop') > count(one.scene, 'url(#skTop'), 'and one more pillar');
+assert.ok(one.scene.includes('url(#skArch'), 'the arch is painted with the castle ice');
+assert.strictEqual(count(one.scene, '#f4b62c'), 1, 'an arch that faces the viewer has a keystone with a gold star');
+const endOn = gateway([{ x: 300, y: 120 }, { x: 300, y: 260 }]);
+assert.deepStrictEqual([arches(endOn), count(endOn.scene, '#f4b62c')], [1, 0], 'an arch seen end on is still an arch, with no keystone to show');
+assert.strictEqual(arches(gateway([{ x: 200, y: 200 }, { x: 220, y: 200 }])), 0, 'pillars that all but touch have no arch between them');
+assert.ok(count(gateway([{ x: 200, y: 200 }, { x: 220, y: 200 }]).scene, 'url(#skTop') > 1, 'though both pillars stand');
+[0, 30, 60, 90, 120, 150].forEach((turn) => {
+  const a = (turn * Math.PI) / 180;
+  sound(gateway([{ x: 300 - Math.cos(a) * 90, y: 200 - Math.sin(a) * 90 }, { x: 300 + Math.cos(a) * 90, y: 200 + Math.sin(a) * 90 }]), `a grand arch turned ${turn} degrees`);
+});
+assert.ok(gateway([{ x: 200, y: 200 }, { x: 330, y: 200 }], 60).scene.length > 1000, 'a thick one paints too');
 
 // A frozen river lies under every path and bridge, whichever was drawn first.
 const banks = (order) => paint({ width: 600, height: 400, features: [
@@ -380,7 +403,7 @@ assert.deepStrictEqual(saved.features.map((f) => f.look), ['yurt', 'tavern', und
 
 // The server keeps the newer pieces: tubing hills, sleighs and fire pits.
 const attractions = normalizeDocument({ features: odd.features }, 'test-location').features;
-['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 'ib', 'ib3', 'f1', 'f2', 'f3', 'f4', 'rv', 'rv2', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
+['u', 'u3', 'sl', 'sl2', 'fp', 'fo', 'fo3', 'th', 'th3', 'ib', 'ib3', 'f1', 'f2', 'f3', 'f4', 'rv', 'rv2', 'ga', 'ga2', 's1', 's4', 'p1', 'p4'].forEach((id) => assert.ok(attractions.some((f) => f.id === id), `the server keeps piece ${id}`));
 const looks = Object.fromEntries(attractions.map((f) => [f.id, f.look]));
 assert.strictEqual(looks.s3, 'single-covered', 'a slide keeps its kind');
 assert.strictEqual(looks.p2, 'pond', 'a parking lot keeps what it is painted as');
