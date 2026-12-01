@@ -565,6 +565,17 @@ code { font-family: var(--mono); font-size: 0.9em; color: var(--aurora); }
 .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
 .toast.is-bad { border-color: rgba(255, 122, 122, 0.5); color: var(--danger); }
 
+/* -------------------------------- mid width ------------------------------- */
+
+/* The bar holds more than one row's worth on anything short of a very wide screen.
+   The tabs take a row of their own, so nothing is pushed off the right-hand edge. */
+@media (max-width: 1820px) {
+  .bar { flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding: 9px 18px 0; row-gap: 6px; }
+  .tabs { order: 3; width: 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; border-radius: 9px 9px 0 0; padding: 8px 15px 9px; }
+}
+
 /* --------------------------------- narrow --------------------------------- */
 
 @media (max-width: 860px) {
@@ -933,3 +944,218 @@ code { font-family: var(--mono); font-size: 0.9em; color: var(--aurora); }
 }
 
 .form__foot button:disabled { opacity: 0.5; cursor: progress; }
+
+/* ------------------------------ map history ------------------------------- */
+
+.liveCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 13px 16px;
+  max-width: 980px;
+  border: 1px solid var(--aurora-dim);
+  border-radius: 14px;
+  background: rgba(93, 240, 207, 0.05);
+}
+.liveCard p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--frost-100); }
+.liveCard .tag { flex: none; }
+
+.buildList { display: grid; gap: 12px; max-width: 980px; }
+.buildList__empty, .buildList__foot { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: var(--frost-500); }
+.buildList__section { font-family: var(--display); font-size: 16px; margin: 18px 0 0; }
+.buildList .pane__note { margin: 0; }
+
+.build {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--ink-800);
+}
+.build.is-live { border-color: var(--aurora-dim); box-shadow: inset 3px 0 0 var(--aurora); }
+.build.is-aside { background: transparent; border-style: dashed; }
+
+.build__thumb {
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--ink-700);
+  color: var(--frost-500);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.build__thumb:disabled { cursor: default; }
+.build__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.build__thumb.has-picture span { display: none; }
+.build__thumb:not(:disabled):hover { border-color: var(--aurora-dim); }
+
+.build__body { min-width: 0; display: grid; gap: 5px; }
+.build__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.build__head strong { font-family: var(--display); font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.build__who { margin: 0; font-size: 13px; color: var(--frost-300); }
+.build__facts { margin: 0; font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; color: var(--frost-300); }
+.build__note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--frost-500); }
+.build__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.build__actions .primaryButton { padding: 8px 14px; font-size: 12.5px; }
+
+.tag {
+  padding: 3px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--hairline);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--frost-300);
+}
+.tag--live { border-color: var(--aurora); background: var(--aurora); color: #032a24; font-weight: 700; }
+.tag--aside { border-style: dashed; color: var(--frost-500); }
+
+@media (max-width: 720px) {
+  .build { grid-template-columns: 72px minmax(0, 1fr); }
+  .build__thumb { width: 72px; height: 72px; }
+  .build__actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .liveCard { flex-direction: column; align-items: flex-start; }
+}
+
+/* ------------------------------- PIN dialog ------------------------------- */
+
+dialog.pinDialog, dialog.buildViewer {
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  background: var(--ink-800);
+  color: var(--frost-100);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+dialog.pinDialog::backdrop, dialog.buildViewer::backdrop { background: rgba(2, 8, 16, 0.72); backdrop-filter: blur(3px); }
+
+dialog.pinDialog { width: min(440px, calc(100vw - 32px)); }
+.pinDialog__card { display: grid; gap: 14px; padding: 24px 24px 20px; }
+.pinDialog__card h2 { margin: 0; font-family: var(--display); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.pinDialog__text { margin: 0; font-size: 13px; line-height: 1.6; color: var(--frost-300); }
+
+.pinDialog__options { display: grid; gap: 8px; }
+.pinOption {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 11px;
+  align-items: start;
+  padding: 11px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.pinOption:has(input:checked) { border-color: var(--aurora-dim); background: rgba(93, 240, 207, 0.05); }
+.pinOption input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--aurora); }
+.pinOption span { display: grid; gap: 3px; }
+.pinOption strong { font-size: 13.5px; font-weight: 600; }
+.pinOption em { font-style: normal; font-size: 12px; line-height: 1.5; color: var(--frost-500); }
+
+.pinDialog__fields { display: grid; gap: 12px; }
+.pinDialog__fields label {
+  display: grid;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--frost-500);
+}
+.gateInput {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  background: var(--ink-700);
+  color: var(--frost-100);
+  font-family: var(--body);
+  font-size: 15px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.gateInput:focus { border-color: var(--aurora); outline: none; }
+.pinOption.is-off { opacity: 0.5; cursor: default; }
+.pinDialog__error { margin: 0; font-size: 13px; line-height: 1.5; color: var(--danger); }
+.pinDialog__foot { display: flex; justify-content: flex-end; gap: 9px; margin-top: 4px; }
+.pinDialog__foot button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ------------------------------ build viewer ------------------------------ */
+
+dialog.buildViewer { width: min(1100px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden; }
+dialog.buildViewer[open] { display: flex; flex-direction: column; }
+.buildViewer__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+.buildViewer__bar strong { font-family: var(--display); font-size: 15px; }
+.buildViewer__bar span { display: flex; gap: 8px; }
+.buildViewer__stage { overflow: auto; padding: 14px; background: var(--ink-900); }
+.buildViewer__stage img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 8px; }
+
+/* ------------------------------ users and maps ----------------------------- */
+
+.gate__foot { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--frost-500); }
+
+.userForm { max-width: 640px; margin-top: 10px; }
+.userActions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#userTable select {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--hairline);
+  background: var(--ink-700);
+  color: var(--frost-100);
+  font-size: 12.5px;
+}
+#userTable .check { color: var(--frost-300) !important; }
+#userTable .tag { margin-left: 6px; }
+
+/* Which map of the park is open in the editors, and whose it is. */
+.mapPick {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--ink-700);
+}
+.mapPick .form__foot { margin-top: 0; }
+.mapPick .ghostButton, .mapPick .dangerButton { padding: 7px 11px; font-size: 12px; }
+.form .mapPick select { background: var(--ink-800); }
+.mapPick__who { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--frost-300); }
+.mapPick__who.is-locked { color: var(--lantern); }
+
+/* Everything that changes a map sits in one of these, so someone else's map locks in one go. */
+.formLock { display: grid; gap: 13px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.formLock:disabled { opacity: 0.4; }
+.formLock:disabled * { cursor: not-allowed; }
+.form__foot button:disabled, .primaryButton:disabled, .ghostButton:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.stageNote {
+  position: absolute;
+  right: 12px; bottom: 12px;
+  z-index: 6;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 180, 85, 0.5);
+  background: rgba(7, 27, 49, 0.94);
+  color: var(--lantern);
+  font-size: 12px;
+  pointer-events: none;
+}
+.stageBar button:disabled { opacity: 0.4; }

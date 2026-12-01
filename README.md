@@ -19,7 +19,8 @@ npm start
 ```
 
 - Guest app → http://localhost:3000/NHAdventure
-- Admin dashboard → http://localhost:3000/admin (password: `letmein`, or whatever you set in `ADMIN_PASSWORD`)
+- Admin dashboard → http://localhost:3000/admin. Leave the sign-in name empty and use the owner
+  password: `letmein`, or whatever you set in `ADMIN_PASSWORD`. Then add users in the Users tab.
 
 No database to install. With no `DATABASE_URL` set it writes a SQLite file to `./data`.
 
@@ -35,12 +36,50 @@ One sample stop uses a **multiple-choice** activation instead of a QR scan.
 2. In Render: **New +** → **Blueprint** → pick the repo. `render.yaml` creates the web
    service and a Postgres database, and wires `DATABASE_URL` between them.
 3. Set two environment variables on the service:
-   - `ADMIN_PASSWORD` — Render generates one; find it under the service's Environment tab and change it if you like.
+   - `ADMIN_PASSWORD` — the owner's recovery password (see **Who can do what** below). Render generates one; find it under the service's Environment tab and change it if you like.
    - `PUBLIC_BASE_URL` — your final URL, e.g. `https://icecastles.onrender.com`. This is the origin baked into printed QR codes, so set it *before* you print anything.
 4. First deploy runs the migration automatically. To load the sample park, open the
    service's Shell and run `npm run seed`.
 
 Tables are created on every boot if missing, so schema changes ship with a normal deploy.
+
+---
+
+## Who can do what
+
+Everyone signs in to the admin under their own name and password. An owner adds people in the
+**Users** tab and gives each a role:
+
+| Role | Can |
+| --- | --- |
+| Editor | Everything in the admin, except the two things below |
+| Publisher | Also put a map live to guests |
+| Owner | Also add, change and remove users |
+
+**Putting a map live** takes more than being signed in. A publisher types their own password
+again each time, whether they are publishing a new map, putting an older one back, or changing
+a season's map artwork by hand in Settings. Five wrong passwords in a row lock that name out
+for five minutes, and longer each time after.
+
+**The owner recovery password** is `ADMIN_PASSWORD` on the server. Sign in with the name left
+empty and that password to get in as an owner without an account. It is how the first users are
+added, and the way back in if every owner forgets theirs. Keep it to the owners: anyone who
+has it can do anything. It cannot be changed from the admin, only on the server.
+
+## Maps
+
+A park has one shared **park map**, which owners look after, and any number of maps that belong
+to the people who draw them. In the Draw tab, the Map picker opens any of them. Everyone can
+open everyone's maps and copy one into a map of their own. Only the person a map belongs to
+can change it. Reference images belong to the park, so every map is traced over the same ones.
+
+Every map that goes live is kept in the **History** tab: the picture guests saw, the drawing it
+was baked from, who published it and from which map. A publisher can put any of those pictures
+back live. Anyone can open any of those drawings as a new map of their own. The newest 100 are
+kept per park (`MAP_HISTORY_KEEP` changes that), and the one that is live is never dropped.
+
+Only a park's published picture is served to the public. Reference images and the history sit
+behind the admin sign-in.
 
 **A note on plans:** the free web service sleeps after inactivity, so the first guest of
 the night waits ~30 seconds for a cold start. For a live park that's worth the $7/month

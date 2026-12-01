@@ -231,6 +231,14 @@ const ParkDraw = (() => {
   let deps = null;
   let doc = null;
   let currentId = null;
+  // Which map of the park is open, whose it is, the park's other maps, and what guests are looking at.
+  let mapId = 'park';
+  let mapMeta = null;
+  let mapList = [];
+  let live = null;
+  // A map that belongs to someone else can be looked at, never changed.
+  const readOnly = () => !mapMeta?.can_edit;
+  const mapQ = () => `map=${encodeURIComponent(mapId)}`;
   // The pictures for the reference images, fetched when each is first shown.
   let refBlobs = new Map();
   // The reference image being lined up.
@@ -341,15 +349,17 @@ const ParkDraw = (() => {
   }
 
   async function saveNow() {
-    if (!doc || !currentId || !deps) return;
+    if (!doc || !currentId || !deps || readOnly()) return;
     const id = currentId;
+    const map = mapId;
     const sent = rev;
-    const body = await deps.api(`/locations/${id}/map`, {
+    const body = await deps.api(`/locations/${id}/map?${mapQ()}`, {
       method: 'PUT',
       body: JSON.stringify({ document: doc }),
     });
-    if (id !== currentId || sent !== rev) return;
+    if (id !== currentId || map !== mapId || sent !== rev) return;
     doc = body.document;
+    mapMeta = body.map || mapMeta;
     render();
     deps.flashSaved?.('Saved');
   }
@@ -1148,6 +1158,7 @@ const ParkDraw = (() => {
   }
 
   function edit(fn) {
+    if (readOnly()) return;
     snapshot();
     fn();
     rev += 1;
@@ -1157,6 +1168,8 @@ const ParkDraw = (() => {
   }
 
   function setTool(next) {
+    // Someone else's map can be moved around, and that is all.
+    if (readOnly()) next = 'pan';
     if (tool === 'path' && next !== tool) finishDraft();
     if (next !== tool) vertexIndex = null;
     tool = next;
@@ -1254,6 +1267,7 @@ const ParkDraw = (() => {
   }
 
   function doUndo() {
+    if (readOnly()) return;
     const prev = undo.pop();
     if (!prev) return;
     doc = JSON.parse(prev);
@@ -1340,7 +1354,7 @@ const ParkDraw = (() => {
   }
 
   function ensureBase() {
-    if (!doc || doc.baseSeeded) return;
+    if (!doc || doc.baseSeeded || readOnly()) return;
     doc.baseSeeded = true;
     if (!doc.features.some(isGround)) {
       doc.features.unshift({
@@ -1356,16 +1370,45 @@ const ParkDraw = (() => {
     scheduleSave();
   }
 
-  async function load(id) {
+  // Where the browser remembers which map a person had open at a park. Two people at one computer each get their own.
+  const mapMemory = (id) => `ic_map_${deps.me?.()?.id || 'owner'}_${id}`;
+
+  /** Which map to open: the one asked for, the one this person had open last, their newest, or the park map. */
+  function pickMap(id, wanted) {
+    const has = (map) => mapList.some((item) => item.id === map);
+    if (wanted && has(wanted)) return wanted;
+    let kept = null;
+    try {
+      kept = localStorage.getItem(mapMemory(id));
+    } catch {
+      kept = null;
+    }
+    if (kept && has(kept)) return kept;
+    return mapList.find((item) => item.mine)?.id || 'park';
+  }
+
+  async function load(id, wanted) {
     currentId = id;
     fittedFor = null;
     undo = [];
     draft = [];
     selectedId = null;
     pointer = null;
-    const body = await deps.api(`/locations/${id}/map`);
+    const listed = await deps.api(`/locations/${id}/maps`);
+    if (currentId !== id) return;
+    mapList = listed.maps || [];
+    mapId = pickMap(id, wanted);
+    const body = await deps.api(`/locations/${id}/map?${mapQ()}`);
     if (currentId !== id) return;
     doc = body.document;
+    mapMeta = body.map;
+    live = body.live || null;
+    try {
+      localStorage.setItem(mapMemory(id), mapId);
+    } catch {
+      /* The choice just lasts until the page is reloaded. */
+    }
+    if (readOnly()) tool = 'pan';
     dropReferences();
     refId = topReference()?.id || null;
     ensureBase();
@@ -1374,6 +1417,7 @@ const ParkDraw = (() => {
     syncInputs();
     render();
     updateChrome();
+    renderMapPick();
   }
 
   async function open() {
@@ -1389,6 +1433,118 @@ const ParkDraw = (() => {
           fittedFor = id;
         }
       }, 60);
+    }
+  }
+
+  /* ----------------------------------- maps ---------------------------------- */
+
+  const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /** The map picker, whose map this is, and everything that is locked when it is someone else's. */
+  function renderMapPick() {
+    const select = $('mapSelect');
+    if (!select || !mapMeta) return;
+    const option = (map) => `<option value="${map.id}"${map.id === mapId ? ' selected' : ''}>${esc(map.name)}${map.mine || map.shared ? '' : ` · ${esc(map.owner_name)}`}${live?.map_id === map.id ? ' · live' : ''}</option>`;
+    const group = (label, maps) => (maps.length ? `<optgroup label="${label}">${maps.map(option).join('')}</optgroup>` : '');
+    select.innerHTML = group('Mine', mapList.filter((map) => map.mine))
+      + group('Shared', mapList.filter((map) => map.shared))
+      + group('Everyone else’s', mapList.filter((map) => !map.mine && !map.shared));
+    const whose = mapMeta.shared ? (mapMeta.owner_name === 'Shared' ? 'the shared park map' : `${mapMeta.owner_name}’s map, now shared`) : `${mapMeta.owner_name}’s map`;
+    const locked = readOnly();
+    $('mapWho').textContent = mapMeta.mine
+      ? 'Your map. Changes save by themselves. Everyone else can open it and copy it.'
+      : locked
+        ? `This is ${whose}. Look around as much as you like. To change it, make your own copy.`
+        : `This is ${whose}. Owners look after it, and changes save by themselves.`;
+    $('mapWho').classList.toggle('is-locked', locked);
+    const owner = deps.me?.()?.role === 'owner';
+    $('mapRename').hidden = locked || mapId === 'park';
+    $('mapDelete').hidden = mapId === 'park' || (locked && !owner);
+    document.querySelectorAll('#drawForm fieldset.formLock').forEach((lock) => { lock.disabled = locked; });
+    document.querySelectorAll('#drawStageTools button').forEach((button) => { button.disabled = locked && button.dataset.tool !== 'pan'; });
+    if ($('drawStageUndo')) $('drawStageUndo').disabled = locked;
+    const note = $('drawStageNote');
+    if (note) {
+      note.hidden = !locked;
+      note.textContent = locked ? `View only · ${whose}` : '';
+    }
+    // Only a publisher can put a map live. Anyone's map, as it stands.
+    const can = Boolean(window.PublishGate?.canPublish());
+    $('drawPublish').disabled = !can;
+    $('drawPublishNote').hidden = can;
+    $('drawPublishNote').textContent = can ? '' : 'Only publishers and owners can put a map live. Ask one to open this map and publish it.';
+    updateChrome();
+  }
+
+  /** Opens another map of this park, keeping the view where it is. */
+  async function switchMap(next) {
+    if (!currentId) return;
+    const kept = fittedFor;
+    try {
+      await flush();
+    } catch {
+      deps.toast('Couldn’t save this map first, so it is still open.', true);
+      renderMapPick();
+      return;
+    }
+    clearTimeout(saveTimer);
+    rev += 1;
+    try {
+      await load(currentId, next);
+      fittedFor = kept;
+    } catch (err) {
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : 'Couldn’t open that map.', true);
+    }
+  }
+
+  async function makeMap(copy) {
+    if (!currentId || !mapMeta) return;
+    const suggested = copy ? `My copy of ${mapMeta.name}`.slice(0, 60) : 'New map';
+    const name = window.prompt(copy ? `Name for your copy of “${mapMeta.name}”` : 'Name for your new map', suggested);
+    if (name == null) return;
+    try {
+      await flush();
+      const made = await deps.api(`/locations/${currentId}/maps`, {
+        method: 'POST',
+        body: JSON.stringify({ name, copy_of: copy ? mapId : undefined }),
+      });
+      await switchMap(made.map.id);
+      deps.toast(copy ? `“${made.map.name}” is yours to change.` : `“${made.map.name}” is ready.`);
+    } catch (err) {
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : 'Couldn’t make that map.', true);
+    }
+  }
+
+  async function renameMap() {
+    if (!currentId || readOnly() || mapId === 'park') return;
+    const name = window.prompt('New name for this map', mapMeta.name);
+    if (name == null || !name.trim()) return;
+    try {
+      const body = await deps.api(`/locations/${currentId}/maps/${mapId}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+      mapMeta = body.map;
+      mapList = mapList.map((map) => (map.id === mapId ? { ...map, name: body.map.name } : map));
+      renderMapPick();
+    } catch (err) {
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : 'Couldn’t rename that map.', true);
+    }
+  }
+
+  async function deleteMap() {
+    if (!currentId || mapId === 'park') return;
+    const isLive = live?.map_id === mapId;
+    if (!window.confirm(`Delete “${mapMeta.name}” for good?${isLive ? ' Guests keep seeing the picture that was published from it, and the map history keeps its drawing.' : ''}`)) return;
+    try {
+      clearTimeout(saveTimer);
+      rev += 1;
+      await saveChain.catch(() => {});
+      await deps.api(`/locations/${currentId}/maps/${mapId}`, { method: 'DELETE' });
+      const kept = fittedFor;
+      await load(currentId);
+      fittedFor = kept;
+      deps.toast('That map is deleted.');
+    } catch (err) {
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : window.PublishGate?.explain(err) || 'Couldn’t delete that map.', true);
     }
   }
 
@@ -1408,12 +1564,13 @@ const ParkDraw = (() => {
     });
   }
 
-  async function postBinary(path, blob, type) {
+  async function postBinary(path, blob, type, headers = {}) {
     const res = await fetch(`/api/admin${path}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${deps.getToken()}`,
         'Content-Type': type,
+        ...headers,
       },
       body: blob,
     });
@@ -1422,17 +1579,17 @@ const ParkDraw = (() => {
       throw new Error('unauthorized');
     }
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `http_${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(body.error || `http_${res.status}`), { status: res.status, body });
     return body;
   }
 
   /** Adds a picture as a new reference image on top of the others, fitted to the canvas. */
   async function importReference(file) {
-    if (!currentId || !doc) return;
+    if (!currentId || !doc || readOnly()) return;
     await flush();
     const type = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file.type : 'image/jpeg';
     const name = String(file.name || '').replace(/\.[A-Za-z0-9]+$/, '').slice(0, 60);
-    const body = await postBinary(`/locations/${currentId}/map/references?name=${encodeURIComponent(name)}`, file, type);
+    const body = await postBinary(`/locations/${currentId}/map/references?${mapQ()}&name=${encodeURIComponent(name)}`, file, type);
     if (!body?.document || !body.added) throw new Error('bad_reference');
     doc = body.document;
     // What came before can no longer be undone into: the list of images has changed.
@@ -1458,12 +1615,12 @@ const ParkDraw = (() => {
   /** Removes the reference image being lined up, and its picture, for good. */
   async function removeReference() {
     const gone = activeReference();
-    if (!currentId || !gone) return;
-    if (!window.confirm(`Remove “${gone.name}”? Its picture is deleted from the server. To put it away for now, untick it instead.`)) return;
+    if (!currentId || !gone || readOnly()) return;
+    if (!window.confirm(`Remove “${gone.name}”? Its picture is deleted from the server, for every map of this park. To put it away for now, untick it instead.`)) return;
     await flush();
     clearTimeout(saveTimer);
     rev += 1;
-    const body = await deps.api(`/locations/${currentId}/map/references/${gone.id}`, { method: 'DELETE' });
+    const body = await deps.api(`/locations/${currentId}/map/references/${gone.id}?${mapQ()}`, { method: 'DELETE' });
     doc = body.document;
     undo = [];
     const url = refBlobs.get(gone.id);
@@ -1536,11 +1693,19 @@ const ParkDraw = (() => {
   }
 
   async function publish() {
-    if (!doc || !currentId) return;
-    const ok = window.confirm(doc.skin?.active && window.ParkSkin
-      ? 'Publish this drawing with the look from the Skin tab to every season at this park? Reference images stay off the guest map.'
-      : 'Publish this picture to every season at this park? Reference images stay off the guest map.');
-    if (!ok) return;
+    if (!doc || !currentId || !mapMeta) return;
+    if (!window.PublishGate.canPublish()) {
+      deps.toast('Only publishers and owners can put a map live.', true);
+      return;
+    }
+    // Going live takes a publisher's own password. It is asked for, and checked, before the map is baked.
+    const withSkin = Boolean(doc.skin?.active && window.ParkSkin);
+    const asked = await window.PublishGate.ask({
+      title: 'Publish to guests',
+      text: `“${mapMeta.name}”${mapMeta.mine || mapMeta.shared ? '' : `, ${mapMeta.owner_name}’s map,`} goes live for every season at this park${withSkin ? ', with its look from the Skin tab' : ''}. Reference images stay off the guest map.`,
+      action: 'Publish',
+    });
+    if (!asked) return;
     const button = $('drawPublish');
     button.disabled = true;
     try {
@@ -1552,14 +1717,29 @@ const ParkDraw = (() => {
       const type = image.type === 'image/png' ? 'image/png' : 'image/webp';
       // A forest or water skin paints past the drawing; the server has to know by how much.
       const border = skinned ? window.ParkSkin.border(drawing.skin) : 0;
-      await postBinary(`/locations/${id}/map/publish${border ? `?border=${border}` : ''}`, image, type);
-      if (skinned) await window.ParkSkin.recordBake(id, drawing).catch(() => {});
+      // A fingerprint of what was baked, so any tab can tell whether its map is the one guests see.
+      const sig = window.ParkSkin?.signatureFor?.(drawing, skinned) || '';
+      const published = await postBinary(
+        `/locations/${id}/map/publish?${mapQ()}&skin=${skinned ? 1 : 0}&sig=${encodeURIComponent(sig)}${border ? `&border=${border}` : ''}`,
+        image,
+        type,
+        window.PublishGate.header(asked.ticket)
+      );
+      if (id === currentId) {
+        live = published.live || live;
+        if (drawing.skin || skinned) drawing.skin = { ...(drawing.skin || {}), active: skinned };
+        renderMapPick();
+      }
+      window.ParkSkin?.reload?.();
+      // A small copy of the picture for the History tab. The map is live whether or not this lands.
+      window.MapHistory?.addThumb(id, published.build, image).catch(() => {});
       await deps.onPublished?.();
       deps.toast(skinned ? 'Published with the skin. Guests at this park now see this map.' : 'Published. Guests at this park now see this map.');
     } catch (err) {
-      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : 'Couldn’t publish that map.', true);
+      const turnedAway = window.PublishGate.refused(err) ? window.PublishGate.explain(err) : '';
+      deps.toast(err.message === 'unauthorized' ? 'Sign in again.' : turnedAway || 'Couldn’t publish that map.', true);
     } finally {
-      button.disabled = false;
+      button.disabled = !window.PublishGate.canPublish();
     }
   }
 
@@ -1633,7 +1813,7 @@ const ParkDraw = (() => {
     // A finger that lands may be about to drag the view, or be joined by a second one.
     // So on a touch screen a tap only lands when the finger lifts without having moved.
     const tapping = (act) => ({ ...panning(), mode: 'tap', act, x0: world.x, y0: world.y });
-    if (event.button === 1 || event.altKey || tool === 'pan') {
+    if (event.button === 1 || event.altKey || tool === 'pan' || readOnly()) {
       pointer = panning();
       stage.classList.add('is-grabbing');
       return;
@@ -1909,7 +2089,7 @@ const ParkDraw = (() => {
   }
 
   function onKey(event) {
-    if (!drawActive() || !doc) return;
+    if (!drawActive() || !doc || readOnly()) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName);
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
       event.preventDefault();
@@ -1961,6 +2141,11 @@ const ParkDraw = (() => {
       if (!btn) return;
       setTool(btn.dataset.tool);
     }));
+    $('mapSelect')?.addEventListener('change', (event) => { switchMap(event.target.value); });
+    $('mapCopy')?.addEventListener('click', () => { makeMap(true); });
+    $('mapNew')?.addEventListener('click', () => { makeMap(false); });
+    $('mapRename')?.addEventListener('click', renameMap);
+    $('mapDelete')?.addEventListener('click', deleteMap);
     $('drawZoomIn')?.addEventListener('click', () => zoomBy(1.3));
     $('drawZoomOut')?.addEventListener('click', () => zoomBy(1 / 1.3));
     $('drawFit')?.addEventListener('click', () => {
@@ -2028,13 +2213,20 @@ const ParkDraw = (() => {
       const ref = references().find((item) => item.id === id);
       if (!ref) return;
       const visible = event.target.checked;
-      edit(() => { ref.visible = visible; });
+      if (readOnly()) {
+        // On someone else's map this is only for your own eyes. Nothing is saved.
+        ref.visible = visible;
+        render();
+      } else {
+        edit(() => { ref.visible = visible; });
+      }
       if (visible) showReferences();
     });
     $('drawRefList').addEventListener('click', (event) => {
       const id = event.target.closest?.('[data-ref-pick]')?.dataset.refPick;
       const ref = references().find((item) => item.id === id);
       if (!ref) return;
+      if (readOnly()) return;
       // Picking an image is asking to line it up, so it shows itself if it was hidden.
       refId = ref.id;
       if (!ref.visible) {
@@ -2216,10 +2408,51 @@ const ParkDraw = (() => {
 
   wire();
 
+  /**
+   * Loads the open map again from the server, dropping what is in hand. For
+   * when something other than this editor has changed what it should show.
+   */
+  async function reload(wanted) {
+    clearTimeout(saveTimer);
+    // A save still on its way must not put the old drawing back in the editor.
+    rev += 1;
+    await saveChain.catch(() => {});
+    if (!currentId) return;
+    const kept = fittedFor;
+    await load(currentId, wanted);
+    fittedFor = kept;
+  }
+
+  /** Makes sure this park's maps are loaded, and says which one is open. The Skin tab paints that one. */
+  async function ready() {
+    const id = deps?.locationId();
+    if (id && id !== currentId) await load(id);
+    return { id: currentId, mapId, map: mapMeta, live };
+  }
+
   return {
     attach(next) { deps = next; },
     open,
     flush,
+    reload,
+    ready,
+    /** Opens a map of this park by id, such as one the History tab has just made. */
+    openMap: (id) => (currentId ? switchMap(id) : Promise.resolve()),
+    /** What guests are looking at changed somewhere else. */
+    setLive(next) {
+      live = next || null;
+      renderMapPick();
+    },
+    /** Forgets everything, for when somebody else signs in. */
+    reset() {
+      clearTimeout(saveTimer);
+      rev += 1;
+      currentId = null;
+      doc = null;
+      mapMeta = null;
+      mapList = [];
+      live = null;
+    },
     plainImage,
     inlineArt: inlineStampArt,
     postBinary,

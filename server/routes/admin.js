@@ -13,20 +13,15 @@ const {
   normalizeChallengeType,
   CHALLENGE_TYPES,
 } = require('../adventures');
-const {
-  getParkMap,
-  saveParkMap,
-  saveSkin,
-  saveReference,
-  readReference,
-  clearReference,
-  publishMap,
-} = require('../parkMap');
+const { saveReference, readReference, clearReference } = require('../parkMap');
+const users = require('../adminUsers');
+const drawings = require('../drawings');
+const mapHistory = require('../mapHistory');
 const { kindColumn, saveRecording, clearRecording } = require('../recordings');
 
 const router = express.Router();
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'letmein';
+const { requireAdmin, requireOwner, requireTicket } = users;
 const POI_MARKERS = new Set(['park', 'water', 'earth', 'fire', 'air', 'spirit']);
 
 function normalizeMarker(value, fallback = 'park') {
@@ -35,21 +30,65 @@ function normalizeMarker(value, fallback = 'park') {
   return POI_MARKERS.has(v) ? v : (fallback || 'park');
 }
 
-function requireAdmin(req, res, next) {
-  const header = req.get('authorization') || '';
-  const token = header.replace(/^Bearer\s+/i, '') || String(req.query.token || '');
-  if (token && token === ADMIN_PASSWORD) return next();
-  res.status(401).json({ error: 'unauthorized' });
-}
-
-router.post('/login', (req, res) => {
-  if (String(req.body?.password || '') === ADMIN_PASSWORD) {
-    return res.json({ token: ADMIN_PASSWORD });
-  }
-  res.status(401).json({ error: 'bad_password' });
+// Sign in as a user, by name and password. With no name it is the owner's
+// recovery sign-in, against the password set on the server.
+router.post('/login', async (req, res) => {
+  const signed = await users.signIn({ username: req.body?.username, password: req.body?.password, ip: req.ip });
+  if (signed.error) return res.status(signed.error === 'locked' ? 429 : 401).json(signed);
+  res.json(signed);
 });
 
 router.use(requireAdmin);
+
+/* ------------------------------ who is signed in ----------------------------- */
+
+router.get('/me', (req, res) => {
+  res.json(users.whoAmI(req.user));
+});
+
+router.post('/logout', async (req, res) => {
+  await users.signOut(req.token);
+  res.json({ ok: true });
+});
+
+router.put('/me/password', async (req, res) => {
+  const changed = await users.changeOwnPassword(req.user, req.body?.current, req.body?.password);
+  if (changed.ok) return res.json({ ok: true });
+  res.status(changed.error === 'bad_password_length' ? 400 : 403).json(changed);
+});
+
+// A publisher types their own password again for a ticket to put one thing live.
+router.post('/publish-ticket', async (req, res) => {
+  const issued = await users.issueTicket(req.user, req.body?.password);
+  if (issued.error) return res.status(403).json(issued);
+  res.json(issued);
+});
+
+/* ---------------------------------- users --------------------------------- */
+
+router.get('/users', requireOwner, async (_req, res) => {
+  res.json({ users: await users.listUsers(), roles: users.ROLES });
+});
+
+router.post('/users', requireOwner, async (req, res) => {
+  const made = await users.createUser(req.body || {});
+  if (made.error) return res.status(made.error === 'username_taken' ? 409 : 400).json(made);
+  res.status(201).json(made);
+});
+
+router.patch('/users/:id', requireOwner, async (req, res) => {
+  const changed = await users.updateUser(req.params.id, req.body || {}, req.user);
+  if (!changed) return res.status(404).json({ error: 'not_found' });
+  if (changed.error) return res.status(changed.error === 'username_taken' ? 409 : 400).json(changed);
+  res.json(changed);
+});
+
+router.delete('/users/:id', requireOwner, async (req, res) => {
+  const gone = await users.deleteUser(req.params.id, req.user);
+  if (!gone) return res.status(404).json({ error: 'not_found' });
+  if (gone.error) return res.status(400).json(gone);
+  res.json(gone);
+});
 
 async function requireAdventureId(req) {
   const id = clean(req.query.adventure_id || req.body?.adventure_id, 80);
@@ -199,7 +238,28 @@ router.post('/locations/:id/adventures', async (req, res) => {
   res.status(201).json(adventure);
 });
 
+/**
+ * A season's map picture can be typed in by hand as well as published. That
+ * changes what guests see just the same, so it takes a publisher and their
+ * password. Saving a form that leaves the picture as it is does not.
+ */
+async function mapChangeRefused(req, res, adventureId, patch) {
+  const existing = await db.get('SELECT map_image_url, map_width, map_height FROM adventures WHERE id = ?', [adventureId]);
+  if (!existing) return false;
+  const changed = ['map_image_url', 'map_width', 'map_height'].some((key) => {
+    if (patch[key] === undefined) return false;
+    // An empty address keeps the one there is.
+    if (key === 'map_image_url') return clean(patch[key], 500) !== '' && clean(patch[key], 500) !== String(existing[key] || '');
+    return String(patch[key]) !== String(existing[key] ?? '');
+  });
+  if (!changed) return false;
+  let refused = true;
+  requireTicket(req, res, () => { refused = false; });
+  return refused;
+}
+
 router.patch('/adventures/:id', async (req, res) => {
+  if (await mapChangeRefused(req, res, req.params.id, req.body || {})) return;
   const adventure = await updateAdventure(req.params.id, req.body || {});
   if (!adventure) return res.status(404).json({ error: 'not_found' });
   res.json(adventure);
@@ -218,6 +278,7 @@ router.put('/settings', async (req, res) => {
   if (!adventureId) return res.status(400).json({ error: 'missing_adventure' });
   const patch = { ...req.body };
   delete patch.adventure_id;
+  if (await mapChangeRefused(req, res, adventureId, patch)) return;
 
   const adventure = await updateAdventure(adventureId, {
     welcome_headline: patch.welcome_headline,
@@ -885,22 +946,51 @@ ${cards.join('\n') || '<p style="padding:2rem">No published quest stations yet.<
 
 /* -------------------------------- park map -------------------------------- */
 
+// A park has a shared park map and the maps its users have made. `?map=`
+// says which one; without it, the park map. Everyone may open every map.
+// Only the person a map belongs to may change it.
+const mapOf = (req) => clean(req.query.map, 40) || drawings.PARK;
+
+async function sendMap(res, locationId, result) {
+  if (!result) return res.status(404).json({ error: 'not_found' });
+  if (result.error) return res.status(result.error === 'not_yours' ? 403 : 400).json(result);
+  return res.json({ ...result, live: await mapHistory.liveInfo(locationId) });
+}
+
+router.get('/locations/:id/maps', async (req, res) => {
+  const maps = await drawings.listMaps(req.params.id, req.user);
+  if (!maps) return res.status(404).json({ error: 'not_found' });
+  res.json({ maps, live: await mapHistory.liveInfo(req.params.id) });
+});
+
+// A new map of your own: blank, or a copy of any map of this park.
+router.post('/locations/:id/maps', async (req, res) => {
+  const made = await drawings.createMap(req.params.id, req.user, { name: req.body?.name, copyOf: clean(req.body?.copy_of, 40) || null });
+  if (made && !made.error) res.status(201);
+  return sendMap(res, req.params.id, made);
+});
+
+router.patch('/locations/:id/maps/:map', async (req, res) => {
+  sendMap(res, req.params.id, await drawings.renameMap(req.params.id, req.params.map, req.body?.name, req.user));
+});
+
+router.delete('/locations/:id/maps/:map', async (req, res) => {
+  const gone = await drawings.deleteMap(req.params.id, req.params.map, req.user);
+  if (!gone) return res.status(404).json({ error: 'not_found' });
+  if (gone.error) return res.status(403).json(gone);
+  res.json(gone);
+});
+
 router.get('/locations/:id/map', async (req, res) => {
-  const map = await getParkMap(req.params.id);
-  if (!map) return res.status(404).json({ error: 'not_found' });
-  res.json(map);
+  sendMap(res, req.params.id, await drawings.openMap(req.params.id, mapOf(req), req.user));
 });
 
 router.put('/locations/:id/map', async (req, res) => {
-  const map = await saveParkMap(req.params.id, req.body?.document || req.body);
-  if (!map) return res.status(404).json({ error: 'not_found' });
-  res.json(map);
+  sendMap(res, req.params.id, await drawings.saveMap(req.params.id, mapOf(req), req.body?.document || req.body, req.user));
 });
 
 router.put('/locations/:id/map/skin', async (req, res) => {
-  const map = await saveSkin(req.params.id, req.body?.skin);
-  if (!map) return res.status(404).json({ error: 'not_found' });
-  res.json(map);
+  sendMap(res, req.params.id, await drawings.saveMapSkin(req.params.id, mapOf(req), req.body?.skin, req.user));
 });
 
 // The picture for one reference image. A picture never changes once added, so the browser may keep it.
@@ -925,26 +1015,79 @@ router.post(
     const map = await saveReference(req.params.id, req.body, mime, String(req.query.name || ''));
     if (!map) return res.status(400).json({ error: 'bad_reference' });
     if (map.error) return res.status(409).json({ error: map.error });
-    res.json(map);
+    // Reference images are the park's. The editor gets back the map it has open, with the new image on it.
+    const open = await drawings.openMap(req.params.id, mapOf(req), req.user);
+    res.json({ ...(open || map), added: map.added });
   }
 );
 
 router.delete('/locations/:id/map/references/:ref', async (req, res) => {
   const map = await clearReference(req.params.id, req.params.ref);
   if (!map) return res.status(404).json({ error: 'not_found' });
-  res.json(map);
+  res.json((await drawings.openMap(req.params.id, mapOf(req), req.user)) || map);
 });
 
+// Publishing changes what guests see. It takes a publisher, and a ticket from
+// their own password. Both are checked before the picture is read, so a
+// refusal costs nothing.
 router.post(
   '/locations/:id/map/publish',
+  requireTicket,
   express.raw({ type: ['image/webp', 'image/png'], limit: '12mb' }),
   async (req, res) => {
     const mime = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    const published = await publishMap(req.params.id, req.body, mime, req.query.border);
+    // skin=1 or skin=0 says whether the picture was baked with the skin on.
+    const skinned = req.query.skin === '1' ? true : req.query.skin === '0' ? false : undefined;
+    const published = await mapHistory.publish(req.params.id, req.body, mime, req.query.border, {
+      skinned,
+      mapId: mapOf(req),
+      user: req.user,
+      sig: clean(req.query.sig, 40),
+    });
     if (!published) return res.status(400).json({ error: 'bad_publish' });
     res.json(published);
   }
 );
+
+/* ------------------------------ map history ------------------------------ */
+
+router.get('/locations/:id/map/history', async (req, res) => {
+  const history = await mapHistory.listBuilds(req.params.id);
+  if (!history) return res.status(404).json({ error: 'not_found' });
+  res.json(history);
+});
+
+router.get('/locations/:id/map/history/:build/:which(image|thumb)', async (req, res) => {
+  const found = await mapHistory.readBuildFile(req.params.id, req.params.build, req.params.which);
+  if (!found) return res.status(404).json({ error: 'not_found' });
+  res.set('Cache-Control', 'private, max-age=604800').type(found.mime).sendFile(found.file);
+});
+
+router.post(
+  '/locations/:id/map/history/:build/thumb',
+  express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '500kb' }),
+  async (req, res) => {
+    const mime = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const saved = await mapHistory.saveThumb(req.params.id, req.params.build, req.body, mime);
+    if (!saved) return res.status(400).json({ error: 'bad_thumb' });
+    res.json(saved);
+  }
+);
+
+// Putting an older picture back in front of guests is a publish like any other.
+router.post('/locations/:id/map/history/:build/live', requireTicket, async (req, res) => {
+  const live = await mapHistory.putBuildLive(req.params.id, req.params.build, req.user);
+  if (!live) return res.status(404).json({ error: 'not_found' });
+  if (live.error) return res.status(400).json(live);
+  res.json({ ...live, history: await mapHistory.listBuilds(req.params.id) });
+});
+
+// Opening an older drawing makes a new map of your own. It changes nothing for guests, or for anyone else's map.
+router.post('/locations/:id/map/history/:build/open', async (req, res) => {
+  const made = await mapHistory.openBuildAsMap(req.params.id, req.params.build, req.user, clean(req.body?.name, 60));
+  if (made && !made.error) res.status(201);
+  return sendMap(res, req.params.id, made);
+});
 
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>

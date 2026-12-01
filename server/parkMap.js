@@ -376,41 +376,57 @@ async function publishedFor(locationId) {
   return row;
 }
 
-/** `border` is how far the picture runs past the drawing on every side, in drawing pixels. */
-async function publishMap(locationId, buffer, mime, border = 0) {
+/**
+ * Puts a picture in front of guests: it becomes the park's published map and
+ * every season at the park is pointed at it. `source` is the picture, as
+ * bytes or as a file to copy. `border` is how far the picture runs past the
+ * drawing on every side, and `size` is the drawing's own pixel space, both in
+ * drawing pixels. This is the one place the guest map changes.
+ */
+async function putLive(locationId, source, mime, border, size) {
   const current = await getParkMap(locationId);
   if (!current) return null;
-  if (!Buffer.isBuffer(buffer) || buffer.length < 32) return null;
-  const ext = mime === 'image/png' ? '.png' : '.webp';
   if (mime !== 'image/webp' && mime !== 'image/png') return null;
+  const ext = mime === 'image/png' ? '.png' : '.webp';
   const dir = mapDir(locationId);
   fs.mkdirSync(dir, { recursive: true });
+  const dest = path.join(dir, `published${ext}`);
+  if (Buffer.isBuffer(source)) fs.writeFileSync(dest, source);
+  else if (source && fs.existsSync(source)) fs.copyFileSync(source, dest);
+  else return null;
   for (const other of ['.webp', '.png']) {
     if (other !== ext) {
       const stale = path.join(dir, `published${other}`);
       if (fs.existsSync(stale)) fs.unlinkSync(stale);
     }
   }
-  fs.writeFileSync(path.join(dir, `published${ext}`), buffer);
   const edge = clamp(Math.round(num(border, 0)), 0, MAX_MAP_BORDER);
+  const width = clamp(Math.round(num(size?.width, current.document.width)), 400, 8000);
+  const height = clamp(Math.round(num(size?.height, current.document.height)), 400, 8000);
   const publishedUrl = `/maps/${locationId}/published${ext}?v=${Date.now()}${edge ? `&border=${edge}` : ''}`;
-  const saved = await writeRow(locationId, current.document, publishedUrl);
+  await writeRow(locationId, current.document, publishedUrl);
   const result = await db.run(
     `UPDATE adventures SET map_image_url=?, map_width=?, map_height=?, updated_at=? WHERE location_id=?`,
-    [publishedUrl, String(saved.document.width), String(saved.document.height), now(), locationId]
+    [publishedUrl, String(width), String(height), now(), locationId]
   );
-  return {
-    published_url: publishedUrl,
-    width: saved.document.width,
-    height: saved.document.height,
-    border: edge,
-    adventures: result.changes || 0,
-  };
+  return { published_url: publishedUrl, width, height, border: edge, adventures: result.changes || 0 };
+}
+
+/**
+ * Publishes a newly baked map. The work is in mapHistory, which keeps the
+ * build as well as putting it live. It is loaded here, when called, because
+ * the history needs this file too.
+ */
+function publishMap(...args) {
+  return require('./mapHistory').publish(...args);
 }
 
 module.exports = {
   MAPS_DIR,
+  locationOk,
+  putLive,
   normalizeDocument,
+  normalizeSkin,
   getParkMap,
   saveParkMap,
   saveSkin,

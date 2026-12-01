@@ -4,6 +4,7 @@ const express = require('express');
 const { migrate } = require('./schema');
 const { MAPS_DIR } = require('./parkMap');
 const { installBundledMaps } = require('./installBundledMaps');
+const { seedHistory } = require('./mapHistory');
 const { recordingFile } = require('./recordings');
 const publicRoutes = require('./routes/public');
 const { router: adminRoutes } = require('./routes/admin');
@@ -129,7 +130,16 @@ app.get('/:locationSlug/s/:code', (req, res) => {
   return redirectScan(req, res, req.params.locationSlug);
 });
 
-app.use('/maps', express.static(MAPS_DIR, { maxAge: '1h' }));
+// Only a park's published picture is public. Its reference images and its map
+// history sit in the same folder, and those are for the admin alone.
+app.get('/maps/:location/:file', (req, res) => {
+  const { location, file } = req.params;
+  if (!/^[A-Za-z0-9-]{8,80}$/.test(location) || !/^published\.(webp|png)$/.test(file)) return res.status(404).end();
+  return res.sendFile(path.resolve(MAPS_DIR, location, file), { maxAge: '1h' }, (err) => {
+    if (err && !res.headersSent) res.status(404).end();
+  });
+});
+app.use('/maps', (_req, res) => res.status(404).end());
 app.use(express.static(PUBLIC_DIR, {
   maxAge: '1h',
   extensions: ['html'],
@@ -171,6 +181,7 @@ app.use((err, _req, res, _next) => {
 
 migrate()
   .then(() => installBundledMaps())
+  .then(() => seedHistory().catch((err) => console.error('[map] could not start the map history:', err.message)))
   .then(() => {
     app.listen(PORT, () => {
       console.log(`[build] ${BUILD_ID}`);
