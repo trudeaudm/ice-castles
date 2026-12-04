@@ -681,6 +681,7 @@ const dom = {
   landingFx: el('landingFx'), landingFxDebug: el('landingFxDebug'),
   landingParty: el('landingParty'), landingPartySize: el('landingPartySize'),
   landingPartyHint: el('landingPartyHint'),
+  landingLead: el('landingLead'), landingLeadOk: el('landingLeadOk'),
   landingTalk: el('landingTalk'), landingBubble: el('landingBubble'),
   landingBubbleWho: el('landingBubbleWho'), landingBubbleText: el('landingBubbleText'),
   landingRealms: el('landingRealms'),
@@ -3287,6 +3288,15 @@ function initLandingScene() {
   document.addEventListener('visibilitychange', syncLandingFxPause);
 }
 
+function dismissLandingLead() {
+  const card = dom.landingLead;
+  if (!card || card.hidden) return;
+  card.classList.add('is-gone');
+  const hide = () => { card.hidden = true; };
+  card.addEventListener('transitionend', hide, { once: true });
+  window.setTimeout(hide, 240);
+}
+
 function showThreshold() {
   const park = Store.state.park || {};
   if (dom.landingPlace) {
@@ -4096,6 +4106,7 @@ function wire() {
   dom.guideToggle.addEventListener('click', () => openPanel('journey'));
   if (dom.headerMap) dom.headerMap.addEventListener('click', toggleMap);
 
+  dom.landingLeadOk?.addEventListener('click', dismissLandingLead);
   dom.thresholdStart.addEventListener('click', () => enterFromLanding({ journeyMode: true }));
   dom.landingMap?.addEventListener('click', () => enterFromLanding({ journeyMode: false }));
   dom.landingPartySize?.addEventListener('input', () => {

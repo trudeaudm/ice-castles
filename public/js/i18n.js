@@ -59,6 +59,7 @@ const Lang = (() => {
     'One Guardian remains. Awaken the final element.': 'Il reste un Gardien. Éveillez le dernier élément.',
     'All five elements are awake. Visit the Winter Keeper Throne to confirm your quest is complete.': 'Les cinq éléments sont éveillés. Rendez-vous au Trône du Gardien de l’hiver pour confirmer votre quête.',
     'Find the Guardians. Complete their trials. Gather at the Winter Keeper Throne.': 'Trouvez les Gardiens. Relevez leurs épreuves. Rassemblez-vous au Trône du Gardien de l’hiver.',
+    'Ok!': 'Ok !',
     'Party size': 'Taille du groupe',
     'How many?': 'Combien?',
     'Enter your party size to continue.': 'Indiquez la taille de votre groupe pour continuer.',
