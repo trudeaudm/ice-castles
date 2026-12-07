@@ -1441,6 +1441,67 @@ function heartIntroHtml(session, heartResult) {
   return storyHtml(t('All five elements are awake. Scan the Winter Keeper Throne now to confirm your quest is complete. You will be named Winter Keeper, Protector of Winter Magic. An optional group photo here is welcome. Then show the completion screen at the Gift Shop for your medallion.'));
 }
 
+/* Winter Keeper Throne hero: the medallion, ringed by the five Guardians.
+   Awake Guardians glow; sleeping ones are dim and tap through to their shrine. */
+function throneAwakeRealms(heartResult) {
+  const session = Store.state.session;
+  if (session?.winterKeeper) return new Set(REALM_ORDER);
+  if (Array.isArray(heartResult?.remaining)) {
+    const left = new Set(heartResult.remaining);
+    return new Set(REALM_ORDER.filter((r) => !left.has(r)));
+  }
+  return new Set((session?.realms || []).filter((r) => r.complete).map((r) => r.realm));
+}
+
+function throneHeroHtml(heartResult) {
+  const awake = throneAwakeRealms(heartResult);
+  const guardians = Store.touchByType('guardian');
+  const faces = REALM_ORDER.map((realm, i) => {
+    const on = awake.has(realm);
+    const guardian = guardians.find((g) => g.element === realm);
+    const name = guardian?.title || realmLabel(realm);
+    const label = on ? t('{name} is awake', { name }) : t('{name} is still sleeping', { name });
+    const attrs = `class="throneHero__face${on ? ' is-awake' : ''}" data-realm="${escapeHtml(realm)}" style="--i:${i}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"`;
+    const inner = `<img src="${realmPfp(realm)}" alt="">`;
+    return guardian?.slug && !on
+      ? `<button type="button" ${attrs} data-go-station="${escapeHtml(guardian.slug)}">${inner}</button>`
+      : `<span role="img" ${attrs}>${inner}</span>`;
+  }).join('');
+  const count = awake.size;
+  return `<div class="throneHero${count === 5 ? ' is-complete' : ''}" style="--awake:${count}">
+    <div class="throneHero__ring">
+      <span class="throneHero__halo" aria-hidden="true"></span>
+      <span class="throneHero__orbit" aria-hidden="true"></span>
+      <img class="throneHero__seal" src="${ART}/seal-throne.png" alt="">
+      ${faces}
+    </div>
+    <p class="throneHero__count">${escapeHtml(count === 5
+      ? t('All five elements awake')
+      : t('{count} of 5 elements awake', { count }))}</p>
+  </div>`;
+}
+
+function throneSkyHtml() {
+  const stars = [
+    ['8%', '10%', '4px', '#ffffff', '1.3s', '-0.2s'],
+    ['21%', '22%', '3px', '#9fd8ff', '1.5s', '-0.9s'],
+    ['35%', '8%', '5px', '#fff4c8', '1.2s', '-0.4s'],
+    ['49%', '17%', '3px', '#ffffff', '1.7s', '-1.2s'],
+    ['63%', '9%', '4px', '#d7b4ff', '1.4s', '-0.6s'],
+    ['78%', '20%', '6px', '#fff4c8', '1.6s', '-1.5s'],
+    ['92%', '12%', '3px', '#9fd8ff', '1.25s', '-0.3s'],
+    ['14%', '40%', '3px', '#b8ffd4', '1.45s', '-0.8s'],
+    ['44%', '36%', '4px', '#ffffff', '1.35s', '-1.1s'],
+    ['70%', '42%', '3px', '#ffc9a8', '1.55s', '-0.5s'],
+    ['88%', '34%', '4px', '#ffffff', '1.2s', '-1.4s'],
+  ];
+  const marks = stars.map(([x, y, sz, c, tm, d]) =>
+    `<i style="--x:${x};--y:${y};--s:${sz};--c:${c};--t:${tm};--d:${d}"></i>`
+  ).join('');
+  const veils = '<span></span>'.repeat(5);
+  return `<div class="realmSky" aria-hidden="true"><div class="borealis borealis--throne">${veils}</div>${marks}</div>`;
+}
+
 function shrineDiscoverTitle(station) {
   if (station.type === 'guardian') return t('Discover the Element');
   if (station.type === 'monument') return t('How Ice Castles Grow');
@@ -2066,6 +2127,7 @@ function renderStation(slug) {
     return;
   }
   if (station.type === 'guardian' && station.element) document.body.dataset.realm = station.element;
+  else if (station.type === 'heart') document.body.dataset.realm = 'throne';
   else delete document.body.dataset.realm;
 
   if (shrineSlug !== station.slug) {
@@ -2097,11 +2159,13 @@ function renderStation(slug) {
     const intro = station.type === 'heart'
       ? heartIntroHtml(Store.state.session)
       : storyHtml(station.body);
+    const heart = station.type === 'heart';
     dom.stationView.innerHTML = `
-      <article class="shrine" data-realm="${escapeHtml(station.element || '')}">
+      <article class="shrine${heart ? ' shrine--throne' : ''}" data-realm="${escapeHtml(station.element || (heart ? 'throne' : ''))}">
+        ${heart ? throneSkyHtml() : ''}
         <p class="shrine__kicker">${escapeHtml(station.subtitle || station.type)}</p>
         <h2 class="shrine__title">${escapeHtml(station.title)}</h2>
-        ${artHtml}
+        ${heart ? `<div id="throneHero">${throneHeroHtml()}</div>` : artHtml}
         <section class="shrine__block">
           <h3>${escapeHtml(shrineMeetTitle(station))}</h3>
           ${intro}
@@ -2216,6 +2280,8 @@ async function openStation(slug, { recordVisit = true } = {}) {
 function renderHeartSlot(heartResult) {
   const slot = el('heartSlot');
   if (!slot) return;
+  const hero = el('throneHero');
+  if (hero) hero.innerHTML = throneHeroHtml(heartResult);
   const session = Store.state.session;
   if (!session?.live) return;
 
@@ -2227,11 +2293,16 @@ function renderHeartSlot(heartResult) {
   const remaining = heartRemainingRealms(heartResult);
 
   if (remaining.length) {
-    const icons = remaining.map((r) =>
-      `<li><img src="${realmPfp(r)}" alt=""><span>${escapeHtml(realmLabel(r))}</span></li>`
-    ).join('');
+    const guardians = Store.touchByType('guardian');
+    const icons = remaining.map((r) => {
+      const slug = guardians.find((g) => g.element === r)?.slug;
+      const face = `<img src="${realmPfp(r)}" alt=""><span>${escapeHtml(realmLabel(r))}</span>`;
+      return slug
+        ? `<li><button type="button" class="remainList__go" data-realm="${escapeHtml(r)}" data-go-station="${escapeHtml(slug)}">${face}</button></li>`
+        : `<li data-realm="${escapeHtml(r)}">${face}</li>`;
+    }).join('');
     const list = formatRealmList(remaining);
-    slot.innerHTML = `<div class="challenge">
+    slot.innerHTML = `<div class="challenge throneNeed">
       <p class="challenge__prompt">${escapeHtml(remaining.length === 1
         ? t('Still needed: {list}. Finish that Guardian challenge, then return here to scan and confirm.', { list })
         : t('Still needed: {list}. Finish those Guardian challenges, then return here to scan and confirm.', { list }))}</p>
