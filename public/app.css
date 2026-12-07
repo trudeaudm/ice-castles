@@ -986,8 +986,6 @@ body.landing-open .station { visibility: hidden; }
   top: 0;
   width: 941px;
   height: 1672px;
-  transform-origin: 0 0;
-  will-change: transform;
 }
 .landing__sceneImg {
   display: block;
@@ -1027,19 +1025,22 @@ body.landing-open .station { visibility: hidden; }
 }
 
 /* ---- Landing aurora: same vertical veils as Spirit’s borealis ---- */
+/* Spans the whole scene. The scene always covers the screen, so the aurora
+   reaches both edges; it used to stop at 4% in from each side, which showed
+   as a gap on screens where the scene is exactly as wide as the screen. */
 .landing__aurora {
   position: absolute;
-  left: 4%;
+  left: 0;
   top: 0;
-  width: 92%;
+  width: 100%;
   height: 28%;
   overflow: hidden;
   pointer-events: none;
 }
 .landing__borealis {
   position: absolute;
-  left: -6%;
-  right: -6%;
+  left: -8%;
+  right: -8%;
   top: 0;
   height: 100%;
   overflow: hidden;
@@ -1100,6 +1101,47 @@ body.landing-open .station { visibility: hidden; }
   animation-duration: 9.4s;
   animation-delay: -5.5s;
   animation-direction: reverse;
+}
+
+/* ---- Night-sky stars (scene coordinates, placed by initLandingStars) ---- */
+.landing__stars {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 26%;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+}
+.landing__star {
+  position: absolute;
+  width: var(--s, 2px);
+  height: var(--s, 2px);
+  margin: calc(var(--s, 2px) / -2) 0 0 calc(var(--s, 2px) / -2);
+  border-radius: 50%;
+  background: #f4fbff;
+  box-shadow: 0 0 calc(var(--s, 2px) * 2.5) rgba(210, 240, 255, 0.85);
+  opacity: var(--lo, 0.25);
+  will-change: opacity, transform;
+  animation: starTwinkle var(--d, 3s) ease-in-out var(--delay, 0s) infinite;
+}
+/* A few bright ones get a soft four-point glint. */
+.landing__star--glint::before,
+.landing__star--glint::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--s, 2px) * 5);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(235, 248, 255, 0.9), transparent);
+  transform: translate(-50%, -50%);
+}
+.landing__star--glint::after { transform: translate(-50%, -50%) rotate(90deg); }
+@keyframes starTwinkle {
+  0%, 100% { opacity: var(--lo, 0.25); transform: scale(0.8); }
+  50% { opacity: var(--hi, 1); transform: scale(1.15); }
 }
 
 /* ---- Lantern glows (image % coordinates; candle flicker) ---- */
@@ -1269,6 +1311,7 @@ body.landing-open .station { visibility: hidden; }
 }
 
 /* Pause decorative landing fx when the tab is hidden or the welcome is closed. */
+.landing__gate.is-fx-paused .landing__star,
 .landing__gate.is-fx-paused .landing__borealis span,
 .landing__gate.is-fx-paused .landing__pane,
 .landing__gate.is-fx-paused .landing__bloom,
@@ -1342,27 +1385,115 @@ body.landing-open .station { visibility: hidden; }
   border: 1px solid rgba(180, 140, 255, 0.85);
   background: rgba(140, 110, 255, 0.08);
 }
+/* Welcome card: covers the hero from just above the Guardian faces down to
+   the bottom, so it carries its own logo and faces. --lead-top is set from
+   the faces' measured position; the fallback keeps it sensible before that. */
 .landing__lead {
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  z-index: 6;
+  top: var(--lead-top, 38%);
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: calc(12px + var(--safe-b));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin: auto 0 0;
-  max-width: 340px;
-  padding: 12px 14px 12px;
-  border-radius: 14px;
+  justify-content: center;
+  gap: clamp(10px, 3vh, 30px);
+  padding: 18px 18px 20px;
+  overflow-y: auto;
+  border-radius: 24px;
+  border: 2px solid rgba(126, 243, 255, 0.5);
   text-align: center;
-  font-size: 16px;
+  font-size: clamp(17px, 2.5vh, 21px);
   font-weight: 800;
   line-height: 1.4;
   color: #ffffff;
-  background: rgba(7, 21, 38, 0.72);
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(126, 243, 255, 0.16), transparent 70%),
+    linear-gradient(180deg, rgba(10, 30, 58, 0.94) 0%, rgba(7, 21, 38, 0.96) 100%);
+  box-shadow: 0 18px 44px rgba(2, 10, 22, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
   text-shadow: 0 1px 2px rgba(7, 21, 38, 0.95);
+  animation: bubblePop 460ms var(--ease-spring);
   transition: opacity 180ms ease, transform 180ms ease;
 }
-.landing__lead p { margin: 0; }
+.landing__leadBrand {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.landing__leadCrest {
+  width: clamp(56px, 13vh, 116px);
+  height: clamp(56px, 13vh, 116px);
+  object-fit: contain;
+  filter: drop-shadow(0 0 14px rgba(126, 243, 255, 0.5));
+  animation: pfpBob 3.2s ease-in-out infinite;
+}
+.landing__leadTitle {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 650;
+  font-size: clamp(26px, 8vw, 38px);
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: #f4fbff;
+  text-shadow: 0 0 16px rgba(180, 236, 255, 0.55), 0 2px 0 rgba(20, 60, 90, 0.35);
+}
+.landing__leadCrew {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 360px;
+  margin: 0;
+  padding: 0;
+}
+.landing__leadCrew li {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.landing__leadCrew li[data-realm="water"] { color: #b7e4ff; }
+.landing__leadCrew li[data-realm="earth"] { color: #b6ef9a; }
+.landing__leadCrew li[data-realm="fire"] { color: #ffc48a; }
+.landing__leadCrew li[data-realm="air"] { color: #f2f8fc; }
+.landing__leadCrew li[data-realm="spirit"] { color: #e6ccff; }
+.landing__leadFace {
+  position: relative;
+  width: min(clamp(46px, 13vw, 66px), 8.5vh);
+  height: min(clamp(46px, 13vw, 66px), 8.5vh);
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 4px 10px rgba(4, 16, 31, 0.45);
+  animation: pfpBob 2.6s ease-in-out infinite;
+}
+.landing__leadFace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2.5px currentColor;
+  pointer-events: none;
+}
+.landing__leadFace img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.landing__leadCrew li[data-realm="earth"] .landing__leadFace { animation-name: pfpSway; animation-duration: 2.9s; animation-delay: 0.15s; }
+.landing__leadCrew li[data-realm="fire"] .landing__leadFace { animation-delay: 0.35s; }
+.landing__leadCrew li[data-realm="air"] .landing__leadFace { animation-name: pfpSway; animation-duration: 2.4s; animation-delay: 0.5s; }
+.landing__leadCrew li[data-realm="spirit"] .landing__leadFace { animation-delay: 0.7s; }
+.landing__leadText { margin: 0; max-width: 320px; }
 .landing__lead.is-gone {
   opacity: 0;
   transform: translateY(8px);
@@ -1370,13 +1501,15 @@ body.landing-open .station { visibility: hidden; }
 }
 .landing__lead[hidden] { display: none !important; }
 .landing__leadOk {
-  min-height: 36px;
-  padding: 0 22px;
+  flex: none;
+  min-height: 44px;
+  min-width: 140px;
+  padding: 0 28px;
   border: 2px solid #123056;
   border-radius: 999px;
   font-family: var(--display);
   font-weight: 800;
-  font-size: 15px;
+  font-size: 17px;
   letter-spacing: 0.04em;
   color: #fff;
   text-shadow: 0 1px 0 rgba(18, 48, 86, 0.45);
@@ -1483,17 +1616,25 @@ body.landing-open .station { visibility: hidden; }
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75), 0 3px 0 #143e66;
 }
 .landing__begin span { position: relative; z-index: 1; }
-.beginCompass {
+/* Winter Keeper seal. The source art has bits of neighbouring artwork in its
+   corners; the circle clip keeps only the seal. */
+.beginSeal {
   position: relative;
   z-index: 1;
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
+  margin: -6px 0;
   flex: none;
+  object-fit: contain;
+  clip-path: circle(48% at 50% 51%);
+  filter: drop-shadow(0 1px 2px rgba(18, 48, 86, 0.5));
+  animation: sealGlint 3.2s ease-in-out 0.9s infinite;
 }
-.beginCompass__ring { fill: #f7fcff; stroke: #123056; stroke-width: 1.7; }
-.beginCompass__rose { fill: #2f78b4; stroke: #123056; stroke-width: 1.2; }
-.beginCompass__north { fill: #7a68d4; stroke: #123056; stroke-width: 1; }
-.beginCompass__hub { fill: #123056; stroke: none; }
+@keyframes sealGlint {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  12% { transform: rotate(-8deg) scale(1.08); }
+  24% { transform: rotate(0deg) scale(1); }
+}
 .landing__begin::after {
   content: "";
   position: absolute;
@@ -2091,6 +2232,9 @@ body.sheet-open .sheet { transform: none; }
 .tally__count { font-family: var(--mono); font-size: 11px; color: var(--frost-500); flex: none; }
 
 .journeyHead {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   margin: 0 0 16px;
   padding: 14px 16px 16px;
   border-radius: 18px;
@@ -2117,11 +2261,134 @@ body.sheet-open .sheet { transform: none; }
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* A soft aurora drifting behind the header, borrowed from the welcome page. */
+.journeyHead__aurora {
+  position: absolute;
+  inset: -40% -20% auto;
+  height: 120%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.55;
+}
+.journeyHead__aurora i {
+  position: absolute;
+  top: 0;
+  width: 60%;
+  height: 100%;
+  border-radius: 50%;
+  filter: blur(22px);
+  animation: journeyAurora 9s ease-in-out infinite alternate;
+}
+.journeyHead__aurora i:nth-child(1) { left: 0; background: radial-gradient(closest-side, rgba(126, 243, 255, 0.7), transparent); }
+.journeyHead__aurora i:nth-child(2) { left: 25%; background: radial-gradient(closest-side, rgba(176, 140, 255, 0.55), transparent); animation-duration: 11s; animation-delay: -3s; }
+.journeyHead__aurora i:nth-child(3) { left: 50%; background: radial-gradient(closest-side, rgba(255, 170, 220, 0.45), transparent); animation-duration: 13s; animation-delay: -6s; }
+@keyframes journeyAurora {
+  0% { transform: translate3d(-8%, 0, 0) scaleY(0.8); }
+  100% { transform: translate3d(10%, 8%, 0) scaleY(1.1); }
+}
 .journeyHead__crew {
   display: flex;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 4px;
   margin: 12px 0 0;
   padding: 0;
+}
+.journeyHead__pal {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5c7790;
+  -webkit-tap-highlight-color: transparent;
+}
+.journeyHead__pal[data-realm="water"] { --pal: #2f7eb8; }
+.journeyHead__pal[data-realm="earth"] { --pal: #3d6b32; }
+.journeyHead__pal[data-realm="fire"] { --pal: #e25a14; }
+.journeyHead__pal[data-realm="air"] { --pal: #3d6f90; }
+.journeyHead__pal[data-realm="spirit"] { --pal: #7a4eab; }
+.journeyHead__pal.is-on,
+.journeyHead__pal.is-talking { color: var(--pal); }
+.journeyHead__pal .journeyHead__face { width: 52px; height: 52px; }
+.journeyHead__pal.is-talking .journeyHead__face {
+  opacity: 1;
+  filter: none;
+  animation: pfpTalk 560ms var(--ease-spring);
+}
+.journeyHead__pal.is-talking:not(.is-waving) .journeyHead__face {
+  filter: drop-shadow(0 0 10px var(--pal));
+}
+.journeyHead__pal:active .journeyHead__face { transform: scale(0.94); }
+.journeyHead__face .landing__wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+.journeyHead__face img { position: relative; z-index: 1; }
+/* Speech bubble: its box is always reserved so the list below never jumps. */
+.journeyHead__talk {
+  position: relative;
+  height: 64px;
+  margin: 12px 0 0;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.journeyHead__talk.is-on { opacity: 1; }
+.journeyHead__bubble {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  padding: 7px 12px 8px;
+  border-radius: 14px;
+  border: 2px solid #123056;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  box-shadow: 0 2px 0 #143e66;
+}
+.journeyHead__bubble.is-fresh { animation: bubblePop 420ms var(--ease-spring); }
+.journeyHead__bubble::after {
+  content: "";
+  position: absolute;
+  left: var(--tail, 50%);
+  top: -7px;
+  width: 11px;
+  height: 11px;
+  background: #ffffff;
+  border-right: 2px solid #123056;
+  border-bottom: 2px solid #123056;
+  transform: translateX(-50%) rotate(-135deg);
+}
+.journeyHead__who {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #2f7eb8;
+}
+.journeyHead__bubble[data-realm="earth"] .journeyHead__who { color: #3d6b32; }
+.journeyHead__bubble[data-realm="fire"] .journeyHead__who { color: #e25a14; }
+.journeyHead__bubble[data-realm="air"] .journeyHead__who { color: #3d6f90; }
+.journeyHead__bubble[data-realm="spirit"] .journeyHead__who { color: #7a4eab; }
+.journeyHead__say {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #123056;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .journeyHead__face {
   position: relative;
