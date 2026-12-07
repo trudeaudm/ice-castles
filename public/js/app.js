@@ -4615,6 +4615,9 @@ function wire() {
       return;
     }
     if (event.target.closest('[data-quiz-skip]')) {
+      // Skipping leaves the quiz for the park map. The monument stays optional, quiz or no quiz.
+      goVenueHome();
+      openMapHome();
       toast(t('The quiz is optional. It does not change your quest.'));
       return;
     }
