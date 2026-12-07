@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS quest_sessions (
   builders_visited_at TEXT,
   builder_quiz_at     TEXT,
   spirit_challenge_id TEXT,
+  reset_at            TEXT,
   created_at          TEXT NOT NULL
 );
 
@@ -264,7 +265,6 @@ CREATE INDEX IF NOT EXISTS ix_touch_adv ON touchpoints (adventure_id, sort_order
 CREATE UNIQUE INDEX IF NOT EXISTS ux_touch_adv_slug ON touchpoints (adventure_id, slug);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_pois_adv_slug ON pois (adventure_id, slug);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_hunts_adv_slug ON hunts (adventure_id, slug);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_session_day ON quest_sessions (guest_id, adventure_id, operating_date);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_session_realm ON session_realms (session_id, realm);
 CREATE INDEX IF NOT EXISTS ix_events_session ON quest_events (session_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_events_adv ON quest_events (adventure_id, type, created_at);
@@ -407,6 +407,11 @@ async function migrate() {
   await ensureColumn('touchpoints', 'discover_audio_url', 'discover_audio_url TEXT');
   await ensureColumn('pois', 'marker', 'marker TEXT');
   await ensureColumn('quest_sessions', 'spirit_challenge_id', 'spirit_challenge_id TEXT');
+  // Admin "reset everyone's progress": a reset quest is kept for reporting but
+  // no longer counts, and the guest may start a new one the same day.
+  await ensureColumn('quest_sessions', 'reset_at', 'reset_at TEXT');
+  await db.exec('DROP INDEX IF EXISTS ux_session_day');
+  await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_session_day_live ON quest_sessions (guest_id, adventure_id, operating_date) WHERE reset_at IS NULL');
   // Which kept build of the map guests are looking at, and who put it there when.
   await ensureColumn('park_maps', 'live_build', 'live_build TEXT');
   await ensureColumn('park_maps', 'live_at', 'live_at TEXT');

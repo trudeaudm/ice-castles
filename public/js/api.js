@@ -156,6 +156,9 @@ const Store = (() => {
       const err = new Error(body.error || `http_${res.status}`);
       err.status = res.status;
       err.body = body;
+      if (res.status === 409 && body.error === 'no_session' && state.session) {
+        window.dispatchEvent(new CustomEvent('quest-session-gone'));
+      }
       throw err;
     }
     return res.json();

@@ -135,7 +135,7 @@ async function loadSession(guestId, adventureId) {
   if (!guestId || !adventureId) return null;
   const row = await db.get(
     `SELECT * FROM quest_sessions
-      WHERE guest_id = ? AND adventure_id = ? AND operating_date = ?
+      WHERE guest_id = ? AND adventure_id = ? AND operating_date = ? AND reset_at IS NULL
       ORDER BY created_at DESC LIMIT 1`,
     [guestId, adventureId, operatingDateKey()]
   );
@@ -309,7 +309,26 @@ function remainingRealms(realms) {
   return REALMS.filter((realm) => !done.has(realm));
 }
 
+/**
+ * Owner action: start every guest over. Today's quests (all parks) are marked
+ * reset rather than deleted, so reports keep them; guests begin a new quest on
+ * their next visit. Earlier days are already over and are left alone.
+ */
+async function resetTodaysProgress() {
+  const day = operatingDateKey();
+  const row = await db.get(
+    'SELECT COUNT(*) AS n FROM quest_sessions WHERE operating_date = ? AND reset_at IS NULL',
+    [day]
+  );
+  await db.run(
+    'UPDATE quest_sessions SET reset_at = ? WHERE operating_date = ? AND reset_at IS NULL',
+    [now(), day]
+  );
+  return { reset: Number(row?.n || 0), operatingDate: day };
+}
+
 module.exports = {
+  resetTodaysProgress,
   REALMS,
   OPERATING_TZ,
   operatingDateKey,
