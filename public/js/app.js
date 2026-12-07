@@ -690,7 +690,7 @@ const dom = {
   mapModalBody: el('mapModalBody'),
   mapModalPrimary: el('mapModalPrimary'), mapModalGhost: el('mapModalGhost'),
   finale: el('finale'), finaleCard: el('finaleCard'),
-  award: el('award'), awardGlyph: el('awardGlyph'), awardTitle: el('awardTitle'),
+  award: el('award'), awardFx: el('awardFx'), awardHero: el('awardHero'), awardHeroSpot: el('awardHeroSpot'), awardMedallion: el('awardMedallion'), awardGlyph: el('awardGlyph'), awardTitle: el('awardTitle'),
   awardMeta: el('awardMeta'), awardKicker: el('awardKicker'), awardPips: el('awardPips'),
   awardDone: el('awardDone'),
 };
@@ -4039,6 +4039,14 @@ function showNextAward() {
   document.body.classList.add('award-open');
   setChromeInert(true);
   dom.award.classList.toggle('is-final', Boolean(next.final));
+  // An awakened element brings its Guardian onto the screen, and takes it over in its own way.
+  const realm = REALM_META[next.realm] ? next.realm : '';
+  if (realm) dom.award.dataset.realm = realm;
+  else delete dom.award.dataset.realm;
+  if (dom.awardHero) {
+    if (realm) dom.awardHero.src = REALM_META[realm].character;
+    else dom.awardHero.removeAttribute('src');
+  }
   if (next.glyphUrl) {
     dom.awardGlyph.innerHTML = `<img src="${escapeHtml(next.glyphUrl)}" alt="">`;
   } else {
@@ -4056,11 +4064,17 @@ function showNextAward() {
   requestAnimationFrame(() => {
     dom.award.classList.add('is-open');
     dom.awardDone?.focus();
+    const calm = document.documentElement.classList.contains('cq-motion-flag')
+      && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (realm && !calm) window.AwardFx?.play(dom.awardFx, realm, { hero: dom.awardHeroSpot, medal: dom.awardMedallion });
   });
-  if (navigator.vibrate) navigator.vibrate(45);
+  // Each element hits differently: a crash, a quake, a roar, a gust, a shimmer.
+  const BUZZ = { water: [30, 60, 120], earth: [80, 40, 80, 40, 160], fire: [40, 30, 200], air: [20, 20, 20, 20, 90], spirit: [25, 90, 25, 90, 25] };
+  if (navigator.vibrate) navigator.vibrate(BUZZ[realm] || 45);
 }
 
 function dismissAward() {
+  window.AwardFx?.stop();
   dom.award.classList.remove('is-open');
   document.body.classList.remove('award-open');
   if (!currentPanel
@@ -4153,6 +4167,7 @@ async function applyChallengeSuccess(slug, result) {
     const meta = REALM_META[result.realmAwakened] || { label: result.realmAwakened, glyph: '✦' };
     const raw = Store.touchBySlugRaw?.(slug);
     enqueueAward({
+      realm: result.realmAwakened,
       glyph: meta.glyph,
       glyphUrl: realmIcon(result.realmAwakened, true),
       kicker: 'Element Awakened',
