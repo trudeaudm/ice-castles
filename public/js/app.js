@@ -837,8 +837,26 @@ function clearChallengeScrollGuard() {
   challengeScrollGuard = null;
 }
 
+/* Opening or closing the on-screen keyboard makes the browser shift
+   scrollY (iOS pans the focused field into view; Android shrinks the
+   viewport). That must never read as "swipe up to close". */
+const TEXT_ENTRY_SELECTOR = 'input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]';
+function isTypingInShrine() {
+  const el = document.activeElement;
+  return Boolean(el && el !== document.body && el.matches?.(TEXT_ENTRY_SELECTOR));
+}
+function onShrineKeyboardShift(event) {
+  if (event?.target && event.type !== 'resize' && !event.target.matches?.(TEXT_ENTRY_SELECTOR)) return;
+  if (!shrineFocus || !document.body.classList.contains('shrine-fixed')) return;
+  quietShrineScroll(900);
+}
+
 function closeShrineSectionByScroll() {
   if (!shrineFocus || shrineScrollQuiet) return;
+  if (isTypingInShrine()) {
+    shrineScrollY = window.scrollY;
+    return;
+  }
   if (!document.body.classList.contains('shrine-fixed')) return;
   quietShrineScroll(520);
   setShrineFocus(shrineFocus, { spin: false, scroll: true });
@@ -894,6 +912,10 @@ function onShrineWindowScroll() {
   if (!shrineFocus || shrineScrollQuiet) return;
   if (!document.body.classList.contains('shrine-fixed')) return;
   const y = window.scrollY;
+  if (isTypingInShrine()) {
+    shrineScrollY = y;
+    return;
+  }
   if (y < shrineScrollY - 10) {
     closeShrineSectionByScroll();
     return;
@@ -4094,6 +4116,9 @@ function wire() {
   document.addEventListener('touchmove', blockShrineUserScroll, { passive: false });
   document.addEventListener('touchstart', onShrineTouchStart, { passive: true });
   window.addEventListener('scroll', onShrineWindowScroll, { passive: true });
+  document.addEventListener('focusin', onShrineKeyboardShift);
+  document.addEventListener('focusout', onShrineKeyboardShift);
+  window.visualViewport?.addEventListener('resize', onShrineKeyboardShift);
   dom.progressButton.addEventListener('click', () => openPanel('journey'));
   dom.logoHome?.addEventListener('click', goStartHero);
   // Map chip toggles the park map. Quest FAB opens My Journey.
