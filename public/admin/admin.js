@@ -37,6 +37,8 @@ let refusedAt = 0;
 const REFUSED = 'Only publishers and owners can change what guests see.';
 let state = { settings: {}, pois: [], hunts: [], touchpoints: [], tree: [], adventure: null };
 let stats = { perPoi: [], perHunt: [], guests: 0, scans: 0 };
+// True once the server says it holds an ElevenLabs key and voice.
+let ttsReady = false;
 let selectedId = null;
 let map = null;
 let markers = new Map();
@@ -839,6 +841,8 @@ function recordingField(tp, kind, label, url) {
       <input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/webm,audio/ogg,.mp3,.m4a,.wav" data-audio-file="${kind}">
     </label>
     <p class="fieldHint">MP3 or M4A. Guests hear this when they tap Listen.</p>
+    ${ttsReady ? `<button class="ghostButton guestEdit" type="button" data-tts="${kind}" data-touch="${escapeHtml(tp.id)}">Generate with ElevenLabs</button>
+    <p class="fieldHint">Reads the saved ${kind === 'meet' ? 'Meet' : 'Discover'} text in the ElevenLabs voice and replaces this recording.</p>` : ''}
     ${url ? `<audio controls preload="none" src="${escapeHtml(url)}"></audio>
       <button class="ghostButton guestEdit" type="button" data-clear-audio="${kind}" data-touch="${escapeHtml(tp.id)}">Remove recording</button>` : ''}
   </div>`;
@@ -848,6 +852,7 @@ function paintRecording(form, kind, url, touchId) {
   const slot = form.querySelector(`[data-audio-status="${kind}"]`);
   if (!slot) return;
   slot.querySelectorAll('audio, [data-clear-audio]').forEach((node) => node.remove());
+  slot.querySelectorAll('[data-tts]').forEach((node) => { node.disabled = false; node.textContent = 'Generate with ElevenLabs'; });
   const input = slot.querySelector('[data-audio-file]');
   if (input) input.value = '';
   if (!url) return;
@@ -996,7 +1001,57 @@ el('touchList')?.addEventListener('change', async (event) => {
   }
 });
 
+async function loadTts() {
+  try {
+    const { configured } = await api('/tts');
+    if (Boolean(configured) === ttsReady) return;
+    ttsReady = Boolean(configured);
+    renderTouchpoints();
+  } catch { /* the upload still works without it */ }
+}
+
+const TTS_ERRORS = {
+  not_configured: 'ElevenLabs isn’t set up on the server yet.',
+  no_text: 'There is no saved text to read. Write it and save first.',
+  too_long: 'That text is too long for one recording.',
+};
+
+async function generateRecording(button) {
+  const id = button.dataset.touch;
+  const kind = button.dataset.tts;
+  const form = button.closest('[data-touch-form]');
+  const tp = (state.touchpoints || []).find((t) => t.id === id);
+  if (!form || !tp) return;
+  const field = kind === 'meet' ? 'body' : 'discover_body';
+  if ((form[field]?.value || '') !== (tp[field] || '')) {
+    toast('Save the page first, so the recording matches the text.', true);
+    return;
+  }
+  const label = kind === 'meet' ? 'Meet' : 'Discover';
+  if ((kind === 'meet' ? tp.audio_url : tp.discover_audio_url)
+    && !window.confirm(`Replace the current ${label} recording with a new ElevenLabs reading?`)) return;
+  button.disabled = true;
+  button.textContent = 'Generating…';
+  try {
+    const updated = await api(`/touchpoints/${id}/audio/${kind}/generate`, { method: 'POST', body: '{}' });
+    const idx = state.touchpoints.findIndex((t) => t.id === id);
+    if (idx >= 0) state.touchpoints[idx] = updated;
+    paintRecording(form, kind, kind === 'meet' ? updated.audio_url : updated.discover_audio_url, id);
+    toast(`${label} recording generated.`);
+  } catch (err) {
+    button.disabled = false;
+    button.textContent = 'Generate with ElevenLabs';
+    const code = err?.body?.error;
+    toast(TTS_ERRORS[code] || `ElevenLabs couldn’t make that recording.${err?.body?.message ? ` ${err.body.message}` : ''}`, true);
+  }
+}
+
 el('touchList')?.addEventListener('click', async (event) => {
+  const tts = event.target.closest('[data-tts]');
+  if (tts) {
+    generateRecording(tts);
+    return;
+  }
   const clear = event.target.closest('[data-clear-audio]');
   if (clear) {
     const id = clear.dataset.touch;
@@ -1298,6 +1353,7 @@ async function start() {
   renderTouchpoints();
   fillSettings();
   loadStats();
+  loadTts();
   setTimeout(() => map && map.invalidateSize(), 80);
 }
 

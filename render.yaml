@@ -22,6 +22,10 @@ services:
         value: /var/data
       - key: NODE_VERSION
         value: "22"
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
 
 databases:
   - name: icecastles-db
