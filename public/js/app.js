@@ -1840,6 +1840,9 @@ function startWind() {
   windField.start();
 }
 
+/** Guardians and the Builder’s Monument have Listen buttons on Meet and Discover. */
+const hasListen = (station) => station.type === 'guardian' || station.type === 'monument';
+
 /** The reading in the guest's language: French on the French Montreal site, when it has one. */
 function storyAudioUrl(station, kind) {
   const english = kind === 'meet' ? station.audioUrl : station.discoverAudioUrl;
@@ -2215,12 +2218,12 @@ function renderStation(slug) {
       </div>
       <section class="shrinePanel" data-panel="meet">
         <h3>${escapeHtml(shrineMeetTitle(station))}</h3>
-        ${station.type === 'guardian' ? listenButtonHtml(storyAudioUrl(station, 'meet')) : ''}
+        ${hasListen(station) ? listenButtonHtml(storyAudioUrl(station, 'meet')) : ''}
         ${storyHtml(station.body)}
       </section>
       <section class="shrinePanel" data-panel="discover">
         <h3>${escapeHtml(shrineDiscoverTitle(station))}</h3>
-        ${station.type === 'guardian' ? listenButtonHtml(storyAudioUrl(station, 'discover')) : ''}
+        ${hasListen(station) ? listenButtonHtml(storyAudioUrl(station, 'discover')) : ''}
         ${storyHtml(station.discoverBody || t('Look around this shrine. The castle keeps its own clues.'))}
       </section>
       <section class="shrinePanel" data-panel="play" id="challenge">
