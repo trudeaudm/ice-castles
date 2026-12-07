@@ -483,7 +483,8 @@ LOOKS.forEach((look) => {
   const parkers = yardLive.motion.items.filter((q) => q.k === 'parker');
   assert.ok(parkers.length >= 3, `a big yard has sleighs coming and going (${parkers.length})`);
   parkers.forEach((q) => {
-    assert.ok(q.stop > 0 && q.back === q.stop + 1 && q.back < q.pts.length - 1, 'each comes in, parks, backs out, then leaves');
+    assert.ok(q.stop > 0 && q.back === q.stop + 2 && q.back < q.pts.length - 1, 'each comes in, parks, backs out, then leaves');
+    assert.strictEqual(q.pts[q.stop][1], q.pts[q.stop - 1][1], 'it pulls in level, so it parks level');
     assert.ok(q.pts[0][1] > 590 && q.pts[q.pts.length - 1][1] > 590, 'it comes and goes by the foot of the yard');
     const [x, y] = q.pts[q.stop];
     assert.ok(inside(x, y, square), 'it parks inside the yard');

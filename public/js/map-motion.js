@@ -345,11 +345,15 @@ const MapMotion = (() => {
     let t = 0;
     let i = 0;
     let right = null;
+    let back = false;
     legs.forEach((leg) => {
       if (leg.hold !== undefined) {
         states.push([t, leg.show || 'stand']);
+        // Waiting just short of the point, so it keeps the heading it came in on.
+        const at = i > 0 ? Math.max(0, D[i] - 0.4) / L : 0;
+        marks[marks.length - 1][1] = at;
         t += Math.max(0.1, leg.hold);
-        marks.push([t, D[i] / L]);
+        marks.push([t, at]);
         return;
       }
       states.push([t, 'go']);
@@ -357,17 +361,18 @@ const MapMotion = (() => {
       for (; i < to; i += 1) {
         const dx = pts[i + 1][0] - pts[i][0];
         const len = D[i + 1] - D[i];
-        // Straight up or down the page keeps the way it last faced.
-        if (Math.abs(dx) > len * 0.3) {
-          const r = (dx > 0) !== Boolean(leg.back);
-          if (r !== right) faces.push([t, r]);
-          right = r;
-        }
+        // Which way it points is the way it travels, or the other way as it backs up.
+        // Straight up or down the page keeps the side it last showed.
+        let r = right;
+        if (Math.abs(dx) > len * 0.3 || right === null) r = (dx > 0) !== Boolean(leg.back);
+        if (r !== right || Boolean(leg.back) !== back) faces.push([t, r, Boolean(leg.back)]);
+        right = r;
+        back = Boolean(leg.back);
         t += Math.max(0.05, len / Math.max(1, leg.v));
         marks.push([t, D[i + 1] / L]);
       }
     });
-    if (!faces.length) faces.push([0, true]);
+    if (!faces.length) faces.push([0, true, false]);
     faces[0][0] = 0;
     return { T: Math.max(0.5, t), marks, faces, states };
   }
@@ -457,10 +462,14 @@ const MapMotion = (() => {
       el('g', { opacity: '0' }, [...parts.standing, whileDoing(trip, ['stand'], at)]),
       el('g', {}, [...parts.riders, whileDoing(trip, ['go'], at)]),
     ]);
-    // Facing the way it is headed, or the way it faced as it backs out.
+    // It turns to point along its route as it goes. Heading left would leave it upside down, so it
+    // is turned over to stay upright. Backing up, it points the other way along the route.
     const facing = el('animateTransform', {
       attributeName: 'transform', type: 'scale', additive: 'sum',
-      values: trip.faces.map((f) => (f[1] ? '1 1' : '-1 1')).join(';'),
+      values: trip.faces.map(([, right, back]) => {
+        const up = right ? 1 : -1;
+        return back ? `-1 ${-up}` : `1 ${up}`;
+      }).join(';'),
       keyTimes: fractions(trip.faces.map((f) => f[0]), trip.T, { switching: true }),
       calcMode: 'discrete', dur: secs(trip.T), begin: secs(-at * trip.T), ...forever,
     });
@@ -470,6 +479,7 @@ const MapMotion = (() => {
       keyPoints: trip.marks.map((m) => (Math.round(m[1] * 10000) / 10000).toString()).join(';'),
       keyTimes: fractions(trip.marks.map((m) => m[0]), trip.T),
       calcMode: 'linear', dur: secs(trip.T), begin: secs(-at * trip.T), ...forever,
+      rotate: 'auto',
     })];
     const trip_ = el('g', {}, kids);
     const out = [trip_];
@@ -486,7 +496,7 @@ const MapMotion = (() => {
       if (stop >= 0) {
         const parkAt = trip.states[stop][0];
         const leaveAt = trip.states[stop + 1] ? trip.states[stop + 1][0] : trip.T;
-        const from = pts[Math.round(num(q.stop, 0))] || pts[0];
+        const from = (q.stopAt && pts[q.stopAt]) || pts[0];
         const dist = Math.hypot(walkTo[0] - from[0], walkTo[1] - from[1]);
         const walk = Math.min(dist / 7, (leaveAt - parkAt) * 0.4);
         if (walk > 1) {
@@ -514,7 +524,80 @@ const MapMotion = (() => {
     return el('g', {}, out);
   }
 
-  /** A horse-drawn sleigh out on a sleigh trail: there and back, resting at each end, or round and round a loop. */
+  /**
+   * Rounds the corners of a route, so whatever follows it swings round a bend
+   * instead of snapping to its new heading. Points in `keep`, and any point
+   * where the route doubles back on itself, stay exactly where they are.
+   * Returns the new points, and where each old point is among them.
+   */
+  function rounded(pts, keep = new Set()) {
+    const out = [pts[0]];
+    const map = [0];
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const [ax, ay] = pts[i - 1];
+      const [bx, by] = pts[i];
+      const [cx, cy] = pts[i + 1];
+      const l1 = Math.hypot(bx - ax, by - ay);
+      const l2 = Math.hypot(cx - bx, cy - by);
+      const turn = l1 && l2 ? Math.acos(Math.max(-1, Math.min(1, ((bx - ax) * (cx - bx) + (by - ay) * (cy - by)) / (l1 * l2)))) : 0;
+      const r = Math.min(10, l1 * 0.45, l2 * 0.45);
+      if (keep.has(i) || turn < 0.2 || turn > 2.6 || r < 1.5) {
+        map.push(out.length);
+        out.push(pts[i]);
+        continue;
+      }
+      const s = [bx - ((bx - ax) / l1) * r, by - ((by - ay) / l1) * r];
+      const e = [bx + ((cx - bx) / l2) * r, by + ((cy - by) / l2) * r];
+      const steps = Math.max(3, Math.round(turn * 5));
+      for (let k = 0; k <= steps; k += 1) {
+        const f = k / steps;
+        if (k === Math.round(steps / 2)) map.push(out.length);
+        out.push([
+          (1 - f) * (1 - f) * s[0] + 2 * (1 - f) * f * bx + f * f * e[0],
+          (1 - f) * (1 - f) * s[1] + 2 * (1 - f) * f * by + f * f * e[1],
+        ]);
+      }
+    }
+    map.push(out.length);
+    out.push(pts[pts.length - 1]);
+    return { pts: out, map };
+  }
+
+  /** The same line, moved sideways by `off` (to its right, going along it). */
+  function beside(pts, off) {
+    return pts.map((p, i) => {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [p[0] - ((b[1] - a[1]) / len) * off, p[1] + ((b[0] - a[0]) / len) * off];
+    });
+  }
+
+  /** Half a circle from one point round to another, bulging away from `from`. */
+  function uTurn(a, b, from) {
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    const r = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 || 1;
+    // Out past the end of the trail, away from the way it came.
+    const len = Math.hypot(a[0] - from[0], a[1] - from[1]) || 1;
+    const ox = (a[0] - from[0]) / len;
+    const oy = (a[1] - from[1]) / len;
+    const start = Math.atan2(a[1] - my, a[0] - mx);
+    const turnDir = Math.sign(Math.cos(start + Math.PI / 2) * ox + Math.sin(start + Math.PI / 2) * oy) || 1;
+    const out = [];
+    for (let k = 1; k < 8; k += 1) {
+      const ang = start + turnDir * (k / 8) * Math.PI;
+      out.push([mx + Math.cos(ang) * r, my + Math.sin(ang) * r]);
+    }
+    return out;
+  }
+
+  /**
+   * A horse-drawn sleigh out on a sleigh trail. On a loop it goes round and
+   * round. On a trail with two ends it keeps to its side going out, rests,
+   * swings round in a U-turn and comes back on the other side, and turns
+   * again at the start.
+   */
   function sleighRide(q, ctx, rand) {
     const pts = points(q.pts, 200);
     if (pts.length < 2) return null;
@@ -522,10 +605,20 @@ const MapMotion = (() => {
     const v = 80 * u;
     const n = pts.length - 1;
     const closed = Math.hypot(pts[0][0] - pts[n][0], pts[0][1] - pts[n][1]) < 12;
-    if (closed) return sleighTrip(q, pts, [{ to: n, v }], ctx, rand);
-    const route = [...pts, ...pts.slice(0, -1).reverse()];
+    if (closed) {
+      const loop = rounded(pts);
+      return sleighTrip(q, loop.pts, [{ to: loop.pts.length - 1, v }], ctx, rand);
+    }
+    const side = 4;
+    const out = beside(pts, side);
+    const home = beside(pts, -side).reverse();
+    const far = uTurn(out[n], home[0], out[Math.max(0, n - 1)]);
+    const near = uTurn(home[n], out[0], home[Math.max(0, n - 1)]);
+    const route = [...out, ...far, ...home, ...near, out[0]];
+    const smooth = rounded(route, new Set([n]));
+    const turnAt = smooth.map[n];
     const rest = Math.max(0, Math.min(30, num(q.wait, 4)));
-    return sleighTrip(q, route, [{ to: n, v }, { hold: rest, show: 'stand' }, { to: n * 2, v }, { hold: rest, show: 'stand' }], ctx, rand);
+    return sleighTrip(q, smooth.pts, [{ to: turnAt, v }, { hold: rest, show: 'stand' }, { to: smooth.pts.length - 1, v }], ctx, rand);
   }
 
   /**
@@ -535,11 +628,16 @@ const MapMotion = (() => {
    * and away to the end.
    */
   function parker(q, ctx, rand) {
-    const pts = points(q.pts, 200);
+    const raw = points(q.pts, 200);
+    const stop0 = Math.round(num(q.stop, 0));
+    const back0 = Math.round(num(q.back, 0));
+    if (raw.length < 4 || stop0 < 1 || back0 <= stop0 || back0 >= raw.length - 1) return null;
+    // Round its turns, but not where it parks or where it stops backing up and drives off.
+    const smooth = rounded(raw, new Set([stop0, back0]));
+    const pts = smooth.pts;
     const n = pts.length - 1;
-    const stop = Math.round(num(q.stop, 0));
-    const back = Math.round(num(q.back, 0));
-    if (n < 3 || stop < 1 || back <= stop || back >= n) return null;
+    const stop = smooth.map[stop0];
+    const back = smooth.map[back0];
     const u = Math.max(0.1, Math.min(3, num(q.u, 0.32)));
     const v = 80 * u;
     const legs = [
@@ -550,7 +648,7 @@ const MapMotion = (() => {
       { hold: Math.max(0.5, Math.min(240, num(q.gap, 10))), show: 'gone' },
     ];
     const gate = Number.isFinite(Number(q.gx)) && Number.isFinite(Number(q.gy)) ? [num(q.gx), num(q.gy)] : null;
-    return sleighTrip(q, pts, legs, ctx, rand, { fade: true, walkTo: gate });
+    return sleighTrip({ ...q, stopAt: stop }, pts, legs, ctx, rand, { fade: true, walkTo: gate });
   }
 
   /** A pennant flying from its pole. */
