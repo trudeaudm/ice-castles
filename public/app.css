@@ -86,7 +86,8 @@ html {
   /* Match the bottom of the default body sky so the home-indicator
      safe-area never flashes a mid-tone strip behind shrine buttons. */
   background: #c8e8f6;
-  overflow-x: clip;
+  /* No overflow here: body.quest's overflow must propagate to the
+     viewport, or the window cannot scroll (desktop wheel, Throne page). */
 }
 
 html, body {
@@ -5192,3 +5193,217 @@ body:has(.spiritModal:not([hidden])) main.station { z-index: 62; }
   .spiritModal .spiritPad { min-height: 64px; }
   .spiritModal .spiritPad__label { font-size: 10px; letter-spacing: 0.02em; }
 }
+
+/* ------------------------------ Winter Keeper Throne ----------------------- */
+body[data-realm="throne"] {
+  --realm: #f0c14a;
+  --realm-ink: #1c2f6b;
+  --btn-ink: #13204a;
+  --btn-hi: #fff8de;
+  --btn-mid: #f6d77e;
+  --btn-deep: #d9a632;
+  --btn-lip: #6b4a10;
+  --btn-label: #2a1c04;
+  background-color: #dff1fb;
+  background-image:
+    radial-gradient(60% 34% at 50% 22%, rgba(255, 226, 150, 0.32), transparent 62%),
+    linear-gradient(180deg, #0b1638 0%, #1d3a7a 32%, #5f8fd0 62%, #bfe2f6 86%, #dff1fb 100%);
+  background-attachment: fixed;
+}
+html:has(body[data-realm="throne"]) { background: #dff1fb; }
+body.quest[data-realm="throne"] .topbar {
+  background: linear-gradient(to bottom, rgba(11, 22, 56, 0.92) 0%, rgba(29, 58, 122, 0.5) 70%, rgba(29, 58, 122, 0));
+}
+body[data-realm="throne"] .textButton,
+body[data-realm="throne"] .textButton--play { --btn-label: #2a1c04; text-shadow: none; }
+body[data-realm="throne"] .shrine__kicker { color: #ffe39a; }
+body[data-realm="throne"] .realmSky i {
+  left: var(--x);
+  top: var(--y);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c), 0 0 16px color-mix(in srgb, var(--c) 70%, transparent);
+  animation: spiritTwinkle var(--t) ease-in-out infinite;
+  animation-delay: var(--d);
+}
+.borealis--throne {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: 0;
+  height: 58%;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 55%, transparent 100%);
+}
+.borealis--throne span {
+  position: absolute;
+  top: -8%;
+  height: 112%;
+  width: 24%;
+  border-radius: 46% 54% 42% 58%;
+  filter: blur(16px);
+  mix-blend-mode: screen;
+  transform-origin: 50% 0;
+  animation: borealis 10s ease-in-out infinite;
+  opacity: 0.7;
+}
+/* One veil per element: water, earth, fire, air, spirit. */
+.borealis--throne span:nth-child(1) { left: 0%;  background: linear-gradient(to bottom, transparent, rgba(90, 190, 255, 0.75) 30%, transparent 85%); animation-duration: 9s; }
+.borealis--throne span:nth-child(2) { left: 19%; background: linear-gradient(to bottom, transparent, rgba(130, 230, 150, 0.6) 30%, transparent 85%); animation-duration: 11.5s; animation-delay: -3s; }
+.borealis--throne span:nth-child(3) { left: 38%; background: linear-gradient(to bottom, transparent, rgba(255, 200, 110, 0.6) 30%, transparent 85%); animation-duration: 8.5s; animation-delay: -1.5s; animation-direction: reverse; }
+.borealis--throne span:nth-child(4) { left: 57%; background: linear-gradient(to bottom, transparent, rgba(200, 235, 255, 0.65) 30%, transparent 85%); animation-duration: 12s; animation-delay: -4.5s; }
+.borealis--throne span:nth-child(5) { left: 76%; background: linear-gradient(to bottom, transparent, rgba(200, 150, 255, 0.65) 30%, transparent 85%); animation-duration: 10.5s; animation-delay: -2.2s; }
+
+.throneHero {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin: 18px 0 6px;
+}
+.throneHero__ring {
+  --size: min(340px, 82vw);
+  --r: calc(var(--size) * 0.43);
+  --face: calc(var(--size) * 0.2);
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+}
+.throneHero__halo {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 231, 160, calc(0.22 + var(--awake, 0) * 0.1)) 0%, rgba(255, 231, 160, 0) 68%);
+  filter: blur(6px);
+  animation: throneHalo 4.5s ease-in-out infinite;
+}
+.throneHero__orbit {
+  position: absolute;
+  inset: calc(50% - var(--r));
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 236, 180, 0.55);
+  animation: throneOrbit 60s linear infinite;
+}
+.throneHero__seal {
+  position: relative;
+  width: 54%;
+  height: auto;
+  filter: drop-shadow(0 10px 22px rgba(6, 14, 40, 0.5)) saturate(calc(0.45 + var(--awake, 0) * 0.11));
+  animation: throneFloat 5s ease-in-out infinite;
+}
+.throneHero__face {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--face);
+  height: var(--face);
+  margin: calc(var(--face) / -2) 0 0 calc(var(--face) / -2);
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.55);
+  background: #22346a;
+  overflow: hidden;
+  transform: rotate(calc(var(--i) * 72deg - 90deg)) translate(var(--r)) rotate(calc(90deg - var(--i) * 72deg));
+  box-shadow: 0 4px 12px rgba(6, 14, 40, 0.4);
+  cursor: default;
+}
+.throneHero__face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: grayscale(1) brightness(0.7);
+  opacity: 0.7;
+}
+button.throneHero__face { cursor: pointer; }
+button.throneHero__face:hover img,
+button.throneHero__face:focus-visible img { opacity: 0.95; filter: grayscale(0.4) brightness(0.9); }
+.throneHero__face.is-awake {
+  border-color: #ffe39a;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--face-c, #ffe39a) 70%, transparent), 0 0 22px color-mix(in srgb, var(--face-c, #ffe39a) 80%, transparent);
+}
+.throneHero__face.is-awake img { filter: none; opacity: 1; }
+.throneHero__face[data-realm="water"] { --face-c: #5ab8ff; }
+.throneHero__face[data-realm="earth"] { --face-c: #7fd36a; }
+.throneHero__face[data-realm="fire"] { --face-c: #ff9a3c; }
+.throneHero__face[data-realm="air"] { --face-c: #d7f1ff; }
+.throneHero__face[data-realm="spirit"] { --face-c: #c99bff; }
+.throneHero__count {
+  margin: 0;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--realm-ink);
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 14px rgba(6, 14, 40, 0.25);
+}
+.throneHero.is-complete .throneHero__count {
+  background: linear-gradient(180deg, #fff8de, #f6d77e);
+  color: #3a2804;
+}
+.throneHero.is-complete .throneHero__orbit { border-style: solid; border-color: rgba(255, 227, 154, 0.85); }
+
+.shrine--throne .shrine__block,
+.shrine--throne #heartSlot > .challenge,
+.shrine--throne #heartSlot > .staffCard {
+  border-color: color-mix(in srgb, var(--realm-ink) 26%, white);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 10px 26px rgba(6, 14, 40, 0.18);
+}
+.shrine--throne .shrine__block h3 { color: var(--realm-ink); }
+.shrine--throne #heartSlot { margin-top: 16px; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.shrine--throne #heartSlot > .challenge {
+  padding: 16px 16px 18px;
+  border-radius: 18px;
+  background: var(--ice-pale);
+  border-width: 2.5px;
+  border-style: solid;
+}
+.remainList__go {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--realm-ink, var(--ink-text));
+  font: inherit;
+  cursor: pointer;
+}
+.remainList__go img { transition: transform 160ms ease; }
+.remainList__go:hover img,
+.remainList__go:focus-visible img { transform: scale(1.08); }
+
+@keyframes throneHalo { 0%, 100% { transform: scale(0.94); opacity: 0.85; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes throneOrbit { to { transform: rotate(360deg); } }
+@keyframes throneFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .throneHero__halo, .throneHero__orbit, .throneHero__seal, .borealis--throne span, body[data-realm="throne"] .realmSky i { animation: none; }
+}
+
+/* Throne polish: soft sides on desktop, room under the title, readable Gift Shop card. */
+.borealis--throne {
+  mask-image:
+    linear-gradient(to bottom, transparent 0%, #000 10%, #000 55%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+.throneHero { margin-top: 30px; }
+.shrine--throne #heartSlot > .staffCard {
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgba(255, 227, 154, 0.22), transparent 70%),
+    linear-gradient(180deg, #13245a 0%, #0b1638 100%);
+  border: 2.5px solid #f0c14a;
+  color: #f4f8ff;
+}
+.shrine--throne .staffCard__kicker { color: #ffe39a; }
+.shrine--throne .staffCard h3 { color: #ffffff; }
+.shrine--throne .staffCard__names { color: #ffe39a; }
+.shrine--throne .staffCard__count { color: #cfe6ff; }
+.shrine--throne .staffCard .fineprint { color: rgba(244, 248, 255, 0.85); }
