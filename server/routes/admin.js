@@ -15,6 +15,7 @@ const {
 } = require('../adventures');
 const { saveReference, readReference, clearReference } = require('../parkMap');
 const users = require('../adminUsers');
+const quest = require('../quest');
 const drawings = require('../drawings');
 const mapHistory = require('../mapHistory');
 const { splitBundle } = require('../mapMotion');
@@ -169,6 +170,13 @@ router.get('/state', async (req, res) => {
     hunts: hunts.map((h) => ({ ...h, stops: stops.filter((s) => s.hunt_id === h.id) })),
     touchpoints,
   });
+});
+
+/* Owners only, after typing their own password again: every guest's quest
+   for today starts over. Kept for reports; see quest.resetTodaysProgress. */
+router.post('/quest/reset', requireOwner, requireTicket, async (_req, res) => {
+  const result = await quest.resetTodaysProgress();
+  res.json({ ok: true, ...result });
 });
 
 router.get('/stats', async (req, res) => {

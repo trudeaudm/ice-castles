@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600;1,9..144,700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/admin/admin.css?v=11">
+<link rel="stylesheet" href="/admin/admin.css?v=12">
 </head>
 <body>
 
@@ -496,6 +496,11 @@
         <p class="pane__note" style="margin:0">Tell them this password yourself. They can change it once they are signed in, from their name at the top of the page.</p>
         <div class="form__foot"><button class="primaryButton" type="submit">Add user</button></div>
       </form>
+      <div class="dangerZone" id="resetZone">
+        <h3 class="form__section">Reset guest progress</h3>
+        <p class="pane__note" style="margin:0">Starts every party over at every park. Today’s quests stop counting and guests see the start screen on their next tap or reload, including anyone already a Winter Keeper today. Past records stay in the reports.</p>
+        <div class="form__foot"><button class="dangerButton" id="resetProgress" type="button">Reset everyone’s progress</button></div>
+      </div>
       <p class="pane__note" id="recoveryNote" style="margin-top:26px" hidden>
         You are signed in with the owner recovery password, not as a user. Add yourself as an owner above and sign in as yourself from then on, so the map history shows your name. Then change <code>ADMIN_PASSWORD</code> on the server, since everyone who used the old shared password still knows it.
       </p>
@@ -562,7 +567,7 @@
 <script src="/admin/skin-art.js?v=12"></script>
 <script src="/admin/skin.js?v=15"></script>
 <script src="/admin/history.js?v=2"></script>
-<script src="/admin/users.js?v=2"></script>
+<script src="/admin/users.js?v=3"></script>
 <script src="/admin/admin.js?v=11"></script>
 </body>
 </html>

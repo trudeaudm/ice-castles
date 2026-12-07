@@ -1178,3 +1178,12 @@ body.is-viewOnly .pane .form textarea:disabled { opacity: 0.75; cursor: default;
 
 /* What moves in a skinned map, laid over the Skin tab's preview. */
 #skinViewport .mapMotion { position: absolute; pointer-events: none; overflow: visible; }
+
+.dangerZone {
+  margin-top: 30px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 122, 122, 0.45);
+  border-radius: 12px;
+  background: rgba(255, 122, 122, 0.05);
+}
+.dangerZone .form__section { margin-top: 0; padding-top: 0; border-top: 0; }

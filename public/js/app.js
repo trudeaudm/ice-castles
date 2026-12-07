@@ -4915,6 +4915,20 @@ function wire() {
   });
 
   window.addEventListener('popstate', route);
+  // An owner reset everyone's progress while this page was open.
+  let sessionGoneHandled = false;
+  window.addEventListener('quest-session-gone', async () => {
+    if (sessionGoneHandled) return;
+    sessionGoneHandled = true;
+    const done = await Store.reconcile();
+    sessionGoneHandled = false;
+    if (!done?.ok) return;
+    throneRevealPlayed = false;
+    closePanels();
+    hideFinale();
+    toast(t('Your quest was reset. Begin again when you’re ready.'), { warm: true });
+    await route();
+  });
   window.addEventListener('pagehide', stopStoryAudio);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Tab') {

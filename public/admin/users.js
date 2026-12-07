@@ -108,6 +108,25 @@ const AdminUsers = (() => {
         await load();
       }
     });
+    $('resetProgress')?.addEventListener('click', async () => {
+      if (!window.PublishGate) return;
+      const asked = await window.PublishGate.ask({
+        title: 'Reset everyone’s quest progress',
+        text: 'Every party at every park starts over, right now. This can’t be undone from here.',
+        action: 'Reset progress',
+      });
+      if (!asked) return;
+      try {
+        const done = await deps.api('/quest/reset', {
+          method: 'POST',
+          headers: window.PublishGate.header(asked.ticket),
+          body: '{}',
+        });
+        deps.toast(done.reset === 1 ? '1 quest was reset. Everyone starts over.' : `${done.reset} quests were reset. Everyone starts over.`);
+      } catch (err) {
+        deps.toast(explain(err) || 'Couldn’t reset progress.', true);
+      }
+    });
     $('userForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.target;

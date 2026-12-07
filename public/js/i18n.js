@@ -129,6 +129,7 @@ const Lang = (() => {
     'Watch the lanterns.': 'Regardez les lanternes.',
     'Tap the lantern colors you saw, in order.': 'Touchez les couleurs de lanternes que vous avez vues, dans l’ordre.',
     'Entered lantern colors': 'Couleurs de lanternes entrées',
+    'Your quest was reset. Begin again when you’re ready.': 'Votre quête a été réinitialisée. Recommencez quand vous êtes prêts.',
     'Final scan': 'Dernier scan',
     'Scan the Winter Keeper Throne': 'Scannez le Trône du Gardien de l’hiver',
     'Find the Winter Keeper Throne and scan its code to finish your quest.': 'Trouvez le Trône du Gardien de l’hiver et scannez son code pour terminer votre quête.',
