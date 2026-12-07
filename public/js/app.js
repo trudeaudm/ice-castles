@@ -4476,8 +4476,13 @@ function wire() {
   // Welcome hero is only via the Castle Quest logo or a Threshold QR.
   const toggleMap = () => {
     if (mapModalMode === 'choice') return;
-    if (document.body.classList.contains('guide-open')) closeGuide();
-    else openGuide();
+    if (document.body.classList.contains('guide-open')) {
+      closeGuide();
+      return;
+    }
+    openGuide();
+    // Back from a shrine: the whole park in full frame, unless the guest had zoomed in on a spot.
+    setTimeout(() => ParkMap.fullFrameUnlessZoomedIn?.(), 90);
   };
   dom.guideToggle.addEventListener('click', () => openPanel('journey'));
   if (dom.headerMap) dom.headerMap.addEventListener('click', toggleMap);
