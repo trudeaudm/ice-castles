@@ -129,6 +129,7 @@ const Lang = (() => {
     'Watch the lanterns.': 'Regardez les lanternes.',
     'Tap the lantern colors you saw, in order.': 'Touchez les couleurs de lanternes que vous avez vues, dans l’ordre.',
     'Entered lantern colors': 'Couleurs de lanternes entrées',
+    'Enter the lantern colors': 'Entrez les couleurs des lanternes',
     'No colors yet': 'Aucune couleur pour l’instant',
     'Chosen lanterns': 'Lanternes choisies',
     'Tap the sequence': 'Touchez la séquence',
