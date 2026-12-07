@@ -844,7 +844,7 @@ const RECORDING_COLUMNS = {
 const recordingUrl = (tp, kind) => tp?.[RECORDING_COLUMNS[kind]] || '';
 const recordingLabel = (kind) => `${kind.startsWith('meet') ? 'Meet' : 'Discover'}${kind.endsWith('_fr') ? ' (French)' : ''}`;
 
-/** Every recording a Guardian takes here: English, and French too at a French park. */
+/** Every recording a Guardian or the Builder’s Monument takes here: English, and French too at a French park. */
 function recordingFields(tp) {
   const kinds = locationSlug() === 'mtl' ? ['meet', 'meet_fr', 'discover', 'discover_fr'] : ['meet', 'discover'];
   return kinds.map((kind) => recordingField(tp, kind, `${recordingLabel(kind)} recording`, recordingUrl(tp, kind))).join('');
@@ -916,7 +916,7 @@ function renderTouchpoints() {
         <label>Subtitle<input name="subtitle" value="${escapeHtml(tp.subtitle || '')}" maxlength="200"></label>
         <label>Meet / story<textarea name="body" rows="4" maxlength="8000">${escapeHtml(tp.body || '')}</textarea></label>
         <label>Discover<textarea name="discover_body" rows="3" maxlength="8000">${escapeHtml(tp.discover_body || '')}</textarea></label>
-        ${tp.type === 'guardian' ? recordingFields(tp) : ''}
+        ${tp.type === 'guardian' || tp.type === 'monument' ? recordingFields(tp) : ''}
         <div class="form__row">
           <label>Challenge
             <select name="challenge_type">
