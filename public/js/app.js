@@ -3427,16 +3427,20 @@ async function enterFromLanding({ journeyMode }) {
   }
   stripWelcomePreview();
   Store.setIntendedStation(null);
-  if (!journeyMode) Store.showAllCategories();
-  Store.setJourneyMode(journeyMode);
+  // Either way in, guests first see the whole park with every pin on. Begin Quest adds the
+  // Guardian card over it; "Guardian stops only" is still one tap away on the map.
+  Store.showAllCategories();
+  Store.setJourneyMode(false);
   goVenueHome();
   hideThreshold();
   renderProgress();
-  openMapHome({ fit: journeyMode ? 'guardians' : 'park' });
+  openMapHome({ fit: journeyMode ? 'quest' : 'park' });
 }
 
 function hideMapModal() {
   if (!dom.mapModal) return;
+  // The Begin Quest card made room under the park. Once it goes, the park fills the screen.
+  if (mapModalMode === 'beginGuide' && document.body.classList.contains('begin-frame')) setTimeout(() => frameWholePark(), 300);
   mapModalMode = null;
   mapModalStation = null;
   if (dom.mapModalGuardians) {
@@ -3554,6 +3558,23 @@ function frameGuardians(attempt = 0) {
   ParkMap.fitToPoints(points, { insetBottom });
 }
 
+/** The whole park in view, above the card at the bottom when one is open. */
+function frameWholePark(attempt = 0) {
+  const size = ParkMap.getMap?.()?.getSize?.();
+  if ((!size || size.y < 40) && attempt < 6) {
+    setTimeout(() => frameWholePark(attempt + 1), 50);
+    return;
+  }
+  const { width, height } = Store.state.map || {};
+  if (!width || !height) {
+    ParkMap.fit();
+    return;
+  }
+  const card = document.querySelector('.mapModal.is-open .mapModal__card');
+  const insetBottom = card ? Math.ceil(card.getBoundingClientRect().height) + 28 : 0;
+  ParkMap.fitToPoints([{ x: 0, y: 0 }, { x: width, y: height }], { insetBottom });
+}
+
 function applyMapMode(on) {
   Store.setJourneyMode(on);
   renderMap();
@@ -3587,20 +3608,21 @@ function handleMapModalGhost() {
 function openMapHome({ showChoice = false, fit = 'park' } = {}) {
   hideThreshold();
   if (!showChoice) hideMapModal();
-  document.body.classList.toggle('begin-frame', fit === 'guardians');
+  const quest = fit === 'guardians' || fit === 'quest';
+  const frame = () => (fit === 'guardians' ? frameGuardians() : fit === 'quest' ? frameWholePark() : ParkMap.fit());
+  document.body.classList.toggle('begin-frame', quest);
   clearStationView();
   openGuide();
   setTimeout(() => {
     ParkMap.invalidate?.();
-    if (fit === 'guardians') frameGuardians();
-    else ParkMap.fit();
+    frame();
   }, 80);
   if (showChoice) showChoiceModal();
-  if (fit === 'guardians') {
+  if (quest) {
     setTimeout(() => {
       if (!document.body.classList.contains('guide-open')) return;
       showBeginGuide();
-      frameGuardians();
+      frame();
     }, 420);
   }
 }
@@ -3689,8 +3711,9 @@ function renderMap() {
     hidden: Store.state.hiddenCategories,
     journeyOnly: Store.state.journeyMode,
     journeyIds: guardians,
-    completed: Store.state.journeyMode ? completed : new Set(),
-    glowing: Store.state.journeyMode ? glowing : new Set(),
+    // The Guardians' seals glow until they are met, on the full map as well as on the Guardian stops.
+    completed,
+    glowing,
     realmByPoi,
     markByPoi,
   });

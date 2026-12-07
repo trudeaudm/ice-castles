@@ -82,7 +82,8 @@ const ParkMap = (() => {
     // A picture that never arrives still lets the fog lift, so the pins are never hidden for good.
     full.once('error', () => { fog.clear(); showMotion(); });
     setTimeout(() => fog.clear(), 30000);
-    map.setMaxBounds(border ? picture.pad(0.02) : bounds.pad(0.12));
+    edges = border ? picture.pad(0.02) : bounds.pad(0.12);
+    map.setMaxBounds(edges);
     if (mapConfig.motionUrl) addMotion(mapConfig.motionUrl, picture, border);
     fit();
 
@@ -112,6 +113,8 @@ const ParkMap = (() => {
 
   // What moves in the picture: fires, riders, horses, flags. Drawn live over it.
   let motionSvg = null;
+  // How far the map may be dragged: the picture and a little beyond it.
+  let edges = null;
   // Motion waits for the picture: riders over an empty sky look lost.
   let pictureIn = false;
   function showMotion() {
@@ -229,6 +232,12 @@ const ParkMap = (() => {
     let zoom = Math.log(scale) / Math.LN2;
     zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), zoom));
 
+    // A card over the bottom of the map needs room to lift the park clear of it: the map may
+    // run past the bottom of the picture by the card's height while it is open.
+    if (edges) {
+      const room = bottom / Math.pow(2, zoom);
+      map.setMaxBounds(room > 0 ? L.latLngBounds([edges.getSouth() - room, edges.getWest()], [edges.getNorth(), edges.getEast()]) : edges);
+    }
     const prevSnap = map.options.zoomSnap;
     map.options.zoomSnap = 0;
     const viewCenterY = (size.y - bottom) / 2;
