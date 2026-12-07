@@ -788,6 +788,8 @@ const ParkSkinArt = (() => {
       if (f.type === 'path' && f.style === 'wall') {
         const made = wallPieces(f, env);
         if (!made.length) return;
+        // A walkway may cut through a wall or a tower. Arches and the rest are built round their paths already.
+        made.forEach((p) => { p.cuttable = true; });
         pieces.push(...made);
         const thick = Math.max(4, f.width);
         const d = env.geo.pathD(env.geo.roundCorners(f.points, Math.max(8, thick)));
@@ -798,7 +800,7 @@ const ParkSkinArt = (() => {
         const mid = f.points[Math.floor(f.points.length / 2)];
         glow.push({ d, width: thick * 3 + 42, color: env.light.colors[env.light.index(mid.x, mid.y)] });
       } else if (f.type === 'stamp' && CASTLE_STAMPS.has(f.kind)) {
-        pieces.push(...towerPieces(f, env));
+        pieces.push(...towerPieces(f, env).map((p) => Object.assign(p, { cuttable: true })));
         const [sw, sh] = env.STAMP_SIZE[f.kind].map((v) => v * f.scale);
         shade.push(env.resort > 0
           ? cast(env, f.x, f.y + sh * 0.46, sw * 0.9, sh * 0.9)
@@ -812,9 +814,10 @@ const ParkSkinArt = (() => {
   }
 
   /**
-   * Opens the castle where a walkway runs: every piece of ice standing on it,
-   * or rising up in front of it, is taken away, so the walkway shows clear
-   * through the walls.
+   * Opens the castle where a walkway runs: every piece of its walls and
+   * towers standing on it, or rising up in front of it, is taken away, so the
+   * walkway shows clear through them. Arches, fountains, thrones and the
+   * like are built round their paths already, and keep every piece.
    */
   function cutThrough(built, feature, env) {
     const half = Math.max(3, feature.width * env.s.trailScale) / 2 + 2;
@@ -823,6 +826,7 @@ const ParkSkinArt = (() => {
     // A piece goes if the walkway runs anywhere over it, from its foot to its top: a tall
     // piece standing in front of the walkway would hide it just as much as one on it.
     built.pieces = built.pieces.filter((p) => {
+      if (!p.cuttable) return true;
       const w = (p.w || 8) * 0.5;
       // A lump stands on its own base line and may sit lifted on another, its cap above its top.
       const foot = p.cy !== undefined ? p.cy : p.y;
@@ -2146,9 +2150,9 @@ const ParkSkinArt = (() => {
     const inner = ribbon(samples, w / 2, id + 40, wander * 1.6, 0.5);
     const aurora = s.trailStyle === 'aurora';
     const trodden = s.trailStyle === 'trodden';
-    // A walkway is fresh, bright snow with a cool edge, so it reads over ice, trees and trails alike.
+    // A walkway is packed snow a touch cooler than the snow around it, soft at the edges so it melts into it.
     const tone = walkway
-      ? { edge: mix(s.shade, s.cliffDeep, 0.6), body: mix(s.snow, '#ffffff', 0.55), light: '#ffffff', mark: mix(s.shade, s.cliffDeep, 0.6) }
+      ? { edge: mix(s.snow, s.shade, 0.35), body: mix(s.snow, s.shade, 0.22), light: mix(s.snow, '#ffffff', 0.6), mark: mix(s.shade, s.cliffDeep, 0.45) }
       : aurora
       ? { edge: mix(s.glow, s.cliffDeep, 0.55), body: mix(s.glow, '#ffffff', 0.5), light: '#ffffff', mark: mix(s.glow, s.cliffDeep, 0.4) }
       : trodden
@@ -2158,11 +2162,16 @@ const ParkSkinArt = (() => {
     const flat = [];
     if (aurora && !walkway) out.glow.push(`<path d="${outer.d}" stroke-width="${r1(w * 1.4)}"/>`);
     if (s.shadows > 0 && !walkway) out.shade.push(`<path d="${outer.d}" opacity="${r2(0.3 + s.shadows * 0.35)}" transform="translate(1.5 2.5)"/>`);
-    // A walkway sits on whatever it crosses, so a soft shadow round it lifts it clear.
-    if (walkway) flat.push(`<path d="${outer.d}" fill="none" stroke="${env.castInk}" stroke-width="${r1(Math.max(3, w * 0.35))}" stroke-linejoin="round" opacity="0.18" transform="translate(1 2)"/>`);
-    flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(walkway ? Math.max(3, o * 1.1) : trodden ? 1.6 : Math.max(1.4, o * 0.75))}" stroke-linejoin="round" opacity="${trodden && !walkway ? 0.6 : 1}"/>`);
-    flat.push(`<path d="${outer.d}" fill="${tone.body}"/>`);
-    flat.push(`<path d="${inner.d}" fill="${tone.light}" opacity="0.7"/>`);
+    if (walkway) {
+      // No outline: a feathered band of packed snow, lighter down the middle where it is most trodden.
+      flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(Math.max(4, w * 0.4))}" stroke-linejoin="round" filter="url(#skArtSoft)" opacity="0.75"/>`);
+      flat.push(`<path d="${outer.d}" fill="${tone.body}" filter="url(#skArtHush)"/>`);
+      flat.push(`<path d="${inner.d}" fill="${tone.light}" filter="url(#skArtSoft)" opacity="0.8"/>`);
+    } else {
+      flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(trodden ? 1.6 : Math.max(1.4, o * 0.75))}" stroke-linejoin="round" opacity="${trodden ? 0.6 : 1}"/>`);
+      flat.push(`<path d="${outer.d}" fill="${tone.body}"/>`);
+      flat.push(`<path d="${inner.d}" fill="${tone.light}" opacity="0.7"/>`);
+    }
 
     // Scuffs and boot prints worn into the snow.
     let marks = '';
@@ -2188,7 +2197,7 @@ const ParkSkinArt = (() => {
         prints += `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="1.5" ry="0.85" transform="rotate(${r1(turn)} ${P(x, y)})"/>`;
         foot = -foot;
       }
-      flat.push(`<g fill="${tone.mark}" opacity="0.45">${prints}</g>`);
+      flat.push(`<g fill="${tone.mark}" opacity="0.3">${prints}</g>`);
     }
 
     // Snow slumping over the edges breaks up the outline.

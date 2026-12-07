@@ -524,16 +524,20 @@ LOOKS.forEach((look) => {
   assert.ok(!opened.flat.includes(paintFor({ width: 800, height: 600, features: [walkway] }, SKIN, moving).scene.slice(0, 200)), 'it is not painted under the castle');
   const env = { s: { trailScale: 1, smooth: 0 }, geo };
   const pieces = {
-    on: { x: 400, y: 302, w: 10, h: 20 },
-    tallInFront: { x: 400, y: 330, w: 10, h: 40 },
-    shortInFront: { x: 400, y: 360, w: 10, h: 10 },
-    behind: { x: 400, y: 270, w: 10, h: 30 },
-    aside: { x: 560, y: 300, w: 10, h: 20 },
-    lump: { x: 450, y: 318, cy: 312, w: 12, h: 8, lift: 6 },
+    on: { x: 400, y: 302, w: 10, h: 20, cuttable: true },
+    tallInFront: { x: 400, y: 330, w: 10, h: 40, cuttable: true },
+    shortInFront: { x: 400, y: 360, w: 10, h: 10, cuttable: true },
+    behind: { x: 400, y: 270, w: 10, h: 30, cuttable: true },
+    aside: { x: 560, y: 300, w: 10, h: 20, cuttable: true },
+    lump: { x: 450, y: 318, cy: 312, w: 12, h: 8, lift: 6, cuttable: true },
+    arch: { x: 420, y: 330, w: 14, h: 60 },
   };
   const built = { pieces: Object.values(pieces) };
   art.cutThrough(built, walkway, env);
-  assert.deepStrictEqual(built.pieces, [pieces.shortInFront, pieces.behind, pieces.aside], 'ice on the walkway, or tall enough in front to hide it, gives way');
+  assert.deepStrictEqual(built.pieces, [pieces.shortInFront, pieces.behind, pieces.aside, pieces.arch], 'wall and tower ice on the walkway, or tall enough in front to hide it, gives way; an arch keeps every piece');
+  // A walkway has no hard outline: it is feathered into the snow.
+  const soft = paintFor({ width: 800, height: 600, features: [walkway] }, SKIN, moving).scene;
+  assert.ok(/filter="url\(#skArtSoft\)"/.test(soft) && !/castInk|stroke="#[0-9a-f]{6}" stroke-width="[\d.]+" stroke-linejoin="round" opacity="1"/.test(soft.slice(0, 600)), 'the walkway is feathered, with no outline');
 }
 
 console.log('skin art checks passed');
