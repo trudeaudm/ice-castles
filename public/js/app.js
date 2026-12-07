@@ -2455,14 +2455,24 @@ function renderJourney() {
   const awakened = Store.realmsAwakened();
   const crew = REALM_ORDER.map((realm) => {
     const on = realms.some((r) => r.realm === realm && r.complete);
-    return `<span class="journeyHead__face${on ? ' is-on' : ''}" data-realm="${escapeHtml(realm)}">
-      <img src="${realmPfp(realm)}" alt="${escapeHtml(realmLabel(realm))}">
-    </span>`;
+    const name = LANDING_FACTS[realm]?.[0]?.who || realmLabel(realm);
+    return `<button class="journeyHead__pal${on ? ' is-on' : ''}" data-realm="${escapeHtml(realm)}" data-journey-talk type="button"
+        aria-label="${escapeHtml(`${name}, ${realmLabel(realm)}`)}">
+      <span class="journeyHead__face${on ? ' is-on' : ''}" data-realm="${escapeHtml(realm)}"><img src="${realmPfp(realm)}" alt=""></span>
+      <span class="journeyHead__tag">${escapeHtml(realmLabel(realm))}</span>
+    </button>`;
   }).join('');
   dom.journeyBody.innerHTML = `
     <div class="journeyHead">
+      <span class="journeyHead__aurora" aria-hidden="true"><i></i><i></i><i></i></span>
       <p class="journeyHead__count"><b>${awakened}</b><span>/ 5</span></p>
-      <div class="journeyHead__crew" aria-hidden="true">${crew}</div>
+      <div class="journeyHead__crew" aria-label="${escapeHtml(t('The five Guardians. Tap one for a castle fact.'))}">${crew}</div>
+      <div class="journeyHead__talk" id="journeyTalk" aria-live="polite">
+        <p class="journeyHead__bubble">
+          <span class="journeyHead__who"></span>
+          <span class="journeyHead__say"></span>
+        </p>
+      </div>
       <p class="journeyHead__note">${escapeHtml(elementLine(awakened))} ${escapeHtml(t('Builder’s Monument is optional.'))}</p>
     </div>
     <ul class="stopList">${rows}</ul>`;
@@ -2528,7 +2538,7 @@ function openPanel(name) {
     dom[key].hidden = true;
     dom[key].inert = true;
   });
-  if (name === 'journey') { renderJourney(); showPanel(dom.journeyPanel); }
+  if (name === 'journey') { renderJourney(); showPanel(dom.journeyPanel); startJourneyTalk(); }
   else if (name === 'passport') { renderPassport(); showPanel(dom.passportPanel); }
   currentPanel = name;
   document.body.classList.add('panel-open');
@@ -2546,6 +2556,7 @@ function showPanel(panel) {
 
 function closePanels() {
   const trigger = panelTrigger;
+  stopJourneyTalk();
   ['journeyPanel', 'passportPanel'].forEach((key) => {
     if (!dom[key]) return;
     dom[key].classList.remove('is-open');
@@ -2988,7 +2999,7 @@ function haltWaves() {
   }
   document.querySelectorAll('.is-waving').forEach((node) => node.classList.remove('is-waving'));
   document.querySelectorAll('.landing__wave, .shrine__wave').forEach((node) => node.remove());
-  document.querySelectorAll('.landing__face img, .shrine__hero .shrine__art').forEach((el) => clearWaveStill(el));
+  document.querySelectorAll('.landing__face img, .journeyHead__face img, .shrine__hero .shrine__art').forEach((el) => clearWaveStill(el));
 }
 
 async function runWave(realm, mode, paintHost, wavingHost, gen) {
@@ -3202,9 +3213,9 @@ function landTalk(realm, hold = 4800) {
 function startLandTalk() {
   stopLandTalk();
   talkDelay = window.setTimeout(() => {
-    if (dom.threshold?.classList.contains('is-open')) landTalk('water');
+    if (dom.threshold?.classList.contains('is-open') && !landingLeadUp()) landTalk('water');
     talkPulse = window.setInterval(() => {
-      if (!dom.threshold?.classList.contains('is-open')) return;
+      if (!dom.threshold?.classList.contains('is-open') || landingLeadUp()) return;
       const realm = REALM_ORDER[Math.floor(Math.random() * REALM_ORDER.length)];
       landTalk(realm);
     }, 7000);
@@ -3216,6 +3227,91 @@ function stopLandTalk() {
   window.clearInterval(talkPulse);
   window.clearTimeout(talkHide);
   hideLandTalk();
+}
+
+/* My Journey: the same Guardian chatter and waves as the welcome page.
+   Tap a face for a castle fact; while the panel is open they take turns. */
+let journeyTalkDelay = 0;
+let journeyTalkPulse = 0;
+let journeyTalkHide = 0;
+let journeyFact = null;
+
+function journeyOpen() {
+  return Boolean(dom.journeyPanel && !dom.journeyPanel.hidden && currentPanel === 'journey');
+}
+
+function hideJourneyTalk() {
+  dom.journeyBody?.querySelectorAll('.journeyHead__pal.is-talking').forEach((n) => n.classList.remove('is-talking'));
+  dom.journeyBody?.querySelector('.journeyHead__talk')?.classList.remove('is-on');
+  journeyFact = null;
+  haltWaves();
+}
+
+function armJourneyWaves(realm) {
+  const gen = waveGen;
+  const again = async () => {
+    if (gen !== waveGen || !journeyOpen()) return;
+    const btn = dom.journeyBody?.querySelector(`.journeyHead__pal.is-talking[data-realm="${realm}"]`);
+    const face = btn?.querySelector('.journeyHead__face');
+    if (!btn || !face) return;
+    let played = false;
+    try { played = await runWave(realm, 'face', face, btn, gen); } catch { /* skip */ }
+    if (!played || gen !== waveGen || !btn.classList.contains('is-talking')) return;
+    again();
+  };
+  again();
+}
+
+function journeyTalk(realm, hold = 5200) {
+  const facts = LANDING_FACTS[realm];
+  const talk = dom.journeyBody?.querySelector('.journeyHead__talk');
+  if (!facts?.length || !talk) return;
+  const fact = facts[talkCursor[realm] % facts.length];
+  talkCursor[realm] += 1;
+  journeyFact = fact;
+  dom.journeyBody.querySelectorAll('.journeyHead__pal.is-talking').forEach((n) => n.classList.remove('is-talking'));
+  const btn = dom.journeyBody.querySelector(`.journeyHead__pal[data-realm="${realm}"]`);
+  btn?.classList.add('is-talking');
+  const bubble = talk.querySelector('.journeyHead__bubble');
+  bubble.dataset.realm = realm;
+  if (btn) {
+    const head = talk.getBoundingClientRect();
+    const box = btn.getBoundingClientRect();
+    const x = head.width ? ((box.left + box.width / 2 - head.left) / head.width) * 100 : 50;
+    bubble.style.setProperty('--tail', `${Math.min(94, Math.max(6, x))}%`);
+  }
+  talk.querySelector('.journeyHead__who').textContent = fact.who;
+  talk.querySelector('.journeyHead__say').textContent = t(fact.text);
+  talk.classList.add('is-on');
+  bubble.classList.remove('is-fresh');
+  void bubble.offsetWidth;
+  bubble.classList.add('is-fresh');
+  window.clearTimeout(journeyTalkHide);
+  journeyTalkHide = window.setTimeout(hideJourneyTalk, hold);
+  haltWaves();
+  armJourneyWaves(realm);
+}
+
+function startJourneyTalk() {
+  stopJourneyTalk();
+  journeyTalkDelay = window.setTimeout(() => {
+    if (!journeyOpen()) return;
+    // Open with a Guardian still waiting to be found, if there is one.
+    const realms = Store.state.session?.realms || [];
+    const waiting = REALM_ORDER.find((r) => !realms.some((x) => x.realm === r && x.complete));
+    journeyTalk(waiting || 'water');
+    journeyTalkPulse = window.setInterval(() => {
+      if (!journeyOpen()) return;
+      journeyTalk(REALM_ORDER[Math.floor(Math.random() * REALM_ORDER.length)]);
+    }, 8000);
+  }, 700);
+}
+
+function stopJourneyTalk() {
+  window.clearTimeout(journeyTalkDelay);
+  window.clearInterval(journeyTalkPulse);
+  window.clearTimeout(journeyTalkHide);
+  if (dom.journeyBody?.querySelector('.journeyHead__pal.is-talking')) hideJourneyTalk();
 }
 
 /* Landing hero: one shared 941×1672 image-coordinate scene (photo + fx).
@@ -3288,19 +3384,50 @@ function fitLandingScene() {
     top = Math.min(0, Math.max(minTop, top));
   }
 
-  scene.style.width = `${w}px`;
-  scene.style.height = `${h}px`;
-  scene.style.transform = `translate(${left}px, ${top}px)`;
-  /* Keep fx + debug locked to the same image-space box as the photo.
-     Fx uses left/top (not transform) so Spirit-style screen-blend veils work. */
-  [dom.landingFx, dom.landingFxDebug].forEach((layer) => {
+  /* Photo, fx and debug get the very same whole-pixel box, set the same way
+     (left/top, no transform). The photo used to move by transform while the
+     fx moved by left/top; some phones place those two differently, which
+     left the lantern glows off their lanterns. */
+  const box = {
+    width: `${Math.round(w)}px`,
+    height: `${Math.round(h)}px`,
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
+  };
+  [scene, dom.landingFx, dom.landingFxDebug].forEach((layer) => {
     if (!layer) return;
-    layer.style.width = `${w}px`;
-    layer.style.height = `${h}px`;
-    layer.style.left = `${left}px`;
-    layer.style.top = `${top}px`;
+    Object.assign(layer.style, box);
     layer.style.transform = 'none';
   });
+}
+
+/* Twinkling stars in the night sky above the castle. Seeded, so every visit
+   shows the same sky; positions are in scene percent so they stay put. */
+function initLandingStars() {
+  const host = document.getElementById('landingStars');
+  if (!host || host.childElementCount) return;
+  let seed = 20261207;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 70; i += 1) {
+    const star = document.createElement('i');
+    const big = rand() < 0.12;
+    star.className = big && rand() < 0.6 ? 'landing__star landing__star--glint' : 'landing__star';
+    const size = big ? 2.6 + rand() * 1.4 : 1.2 + rand() * 1.4;
+    star.style.left = `${(rand() * 100).toFixed(2)}%`;
+    // Mostly high in the sky, thinning out toward the spires.
+    star.style.top = `${(Math.pow(rand(), 1.4) * 96).toFixed(2)}%`;
+    star.style.setProperty('--s', `${size.toFixed(2)}px`);
+    star.style.setProperty('--d', `${(2.2 + rand() * 3.6).toFixed(2)}s`);
+    star.style.setProperty('--delay', `${(-rand() * 6).toFixed(2)}s`);
+    star.style.setProperty('--lo', (0.12 + rand() * 0.25).toFixed(2));
+    star.style.setProperty('--hi', (big ? 1 : 0.65 + rand() * 0.35).toFixed(2));
+    frag.appendChild(star);
+  }
+  host.appendChild(frag);
 }
 
 function scheduleLandingSceneFit() {
@@ -3308,7 +3435,23 @@ function scheduleLandingSceneFit() {
   landingSceneRaf = window.requestAnimationFrame(() => {
     landingSceneRaf = 0;
     fitLandingScene();
+    placeLandingLead();
   });
+}
+
+function landingLeadUp() {
+  return Boolean(dom.landingLead && !dom.landingLead.hidden && !dom.landingLead.classList.contains('is-gone'));
+}
+
+/** The welcome card starts just above the Guardian faces and runs to the bottom. */
+function placeLandingLead() {
+  const card = dom.landingLead;
+  const faces = dom.landingRealms;
+  const host = dom.threshold;
+  if (!card || card.hidden || !faces || !host || host.hidden) return;
+  const top = faces.getBoundingClientRect().top - host.getBoundingClientRect().top;
+  if (!(top > 0)) return;
+  card.style.setProperty('--lead-top', `${Math.max(8, Math.round(top - 12))}px`);
 }
 
 function initLandingScene() {
@@ -3317,6 +3460,7 @@ function initLandingScene() {
   const debugOn = landingFxDebugEnabled();
   gate.classList.toggle('is-fx-debug', debugOn);
   if (dom.landingFxDebug) dom.landingFxDebug.hidden = !debugOn;
+  initLandingStars();
   fitLandingScene();
   syncLandingFxPause();
   if (!landingSceneObserver && typeof ResizeObserver === 'function') {
@@ -3324,6 +3468,9 @@ function initLandingScene() {
     landingSceneObserver.observe(gate);
   }
   window.addEventListener('orientationchange', scheduleLandingSceneFit);
+  // Phone toolbars sliding in and out change the visible height.
+  window.visualViewport?.addEventListener('resize', scheduleLandingSceneFit);
+  window.addEventListener('resize', scheduleLandingSceneFit);
   document.addEventListener('visibilitychange', syncLandingFxPause);
 }
 
@@ -3334,6 +3481,11 @@ function dismissLandingLead() {
   const hide = () => { card.hidden = true; };
   card.addEventListener('transitionend', hide, { once: true });
   window.setTimeout(hide, 240);
+  // The Guardians start talking once the card is out of the way.
+  window.clearTimeout(talkDelay);
+  talkDelay = window.setTimeout(() => {
+    if (dom.threshold?.classList.contains('is-open')) landTalk('water');
+  }, 500);
 }
 
 function showThreshold() {
@@ -4149,6 +4301,17 @@ function wire() {
   if (dom.headerMap) dom.headerMap.addEventListener('click', toggleMap);
 
   dom.landingLeadOk?.addEventListener('click', dismissLandingLead);
+  dom.journeyBody?.addEventListener('click', (event) => {
+    const pal = event.target.closest('[data-journey-talk]');
+    if (!pal) return;
+    // A tap restarts the turn-taking so the chosen Guardian gets the full say.
+    window.clearInterval(journeyTalkPulse);
+    journeyTalk(pal.dataset.realm);
+    journeyTalkPulse = window.setInterval(() => {
+      if (!journeyOpen()) return;
+      journeyTalk(REALM_ORDER[Math.floor(Math.random() * REALM_ORDER.length)]);
+    }, 8000);
+  });
   dom.thresholdStart.addEventListener('click', () => enterFromLanding({ journeyMode: true }));
   dom.landingMap?.addEventListener('click', () => enterFromLanding({ journeyMode: false }));
   dom.landingPartySize?.addEventListener('input', () => {
@@ -4619,6 +4782,8 @@ function applyLanguage() {
   if (dom.landingPlace) dom.landingPlace.textContent = t(park.locationName || park.name || 'Ice Castles');
   document.title = `Castle Quest — ${t(park.name || 'Ice Castles')}`;
   renderProgress();
+  const journeySay = dom.journeyBody?.querySelector('.journeyHead__talk.is-on .journeyHead__say');
+  if (journeyFact && journeySay) journeySay.textContent = t(journeyFact.text);
   if (landingFact && dom.landingBubbleText && dom.landingTalk && !dom.landingTalk.hidden) {
     dom.landingBubbleText.textContent = t(landingFact.text);
     fitLandingBubbleText();
