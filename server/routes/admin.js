@@ -20,6 +20,7 @@ const drawings = require('../drawings');
 const mapHistory = require('../mapHistory');
 const { splitBundle } = require('../mapMotion');
 const { kindColumn, saveRecording, clearRecording } = require('../recordings');
+const elevenlabs = require('../elevenlabs');
 
 const router = express.Router();
 
@@ -750,6 +751,33 @@ router.put(
     res.json(await db.get('SELECT * FROM touchpoints WHERE id = ?', [existing.id]));
   }
 );
+
+// Whether the server holds an ElevenLabs key and voice, so the admin can offer the button.
+router.get('/tts', (req, res) => {
+  res.json({ configured: elevenlabs.isConfigured() });
+});
+
+// Read the saved Meet or Discover text in the ElevenLabs voice and keep it as that recording.
+router.post('/touchpoints/:id/audio/:kind/generate', async (req, res) => {
+  const column = kindColumn(req.params.kind);
+  const existing = await db.get('SELECT id, body, discover_body FROM touchpoints WHERE id = ?', [req.params.id]);
+  if (!column || !existing) return res.status(404).json({ error: 'not_found' });
+  const text = req.params.kind === 'meet' ? existing.body : existing.discover_body;
+  let audio;
+  try {
+    audio = await elevenlabs.synthesize(text);
+  } catch (err) {
+    const status = err.code === 'not_configured' ? 503 : err.code === 'tts_failed' ? 502 : 400;
+    return res.status(status).json({ error: err.code || 'tts_failed', message: err.message });
+  }
+  const url = saveRecording(existing.id, req.params.kind, audio, 'audio/mpeg');
+  if (!url) return res.status(502).json({ error: 'tts_failed', message: 'ElevenLabs sent back audio that could not be saved.' });
+  await db.run(
+    `UPDATE touchpoints SET ${column} = ?, updated_at = ? WHERE id = ?`,
+    [url, now(), existing.id]
+  );
+  res.json(await db.get('SELECT * FROM touchpoints WHERE id = ?', [existing.id]));
+});
 
 router.delete('/touchpoints/:id/audio/:kind', async (req, res) => {
   const column = kindColumn(req.params.kind);
