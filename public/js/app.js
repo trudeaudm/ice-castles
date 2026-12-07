@@ -2262,7 +2262,9 @@ async function openStation(slug, { recordVisit = true } = {}) {
     } catch { /* offline — snapshot still holds prior progress */ }
     if (gen !== viewGeneration) return;
     if (slug === 'heart' || Store.touchBySlug(slug)?.type === 'heart') {
-      const result = await Store.scanHeart();
+      const method = pendingHeartMethod;
+      pendingHeartMethod = null;
+      const result = await Store.scanHeart(method);
       if (gen !== viewGeneration) return;
       const station = Store.touchBySlug(slug);
       if (station) {
@@ -2415,6 +2417,74 @@ async function submitKeepers(form) {
 }
 
 let throneRevealPlayed = false;
+/* How the guest reached the Throne page: 'qr' (in-app scan), 'skip'
+   (skipped the final scan), or null (link / phone camera). Reported to the
+   server for analytics only; it never changes the reward. */
+let pendingHeartMethod = null;
+
+function isHeartSlug(slug) {
+  return slug === 'heart' || Store.touchBySlug(slug)?.type === 'heart';
+}
+
+function throneScanWanted() {
+  const session = Store.state.session;
+  return Boolean(Store.hasLiveSession() && session?.realmsComplete && !session?.winterKeeper);
+}
+
+function releaseScannerChrome() {
+  document.body.classList.remove('scanner-open');
+  if (!currentPanel
+    && !document.body.classList.contains('map-modal-open')
+    && !document.body.classList.contains('award-open')
+    && !document.body.classList.contains('finale-open')) {
+    setChromeInert(false);
+  }
+}
+
+/* All five elements awake: tapping the Throne in My Journey opens a scanner
+   that asks for the Throne's QR code, with a small skip for guests who can't. */
+function openThroneScanner() {
+  rememberModalTrigger();
+  document.body.classList.add('scanner-open');
+  setChromeInert(true);
+  const arrive = (method) => {
+    releaseScannerChrome();
+    modalTrigger = null;
+    closePanels();
+    closeGuide();
+    pendingHeartMethod = method;
+    goStation('heart');
+  };
+  let checking = false;
+  Scanner.open(async (payload) => {
+    if (checking) return;
+    let isThrone = payload.kind === 'station' && isHeartSlug(payload.slug);
+    // Printed short codes (and /s/CODE signs) point at a map POI tied to the Throne.
+    if (!isThrone && payload.kind === 'amenity') {
+      checking = true;
+      try {
+        const result = await Store.scan(payload.code);
+        const touch = result?.poi ? Store.touchForPoi(result.poi.id) : null;
+        isThrone = Boolean(touch && (touch.type === 'heart' || isHeartSlug(touch.slug)));
+      } catch { /* offline: fall through to the hint */ }
+      checking = false;
+      if (!Scanner.isOpen()) return;
+    }
+    if (!isThrone) {
+      Scanner.hint('That’s not the Throne’s code. Look for the code on the Winter Keeper Throne.');
+      return;
+    }
+    Scanner.close();
+    arrive('qr');
+  }, {
+    mode: 'throne',
+    onSkip: () => arrive('skip'),
+    onDismiss: () => {
+      releaseScannerChrome();
+      restoreModalTrigger();
+    },
+  });
+}
 
 function openFinaleOverlay() {
   rememberModalTrigger();
@@ -4229,6 +4299,7 @@ async function handleCode(raw) {
       toast(t('That code is for {venue}, not this park.', { venue: payload.venue.toUpperCase() }));
       return;
     }
+    if (isHeartSlug(payload.slug)) pendingHeartMethod = 'qr';
     goStation(payload.slug);
     return;
   }
@@ -4541,6 +4612,10 @@ function wire() {
       return;
     }
     const go = event.target.closest('[data-go-station]');
+    if (go && go.dataset.kind === 'heart' && isHeartSlug(go.dataset.goStation) && throneScanWanted()) {
+      openThroneScanner();
+      return;
+    }
     if (go) {
       closePanels();
       closeGuide();
@@ -4853,7 +4928,7 @@ function wire() {
     }
     if (event.key !== 'Escape') return;
     if (Scanner.isOpen()) {
-      Scanner.close();
+      Scanner.dismiss();
       document.body.classList.remove('scanner-open');
       if (!currentPanel
         && !document.body.classList.contains('map-modal-open')

@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400..700&family=Nunito:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=119">
+<link rel="stylesheet" href="/app.css?v=120">
 </head>
 <body class="quest">
 
@@ -267,6 +267,11 @@
   <video id="scannerVideo" playsinline muted></video>
   <canvas id="scannerCanvas" hidden></canvas>
   <div class="scanner__veil"></div>
+  <div class="scanner__throne" id="scannerThrone" hidden>
+    <img class="scanner__throneSeal" src="/assets/art/seal-throne.png" alt="">
+    <p class="scanner__throneKicker" data-i18n="Final scan">Final scan</p>
+    <h2 class="scanner__throneTitle" data-i18n="Scan the Winter Keeper Throne">Scan the Winter Keeper Throne</h2>
+  </div>
   <div class="scanner__frame" aria-hidden="true">
     <span></span><span></span><span></span><span></span>
     <i class="scanner__sweep"></i>
@@ -280,6 +285,7 @@
       <button id="manualSubmit" type="button" data-i18n="Go">Go</button>
     </div>
   </div>
+  <button class="scanner__skip" id="scannerSkip" type="button" hidden data-i18n="Can’t scan the Throne? Skip and finish">Can’t scan the Throne? Skip and finish</button>
   <button class="scanner__close" id="scannerClose" type="button" aria-label="Close scanner" data-i18n-aria="Close scanner">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
@@ -338,13 +344,13 @@
 
 <script src="/vendor/leaflet.js"></script>
 <script src="/js/guest-support.js?v=1"></script>
-<script src="/js/api.js?v=25"></script>
+<script src="/js/api.js?v=26"></script>
 <script src="/js/map-motion.js?v=3"></script>
 <script src="/js/award-fx.js?v=1"></script>
 <script src="/js/map.js?v=35"></script>
-<script src="/js/scanner.js?v=20"></script>
+<script src="/js/scanner.js?v=21"></script>
 <script src="/js/wind-wisps.js?v=9"></script>
-<script src="/js/i18n.js?v=2"></script>
-<script src="/js/app.js?v=133"></script>
+<script src="/js/i18n.js?v=3"></script>
+<script src="/js/app.js?v=134"></script>
 </body>
 </html>

@@ -16,6 +16,8 @@ const Scanner = (() => {
     canvas: document.getElementById('scannerCanvas'),
     hint: document.getElementById('scannerHint'),
     close: document.getElementById('scannerClose'),
+    skip: document.getElementById('scannerSkip'),
+    throne: document.getElementById('scannerThrone'),
     input: document.getElementById('manualCode'),
     submit: document.getElementById('manualSubmit'),
   };
@@ -25,6 +27,9 @@ const Scanner = (() => {
   let decoding = false;
   let libraryPromise = null;
   let onCode = () => {};
+  let onSkip = null;
+  let onDismiss = null;
+  let mode = 'normal';
   let lastCode = null;
   let lastCodeAt = 0;
   let openGeneration = 0;
@@ -74,12 +79,35 @@ const Scanner = (() => {
     if (el.video) el.video.srcObject = null;
   }
 
-  async function open(handler) {
+  function readyHint() {
+    return mode === 'throne'
+      ? 'Point your camera at the code on the Winter Keeper Throne'
+      : 'Point your camera at a station or map code';
+  }
+
+  function applyMode() {
+    el.root.dataset.mode = mode;
+    if (el.throne) el.throne.hidden = mode !== 'throne';
+    if (el.skip) el.skip.hidden = !(mode === 'throne' && onSkip);
+    el.root.setAttribute('aria-label', say(mode === 'throne' ? 'Scan the Winter Keeper Throne' : 'Scan a code'));
+  }
+
+  /* opts.mode: 'throne' shows the final-scan header and a skip button.
+     opts.onSkip: called (after closing) when the guest skips the scan.
+     opts.onDismiss: called when the guest closes without a code. */
+  async function open(handler, opts = {}) {
     if (opening || isOpen()) {
       // Overlapping open: keep the existing attempt, just refresh the handler.
       onCode = handler || onCode;
       return;
     }
+    mode = opts.mode === 'throne' ? 'throne' : 'normal';
+    onSkip = typeof opts.onSkip === 'function' ? opts.onSkip : null;
+    onDismiss = typeof opts.onDismiss === 'function' ? opts.onDismiss : null;
+    applyMode();
+    setHint(mode === 'throne'
+      ? 'Find the Winter Keeper Throne and scan its code to finish your quest.'
+      : 'Point your camera at a code on the trail');
 
     const generation = ++openGeneration;
     opening = true;
@@ -123,7 +151,7 @@ const Scanner = (() => {
         stopTracks();
         return;
       }
-      setHint('Point your camera at a station or map code');
+      setHint(readyHint());
       decoding = true;
       tick(jsqr, generation);
     } catch (err) {
@@ -216,7 +244,20 @@ const Scanner = (() => {
     onCode(payload);
   }
 
-  el.close?.addEventListener('click', close);
+  el.close?.addEventListener('click', () => {
+    const dismiss = onDismiss;
+    onDismiss = null;
+    onSkip = null;
+    close();
+    dismiss?.();
+  });
+  el.skip?.addEventListener('click', () => {
+    const skip = onSkip;
+    onDismiss = null;
+    onSkip = null;
+    close();
+    skip?.();
+  });
   el.submit?.addEventListener('click', submitManual);
   el.input?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') submitManual();
@@ -231,6 +272,15 @@ const Scanner = (() => {
 
   return {
     open, close, isOpen, buzz, parsePayload,
+    mode: () => mode,
+    hint: setHint,
+    dismiss() {
+      const dismiss = onDismiss;
+      onDismiss = null;
+      onSkip = null;
+      close();
+      dismiss?.();
+    },
     syncHint() { if (el.hint) el.hint.textContent = say(hintKey); },
   };
 })();

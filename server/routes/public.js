@@ -550,9 +550,10 @@ router.post('/quest/heart', async (req, res) => {
   const remaining = quest.remainingRealms(pack.realms);
   const ready = remaining.length === 0;
   const updated = await quest.markHeartScan(pack.row);
+  const method = ['qr', 'skip'].includes(req.body?.method) ? req.body.method : 'link';
   await quest.track(updated, 'heart_scan', {
     station: 'heart',
-    payload: { complete: ready, remaining },
+    payload: { complete: ready, remaining, method },
   }, req);
 
   res.json({
