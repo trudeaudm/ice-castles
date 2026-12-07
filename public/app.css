@@ -1386,13 +1386,13 @@ body.landing-open .station { visibility: hidden; }
   border: 1px solid rgba(180, 140, 255, 0.85);
   background: rgba(140, 110, 255, 0.08);
 }
-/* Welcome card: covers the hero from just above the Guardian faces down to
-   the bottom, so it carries its own logo and faces. --lead-top is set from
-   the faces' measured position; the fallback keeps it sensible before that. */
+/* Welcome card: covers the hero from just below the park name down to the
+   bottom, so it carries its own logo and faces. --lead-top is set from the
+   park name's measured position; the fallback keeps it sensible before that. */
 .landing__lead {
   position: absolute;
   z-index: 6;
-  top: var(--lead-top, 38%);
+  top: var(--lead-top, 60px);
   left: max(12px, env(safe-area-inset-left, 0px));
   right: max(12px, env(safe-area-inset-right, 0px));
   bottom: calc(12px + var(--safe-b));
@@ -1501,6 +1501,15 @@ body.landing-open .station { visibility: hidden; }
   pointer-events: none;
 }
 .landing__lead[hidden] { display: none !important; }
+/* While the card is up, nothing peeks out below it on short screens. */
+.landing__party,
+.landing__partyHint,
+.landing__begin,
+.landing__foot { transition: opacity 260ms ease; }
+.landing.is-lead-up .landing__party,
+.landing.is-lead-up .landing__partyHint,
+.landing.is-lead-up .landing__begin,
+.landing.is-lead-up .landing__foot { opacity: 0; visibility: hidden; }
 .landing__leadOk {
   flex: none;
   min-height: 44px;
