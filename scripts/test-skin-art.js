@@ -388,6 +388,16 @@ sound(paint(bogus, SKIN), 'unknown looks');
 // The server keeps a hut's look when the drawing is saved, and nothing else by that name.
 process.env.DATA_DIR = process.env.DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'ic-skin-'));
 const { normalizeDocument } = require('../server/parkMap');
+{
+  const kept = normalizeDocument({ width: 800, height: 600, features: [], crossings: [
+    { wall: 'cw', path: 'cp', x: 400.04, y: 300, mode: 'under' },
+    { wall: 'cw', path: 'cp', x: 10, y: 10, mode: 'sideways' },
+    { wall: '<b>', path: 'cp', x: 1, y: 1, mode: 'over' },
+    { wall: 'cw', path: 'cp', x: 'a', y: 1, mode: 'over' },
+  ] });
+  assert.deepStrictEqual(kept.crossings, [{ wall: 'cw', path: 'cp', x: 400, y: 300, mode: 'under' }, { wall: 'b', path: 'cp', x: 1, y: 1, mode: 'over' }], 'the server keeps crossings, cleaned');
+  assert.ok(!('crossings' in normalizeDocument({ width: 800, height: 600, features: [] })), 'and adds none to a drawing without any');
+}
 const saved = normalizeDocument({
   width: 900,
   height: 700,
@@ -535,6 +545,32 @@ LOOKS.forEach((look) => {
   const built = { pieces: Object.values(pieces) };
   art.cutThrough(built, walkway, env);
   assert.deepStrictEqual(built.pieces, [pieces.shortInFront, pieces.behind, pieces.aside, pieces.arch], 'wall and tower ice on the walkway, or tall enough in front to hide it, gives way; an arch keeps every piece');
+
+  // Where a path crosses a castle wall it goes under, through a snow tunnel, unless it is set to go over.
+  const crossWall = { id: 'cw', type: 'path', style: 'wall', width: 14, points: [{ x: 100, y: 300 }, { x: 700, y: 300 }] };
+  const crossPath = { id: 'cp', type: 'path', style: 'snow', width: 10, points: [{ x: 400, y: 100 }, { x: 400, y: 500 }] };
+  const crossDoc = (extra = {}) => ({ width: 800, height: 600, features: [crossWall, crossPath], ...extra });
+  const crossed = art.crossings(crossDoc());
+  assert.strictEqual(crossed.length, 1, 'the crossing is found');
+  assert.ok(crossed[0].mode === 'under' && !crossed[0].chosen && Math.abs(crossed[0].x - 400) < 0.1 && Math.abs(crossed[0].along - 300) < 0.1, 'a path goes under a wall unless set otherwise');
+  const tunnelled = paintFor(crossDoc(), SKIN, kit);
+  assert.strictEqual(count(tunnelled.scene, 'url(#skMouth'), 1, 'going under, it has a tunnel through the wall');
+  const overDoc = crossDoc({ crossings: [{ wall: 'cw', path: 'cp', x: 401, y: 299, mode: 'over' }] });
+  assert.strictEqual(art.crossings(overDoc)[0].mode, 'over', 'the choice made in the Draw tab is kept');
+  const overPaint = paintFor(overDoc, SKIN, kit);
+  assert.strictEqual(count(overPaint.scene, 'url(#skMouth'), 0, 'going over, it has no tunnel');
+  assert.ok(overPaint.scene.length < paintFor({ width: 800, height: 600, features: [crossWall] }, SKIN, kit).scene.length, 'and the wall gives way where it crosses');
+  // A walkway along the top of a wall is up on it: it leaves the wall standing, and its walkers walk the top.
+  const topWalk = { id: 'tw', type: 'path', style: 'walkway', width: 12, points: [{ x: 150, y: 300 }, { x: 650, y: 300 }] };
+  const ridge = paintFor({ width: 800, height: 600, features: [crossWall, topWalk] }, SKIN, moving);
+  assert.strictEqual(art.crossings({ features: [crossWall, topWalk] }).length, 0, 'running along a wall is not crossing it');
+  const walkers = ridge.motion.items.filter((q) => q.k === 'walk');
+  assert.ok(walkers.length >= 2 && walkers.every((q) => q.pts.some(([, y]) => y < 290)), 'people walk along the top of the wall');
+  // A slide is laid down after the wall it goes over, and before one it goes under.
+  const slide = { id: 'sl', type: 'path', style: 'slide', width: 12, points: [{ x: 400, y: 150 }, { x: 405, y: 420 }] };
+  assert.strictEqual(art.crossings({ features: [crossWall, slide] })[0].mode, 'over', 'a slide goes over a wall unless set otherwise');
+  const slideUnder = paintFor({ width: 800, height: 600, features: [crossWall, slide], crossings: [{ wall: 'cw', path: 'sl', x: 402, y: 300, mode: 'under' }] }, SKIN, kit);
+  assert.strictEqual(count(slideUnder.scene, 'url(#skMouth'), 1, 'a slide going under a wall goes through a tunnel');
   // A walkway has no hard outline: it is feathered into the snow.
   const soft = paintFor({ width: 800, height: 600, features: [walkway] }, SKIN, moving).scene;
   assert.ok(/filter="url\(#skArtSoft\)"/.test(soft) && !/castInk|stroke="#[0-9a-f]{6}" stroke-width="[\d.]+" stroke-linejoin="round" opacity="1"/.test(soft.slice(0, 600)), 'the walkway is feathered, with no outline');

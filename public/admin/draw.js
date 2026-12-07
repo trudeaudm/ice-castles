@@ -204,7 +204,7 @@ const ParkDraw = (() => {
 
   const HINTS = {
     pan: 'Drag to move around. Scroll to zoom.',
-    select: 'Click a path or stamp, then drag it. Delete removes it.',
+    select: 'Click a path or stamp, then drag it. Delete removes it. Where a path or slide crosses a castle wall, click the round mark to send it under the wall through a snow tunnel, or over the top.',
     points: 'Drag a point to move it. Click a point, then Delete to remove it. Drag the line to move the whole path.',
     wallOpen: 'Drag a point to move it. Click a point, then Delete to remove it. Click the wall again to open or close a tunnel.',
     path: 'Click to add points. Double-click or Finish path when the line is done.',
@@ -368,8 +368,16 @@ const ParkDraw = (() => {
     deps.flashSaved?.('Saved');
   }
 
+  // Crossing marks are drawn to suit the zoom, so once a zoom settles they are drawn again.
+  let markZoom = null;
+  let markTimer = 0;
   function applyView() {
     viewport.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+    clearTimeout(markTimer);
+    markTimer = setTimeout(() => {
+      if (!doc || markZoom === null || Math.abs(view.z / markZoom - 1) < 0.15) return;
+      render();
+    }, 160);
   }
 
   function fit() {
@@ -825,6 +833,59 @@ const ParkDraw = (() => {
    * its first two points, marked with a bar across the gap and an arrow inward.
    * It is a guide for whoever is drawing, so it never goes into a published picture.
    */
+  /* Where paths and slides cross castle walls, and which way each goes. */
+  function crossingsOf(drawing) {
+    const art = typeof ParkSkinArt !== 'undefined' ? ParkSkinArt : window.ParkSkinArt;
+    try {
+      return art?.crossings ? art.crossings(drawing) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * A round mark on each crossing, for whoever is drawing: blue with an arch
+   * where the path goes under the wall through a tunnel, gold with a bar where
+   * it goes over. A ring marks one nobody has chosen yet.
+   */
+  function crossingMarks(drawing) {
+    const z = Math.max(view.z, 0.05);
+    markZoom = null;
+    const r = 9 / z;
+    return crossingsOf(drawing).map((c) => {
+      const under = c.mode === 'under';
+      const icon = under
+        ? `<path d="M${r1(c.x - r * 0.5)} ${r1(c.y + r * 0.45)}V${r1(c.y)}A${r1(r * 0.5)} ${r1(r * 0.5)} 0 0 1 ${r1(c.x + r * 0.5)} ${r1(c.y)}V${r1(c.y + r * 0.45)}" fill="none" stroke="#ffffff" stroke-width="${r1(2 / z)}" stroke-linecap="round"/>`
+        : `<path d="M${r1(c.x - r * 0.55)} ${r1(c.y)}H${r1(c.x + r * 0.55)}" stroke="#16324c" stroke-width="${r1(2.6 / z)}" stroke-linecap="round"/>`;
+      const ring = c.chosen ? '' : `<circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="${r1(r + 3 / z)}" fill="none" stroke="#ffffff" stroke-width="${r1(1.2 / z)}" stroke-dasharray="${r1(3 / z)} ${r1(2 / z)}"/>`;
+      markZoom = z;
+      return `<g class="drawCrossing">${ring}<circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="${r1(r)}" fill="${under ? '#2f6fa8' : '#ffd24a'}" stroke="#16324c" stroke-width="${r1(1.6 / z)}"/>${icon}</g>`;
+    }).join('');
+  }
+
+  /** The crossing mark under a point, if there is one. */
+  function crossingAt(x, y, reach) {
+    let best = null;
+    crossingsOf(doc).forEach((c) => {
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d <= reach && (!best || d < best.d)) best = { ...c, d };
+    });
+    return best;
+  }
+
+  /** Sends a path or slide under a wall where it was going over, or over where it was going under. */
+  function flipCrossing(c) {
+    const mode = c.mode === 'under' ? 'over' : 'under';
+    edit(() => {
+      const kept = (Array.isArray(doc.crossings) ? doc.crossings : [])
+        .filter((q) => !(q.wall === c.wall.id && q.path === c.path.id && Math.hypot(q.x - c.x, q.y - c.y) < 30));
+      kept.push({ wall: c.wall.id, path: c.path.id, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, mode });
+      doc.crossings = kept;
+    });
+    const what = c.path.style === 'slide' ? 'The slide' : 'The path';
+    deps?.toast?.(mode === 'under' ? `${what} goes under the wall, through a snow tunnel.` : `${what} goes over the wall.`);
+  }
+
   function wayIn(feature) {
     if (feature?.type !== 'path' || feature.style !== 'parking' || pathLook(feature)[0] !== 'sleighs' || feature.points.length < 2) return '';
     const [a, b] = feature.points;
@@ -1028,9 +1089,17 @@ const ParkDraw = (() => {
   }
 
   function sceneMarkup(drawing, { reference = false, editor = false } = {}) {
-    const paint = (feature) => featureMarkup(feature, editor && feature.id === selectedId);
+    // A wall shows a tunnel wherever something goes under it.
+    const tunnelled = new Map();
+    crossingsOf(drawing).forEach((c) => {
+      if (c.mode !== 'under') return;
+      const list = tunnelled.get(c.wall.id) || [...(c.wall.tunnels || [])];
+      if (!list.some((d) => Math.abs(d - c.along) < 14)) list.push(Math.round(c.along * 10) / 10);
+      tunnelled.set(c.wall.id, list);
+    });
+    const paint = (feature) => featureMarkup(tunnelled.has(feature.id) ? { ...feature, tunnels: tunnelled.get(feature.id) } : feature, editor && feature.id === selectedId);
     // Guides for whoever is drawing lie over everything, and stay out of a published picture.
-    const guides = editor ? drawing.features.map(wayIn).join('') : '';
+    const guides = editor ? `${drawing.features.map(wayIn).join('')}${crossingMarks(drawing)}` : '';
     const grounds = drawing.features.filter(isGround).map(paint).join('');
     const features = drawing.features.filter((feature) => !isGround(feature)).map(paint).join('');
     let draftMarkup = '';
@@ -1867,6 +1936,13 @@ const ParkDraw = (() => {
       updateChrome();
       return;
     }
+    // A crossing mark sends its path under the wall or over it.
+    const crossing = crossingAt(world.x, world.y, (touch ? 20 : 12) / Math.max(view.z, 0.05));
+    if (crossing) {
+      if (touch) pointer = { ...tapping('crossing'), crossing };
+      else flipCrossing(crossing);
+      return;
+    }
     const hit = hitFeature(world.x, world.y);
     const selected = selectedFeature();
     if (selected?.type === 'path') {
@@ -1930,6 +2006,10 @@ const ParkDraw = (() => {
 
   /** A finger lifted without moving: do what the tool does with a tap. */
   function landTap(tap) {
+    if (tap.act === 'crossing') {
+      flipCrossing(tap.crossing);
+      return;
+    }
     if (tap.act === 'stamp') {
       placeStamp(tap.x0, tap.y0);
       return;

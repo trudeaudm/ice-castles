@@ -786,7 +786,11 @@ const ParkSkinArt = (() => {
     const glow = [];
     drawing.features.forEach((f) => {
       if (f.type === 'path' && f.style === 'wall') {
-        const made = wallPieces(f, env);
+        // Something going under the wall goes through a tunnel there.
+        const under = (env.crossings || []).filter((c) => c.wall === f && c.mode === 'under')
+          .map((c) => Math.round(c.along * 10) / 10)
+          .filter((d) => !(f.tunnels || []).some((t) => Math.abs(t - d) < 14));
+        const made = wallPieces(under.length ? { ...f, tunnels: [...(f.tunnels || []), ...under] } : f, env);
         if (!made.length) return;
         // A walkway may cut through a wall or a tower. Arches and the rest are built round their paths already.
         made.forEach((p) => { p.cuttable = true; });
@@ -813,6 +817,108 @@ const ParkSkinArt = (() => {
     return { pieces, shade, glow };
   }
 
+  /* ------------------------------- crossings ------------------------------ */
+
+  // Kinds of path that can cross a castle wall, going over it or under it.
+  const CROSSERS = new Set(['snow', 'walkway', 'sleighway', 'boardwalk', 'slide']);
+
+  function segCross(a, b, c, d) {
+    const rx = b.x - a.x;
+    const ry = b.y - a.y;
+    const sx = d.x - c.x;
+    const sy = d.y - c.y;
+    const den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
+    const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
+    if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+    return { t, u, x: a.x + rx * t, y: a.y + ry * t };
+  }
+
+  /**
+   * Every place a path, walkway, sleigh trail, boardwalk or slide crosses a
+   * castle wall, and which of them is on top there. The drawing keeps the
+   * choices made in the Draw tab. A crossing nobody has chosen for goes the
+   * usual way: a walkway or a slide over the wall, anything else under it,
+   * through a snow tunnel. A walkway running along a wall is up on the wall,
+   * so it crosses nothing there.
+   */
+  function crossings(drawing) {
+    const lines = (drawing.features || []).filter((f) => f.type === 'path' && Array.isArray(f.points) && f.points.length >= 2);
+    const walls = lines.filter((f) => f.style === 'wall');
+    const paths = lines.filter((f) => CROSSERS.has(f.style));
+    const saved = Array.isArray(drawing.crossings) ? drawing.crossings : [];
+    const out = [];
+    walls.forEach((wall) => {
+      paths.forEach((path) => {
+        let along = 0;
+        for (let i = 1; i < wall.points.length; i += 1) {
+          const a = wall.points[i - 1];
+          const b = wall.points[i];
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          for (let j = 1; j < path.points.length; j += 1) {
+            const c = path.points[j - 1];
+            const d = path.points[j];
+            const hit = segCross(a, b, c, d);
+            if (!hit) continue;
+            const plen = Math.hypot(d.x - c.x, d.y - c.y) || 1;
+            const cos = Math.abs(((b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y)) / ((len || 1) * plen));
+            if (path.style === 'walkway' && cos > 0.8) continue;
+            if (out.some((q) => q.wall === wall && q.path === path && Math.hypot(q.x - hit.x, q.y - hit.y) < 6)) continue;
+            const kept = saved.find((q) => q && q.wall === wall.id && q.path === path.id && Math.hypot(q.x - hit.x, q.y - hit.y) < 30);
+            const mode = kept && (kept.mode === 'under' || kept.mode === 'over')
+              ? kept.mode
+              : path.style === 'walkway' || path.style === 'slide' ? 'over' : 'under';
+            out.push({ wall, path, x: hit.x, y: hit.y, along: along + len * hit.t, dir: { x: (d.x - c.x) / plen, y: (d.y - c.y) / plen }, mode, chosen: Boolean(kept) });
+          }
+          along += len;
+        }
+      });
+    });
+    return out;
+  }
+
+  /** How high the castle wall stands under a spot on a walkway that runs along it, or 0. */
+  function wallTop(env, at) {
+    let top = { tall: 0, half: 0 };
+    (env.wallTops || []).forEach((seg) => {
+      if (env.geo.distToSeg(at.x, at.y, seg.a, seg.b) > seg.half * 0.9 + 1) return;
+      const cos = Math.abs(at.tx * seg.dx + at.ty * seg.dy);
+      if (cos > 0.8 && seg.tall > top.tall) top = { tall: seg.tall, half: seg.half };
+    });
+    return top;
+  }
+
+  /**
+   * How high each spot on a walkway is lifted: up on a wall where it runs
+   * along one, and on a ramp a stride either side where it climbs on and off.
+   */
+  function walkwayLifts(samples, env) {
+    const raw = samples.map((at) => wallTop(env, at));
+    if (!raw.some((q) => q.tall > 0)) return null;
+    const RAMP = 28;
+    return samples.map((at, i) => {
+      let best = { tall: 0, half: 0 };
+      for (let j = Math.max(0, i - 6); j <= Math.min(samples.length - 1, i + 6); j += 1) {
+        if (!raw[j].tall) continue;
+        const up = raw[j].tall * clamp(1 - Math.abs(samples[j].d - at.d) / RAMP, 0, 1);
+        if (up > best.tall) best = { tall: up, half: raw[j].half };
+      }
+      return best;
+    });
+  }
+
+  /**
+   * Opens a wall where a path crosses over it: the pieces of the wall standing
+   * on the path, or tall enough in front to hide it, give way.
+   */
+  function cutAt(built, crossing, env) {
+    const reach = wallHalf(Math.max(4, crossing.wall.width)) * 1.6 + 6;
+    const { x, y, dir } = crossing;
+    const piece = { width: crossing.path.width, points: [{ x: x - dir.x * reach, y: y - dir.y * reach }, { x: x + dir.x * reach, y: y + dir.y * reach }] };
+    cutThrough(built, piece, env);
+  }
+
   /**
    * Opens the castle where a walkway runs: every piece of its walls and
    * towers standing on it, or rising up in front of it, is taken away, so the
@@ -822,7 +928,12 @@ const ParkSkinArt = (() => {
   function cutThrough(built, feature, env) {
     const half = Math.max(3, feature.width * env.s.trailScale) / 2 + 2;
     const points = env.geo.roundCorners(feature.points, 18 + env.s.smooth * 70);
-    const { samples } = resample(points, 4);
+    const all = resample(points, 4).samples;
+    // Where it runs up on a wall, or dips under one through a tunnel, it leaves the wall standing.
+    const tunnels = (env.crossings || []).filter((c) => c.path === feature && c.mode === 'under');
+    const samples = all.filter((q) => (!feature.id || !wallTop(env, q).tall)
+      // Near a tunnel the wall stands over the path, from its foot right up to its top.
+      && !tunnels.some((c) => Math.hypot(q.x - c.x, q.y - c.y) < wallHalf(Math.max(4, c.wall.width)) * 2.4 + wallHeight(Math.max(4, c.wall.width), env.s) + 14));
     // A piece goes if the walkway runs anywhere over it, from its foot to its top: a tall
     // piece standing in front of the walkway would hide it just as much as one on it.
     built.pieces = built.pieces.filter((p) => {
@@ -2119,6 +2230,10 @@ const ParkSkinArt = (() => {
     const { samples, total } = resample(points, 6);
     if (total < 4 || samples.length < 2) return;
     const walkway = kind === 'walkway';
+    // A walkway that runs along a castle wall is up on top of it.
+    const lifts = walkway ? walkwayLifts(samples, env) : null;
+    const upAt = (i) => (lifts ? lifts[i].tall : 0);
+    const onGround = (i) => upAt(i) < 0.5;
     if (kind === 'sleigh' && total > 60) {
       // Horse-drawn sleighs out on the trail, there and back, each a little to its own side.
       const go = moving(id, 23);
@@ -2140,7 +2255,7 @@ const ParkSkinArt = (() => {
         const off = (go() - 0.5) * w * 0.4;
         const span = Math.min(total, (walkway ? 180 : 160) + go() * (walkway ? 360 : 260));
         const start = go() * (total - span);
-        const pts = samples.filter((q) => q.d >= start && q.d <= start + span).map((q) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 1 }));
+        const pts = samples.map((q, i) => [q, i]).filter(([q]) => q.d >= start && q.d <= start + span).map(([q, i]) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 1 - upAt(i) }));
         if (pts.length < 3) continue;
         out.motion.push({ k: 'walk', pts: track(pts, 14), loop: 0, dur: round1(span / 9), at: round1(go()), ...person(go) });
       }
@@ -2164,9 +2279,53 @@ const ParkSkinArt = (() => {
     if (s.shadows > 0 && !walkway) out.shade.push(`<path d="${outer.d}" opacity="${r2(0.3 + s.shadows * 0.35)}" transform="translate(1.5 2.5)"/>`);
     if (walkway) {
       // No outline: a feathered band of packed snow, lighter down the middle where it is most trodden.
-      flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(Math.max(4, w * 0.4))}" stroke-linejoin="round" filter="url(#skArtSoft)" opacity="0.75"/>`);
-      flat.push(`<path d="${outer.d}" fill="${tone.body}" filter="url(#skArtHush)"/>`);
-      flat.push(`<path d="${inner.d}" fill="${tone.light}" filter="url(#skArtSoft)" opacity="0.8"/>`);
+      // Only the stretches on the ground: a stretch up on a wall is painted with the castle, below.
+      const runs = [];
+      let run = [];
+      samples.forEach((at, i) => {
+        if (onGround(i)) run.push(at);
+        else {
+          if (run.length > 1) runs.push(run);
+          run = [];
+        }
+      });
+      if (run.length > 1) runs.push(run);
+      runs.forEach((part) => {
+        const o1 = part.length === samples.length ? outer : ribbon(part, w / 2, id, wander);
+        const o2 = part.length === samples.length ? inner : ribbon(part, w / 2, id + 40, wander * 1.6, 0.5);
+        flat.push(`<path d="${o1.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(Math.max(4, w * 0.4))}" stroke-linejoin="round" filter="url(#skArtSoft)" opacity="0.75"/>`);
+        flat.push(`<path d="${o1.d}" fill="${tone.body}" filter="url(#skArtHush)"/>`);
+        flat.push(`<path d="${o2.d}" fill="${tone.light}" filter="url(#skArtSoft)" opacity="0.8"/>`);
+      });
+      if (lifts) {
+        // Up on the wall it is laid in short lengths, each standing with the ice around it,
+        // so it lies on the wall's top and the nearer ice still stands in front of it.
+        for (let i = 0; i < samples.length - 1; ) {
+          if (onGround(i) && onGround(i + 1)) {
+            i += 1;
+            continue;
+          }
+          const from = i;
+          const to = Math.min(samples.length - 1, i + 4);
+          const L = [];
+          const R = [];
+          const mid = [];
+          let front = -Infinity;
+          for (let k = from; k <= to; k += 1) {
+            const up = upAt(k);
+            L.push({ x: outer.left[k].x, y: outer.left[k].y - up });
+            R.push({ x: outer.right[k].x, y: outer.right[k].y - up });
+            mid.push({ x: samples[k].x, y: samples[k].y - up });
+            front = Math.max(front, samples[k].y + lifts[k].half + 2);
+          }
+          const line = (pts) => pts.map((q, n) => `${n ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
+          const body = `<path d="${line(L)}${line(R.slice().reverse()).replace('M', 'L')}Z" fill="${tone.body}"/>
+            <path d="${line(L)}${line(R)}" fill="none" stroke="${tone.edge}" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>
+            <path d="${line(mid)}" fill="none" stroke="${tone.light}" stroke-width="${r1(w * 0.42)}" stroke-linecap="round" opacity="0.85"/>`;
+          out.posts.push({ type: 'prop', x: samples[from].x, y: front, w, h: 2, lift: 0, body });
+          i = to;
+        }
+      }
     } else {
       flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(trodden ? 1.6 : Math.max(1.4, o * 0.75))}" stroke-linejoin="round" opacity="${trodden ? 0.6 : 1}"/>`);
       flat.push(`<path d="${outer.d}" fill="${tone.body}"/>`);
@@ -2177,6 +2336,7 @@ const ParkSkinArt = (() => {
     let marks = '';
     for (let i = 1; i < samples.length - 1; i += 1) {
       if (rand() > 0.55) continue;
+      if (!onGround(i)) continue;
       const at = samples[i];
       const off = (rand() - 0.5) * w * 0.62;
       const len = 1.6 + rand() * 3.6;
@@ -2190,7 +2350,9 @@ const ParkSkinArt = (() => {
       let prints = '';
       let foot = 1;
       for (let d = 6; d < total - 4; d += 7) {
-        const at = samples[Math.min(samples.length - 1, Math.round((d / total) * (samples.length - 1)))];
+        const k = Math.min(samples.length - 1, Math.round((d / total) * (samples.length - 1)));
+        const at = samples[k];
+        if (!onGround(k)) continue;
         const x = at.x + at.nx * foot * 1.6;
         const y = at.y + at.ny * foot * 1.6;
         const turn = (Math.atan2(at.ty, at.tx) * 180) / Math.PI;
@@ -2205,7 +2367,7 @@ const ParkSkinArt = (() => {
     let next = 20 + rand() * 60;
     let side = rand() < 0.5 ? 1 : -1;
     samples.forEach((at, i) => {
-      if (at.d < next) return;
+      if (at.d < next || !onGround(i)) return;
       next = at.d + 30 + rand() * 120;
       side = rand() < 0.7 ? -side : side;
       const edge = side > 0 ? outer.left[i] : outer.right[i];
@@ -4071,6 +4233,16 @@ const ParkSkinArt = (() => {
       }
       let front = -Infinity;
       for (let i = from; i <= to; i += 1) front = Math.max(front, samples[i].y + Math.abs(samples[i].ny) * (w / 2));
+      // Where it crosses a castle wall, it is laid down before the wall if it goes under (through a tunnel),
+      // after it if it goes over.
+      (env.crossings || []).forEach((c) => {
+        if (c.path !== feature) return;
+        const half = wallHalf(Math.max(4, c.wall.width));
+        let near = false;
+        for (let i = from; i <= to; i += 1) if (Math.hypot(samples[i].x - c.x, samples[i].y - c.y) < w / 2 + half * 1.6 + 4) near = true;
+        if (!near) return;
+        front = c.mode === 'under' ? Math.min(front, c.y - half * 1.2 - 2) : Math.max(front, c.y + half * 1.2 + 3);
+      });
       const mid = samples[Math.floor((from + to) / 2)];
       out.inks.push({ d: ink.join(''), w });
       out.posts.push({ type: 'slide', x: mid.x, y: front, w, h: lift(from), body: parts.join('') });
@@ -4853,6 +5025,18 @@ const ParkSkinArt = (() => {
    */
   function paint(drawing, s, ctx, kit) {
     const env = environment(s, ctx, kit);
+    env.crossings = crossings(drawing);
+    env.wallTops = [];
+    drawing.features.forEach((f) => {
+      if (f.type !== 'path' || f.style !== 'wall' || !f.points || f.points.length < 2) return;
+      const thick = Math.max(4, f.width);
+      for (let i = 1; i < f.points.length; i += 1) {
+        const a = f.points[i - 1];
+        const b = f.points[i];
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        env.wallTops.push({ a, b, dx: (b.x - a.x) / len, dy: (b.y - a.y) / len, half: wallHalf(thick), tall: wallHeight(thick, s) });
+      }
+    });
     const block = blockers(drawing, env);
     const out = { flat: [], posts: [], pools: [], shade: [], glow: [], defs: [], ice: [], sparks: [], inks: [], motion: [] };
     // Rivers lie under every trail and bridge, whichever was drawn first. All their
@@ -4876,7 +5060,11 @@ const ParkSkinArt = (() => {
     thrones(drawing, env, out);
     iceBars(drawing, env, out);
     const built = castle(drawing, ctx, env, out.ice);
-    // Walkways cut through the castle: its ice gives way wherever one runs, and the walkway is painted over the rest.
+    // A path going over a wall opens it there. A walkway goes over wherever it crosses, unless it is marked
+    // to go under; where it runs along a wall it is up on top of it.
+    env.crossings.forEach((c) => {
+      if (c.mode === 'over' && c.path.style !== 'walkway' && c.path.style !== 'slide') cutAt(built, c, env);
+    });
     const walks = [];
     drawing.features.forEach((f) => {
       if (f.type !== 'path' || f.style !== 'walkway' || !f.points || f.points.length < 2) return;
@@ -5022,7 +5210,7 @@ const ParkSkinArt = (() => {
     return { v: 1, ink: s.outline > 0 ? s.ink : '#2c241f', outline: s.outline > 0 ? 1 : 0, items };
   }
 
-  return { paint, buildingLooks, cutThrough };
+  return { paint, buildingLooks, cutThrough, crossings };
 })();
 
 if (typeof window !== 'undefined') window.ParkSkinArt = ParkSkinArt;

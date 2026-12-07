@@ -215,7 +215,11 @@ const ParkSkin = (() => {
       if (field.section !== 'bake') look[field.key] = s[field.key];
     });
     look.seed = s.seed;
-    const text = JSON.stringify([drawing.width, drawing.height, drawing.features, look]);
+    // Which way paths cross the walls changes the picture too. (Left out when there are none,
+    // so a drawing without any keeps the signature it always had.)
+    const parts = [drawing.width, drawing.height, drawing.features, look];
+    if (Array.isArray(drawing.crossings) && drawing.crossings.length) parts.push(drawing.crossings);
+    const text = JSON.stringify(parts);
     let hash = 5381;
     for (let i = 0; i < text.length; i += 1) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
     return `s${hash.toString(36)}`;
