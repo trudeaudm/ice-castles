@@ -46,7 +46,7 @@ const ParkDraw = (() => {
     ['wagon', 'Snack wagon'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
-  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence', river: 'Ice river', arch: 'Grand arch' };
+  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', walkway: 'Snow walkway', sleighway: 'Sleigh trail', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence', river: 'Ice river', arch: 'Grand arch' };
   // Paths that come in more than one kind. The first of each is what a new one starts as.
   const PATH_LOOKS = {
     slide: [['single', 'Single lane'], ['double', 'Double lane'], ['single-covered', 'Single, covered'], ['double-covered', 'Double, covered']],
@@ -94,6 +94,8 @@ const ParkDraw = (() => {
   const SLIDE_WIDTH = 12;
   const RIVER_WIDTH = 44;
   const ARCH_WIDTH = 28;
+  const WALKWAY_WIDTH = 14;
+  const SLEIGH_WIDTH = 16;
   const ISLAND_CURVES = [
     { c: [520, 140], e: [820, 170] },
     { c: [1030, 192], e: [1220, 156] },
@@ -206,6 +208,8 @@ const ParkDraw = (() => {
     points: 'Drag a point to move it. Click a point, then Delete to remove it. Drag the line to move the whole path.',
     wallOpen: 'Drag a point to move it. Click a point, then Delete to remove it. Click the wall again to open or close a tunnel.',
     path: 'Click to add points. Double-click or Finish path when the line is done.',
+    walkway: 'Click along where guests can walk. Double-click to finish. A snow walkway is painted over everything it crosses, castle walls included, and people walk it back and forth on the guest map.',
+    sleighway: 'Click along the sleigh ride. Double-click to finish. It looks like packed snow, and horse-drawn sleighs drive it on the guest map: there and back, or round and round if it ends where it starts.',
     ground: 'Click around the snow. Double-click to close the shape. Opacity fades this base layer.',
     wall: 'Click along the wall. The pale band is the top of the ice, and the blue face hangs toward the bottom of the map. Double-click to finish.',
     tubing: 'Click at the top of the hill, then down the slope to the bottom. The arrows point downhill. Width is the whole hill from side to side. Double-click to finish.',
@@ -743,6 +747,21 @@ const ParkDraw = (() => {
         <path d="${d}" fill="none" stroke="#1c3348" stroke-width="${w + 16}" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="${d}" fill="none" stroke="#e7d3b0" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="${d}" fill="none" stroke="#8d6a4f" stroke-width="2" stroke-dasharray="10 16" stroke-linecap="butt"/>
+      </g>`;
+    }
+    if (feature.style === 'walkway') {
+      // Bright and dotted with footprints, so it stands out from the snow paths it may cross.
+      return `<g>
+        <path d="${d}" fill="none" stroke="#2f6fa8" stroke-width="${w + 6}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+        <path d="${d}" fill="none" stroke="#ffffff" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${d}" fill="none" stroke="#7fb3d9" stroke-width="2.4" stroke-dasharray="2 9" stroke-linecap="round"/>
+      </g>`;
+    }
+    if (feature.style === 'sleighway') {
+      return `<g>
+        <path d="${d}" fill="none" stroke="#3a2415" stroke-width="${w + 10}" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+        <path d="${d}" fill="none" stroke="url(#trail)" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${d}" fill="none" stroke="#b3342c" stroke-width="2.6" stroke-dasharray="8 26" stroke-linecap="round" opacity="0.7"/>
       </g>`;
     }
     if (feature.style === 'boardwalk') {
@@ -2286,12 +2305,14 @@ const ParkDraw = (() => {
       }
       // Each kind of path starts at a width that suits it, unless one was typed in.
       const width = Number($('drawPathWidth').value);
-      const stock = [WALL_WIDTH, PATH_WIDTH, TUBING_WIDTH, SLIDE_WIDTH, RIVER_WIDTH, ARCH_WIDTH].includes(width);
+      const stock = [WALL_WIDTH, PATH_WIDTH, TUBING_WIDTH, SLIDE_WIDTH, RIVER_WIDTH, ARCH_WIDTH, WALKWAY_WIDTH, SLEIGH_WIDTH].includes(width);
       if (style === 'wall') $('drawPathWidth').value = String(WALL_WIDTH);
       else if (style === 'arch') $('drawPathWidth').value = String(stock ? ARCH_WIDTH : width);
       else if (style === 'river') $('drawPathWidth').value = String(stock ? RIVER_WIDTH : width);
       else if (style === 'tubing') $('drawPathWidth').value = String(stock ? TUBING_WIDTH : Math.max(width, 24));
       else if (style === 'slide') $('drawPathWidth').value = String(stock ? SLIDE_WIDTH : width);
+      else if (style === 'walkway') $('drawPathWidth').value = String(stock ? WALKWAY_WIDTH : width);
+      else if (style === 'sleighway') $('drawPathWidth').value = String(stock ? SLEIGH_WIDTH : width);
       else if (stock) $('drawPathWidth').value = String(PATH_WIDTH);
       render();
       updateChrome();

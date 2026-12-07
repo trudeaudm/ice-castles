@@ -252,8 +252,16 @@ const MapMotion = (() => {
   /** A horse standing in harness: it nods, swishes its tail and shifts a hoof. */
   function horse(q, ctx, rand) {
     const u = Math.max(0.1, Math.min(3, num(q.u, 0.5)));
-    const coat = color(q.coat, '#7a4b2e');
-    const rug = color(q.rug, '#2f6f4f');
+    const kids = horseParts(u, color(q.coat, '#7a4b2e'), color(q.rug, '#2f6f4f'), ctx, rand, false);
+    return el('g', { transform: `translate(${P(num(q.x), num(q.y))})${num(q.left) ? ' scale(-1 1)' : ''}` }, kids);
+  }
+
+  /**
+   * A horse in harness, facing right with its hooves on 0. Standing, it nods,
+   * swishes its tail and shifts a hoof. Walking, its legs swing in step and its
+   * head bobs with them.
+   */
+  function horseParts(u, coat, rug, ctx, rand, walking) {
     const dark = mix(coat, '#150d08', 0.55);
     const ink = ctx.ink;
     const line = f1(Math.max(0.5, u * 1.1));
@@ -264,12 +272,16 @@ const MapMotion = (() => {
     const body = `M${Q(13, -30)}Q${Q(27, -35)} ${Q(42, -30)}Q${Q(46, -22)} ${Q(44, -15)}Q${Q(27, -10)} ${Q(15, -14)}Q${Q(10, -21)} ${Q(13, -30)}Z`;
     const head = `M${Q(38, -31)}L${Q(47, -44)}Q${Q(52, -50)} ${Q(57, -46)}L${Q(61, -39)}Q${Q(58, -35)} ${Q(53, -38)}L${Q(46, -24)}Z`;
     const pivot = Q(41, -27);
-    const leg = (x0, y0, x1, y1, lift) => {
+    // A walk is four beats: each diagonal pair of legs swings together, half a stride apart.
+    const stride = 0.82 + rand() * 0.12;
+    const gait = rand();
+    const leg = (x0, y0, x1, y1, lift, beat = 0) => {
       const kids = [
         el('path', { d: `M${Q(x0, y0)}L${Q(x1, y1)}`, stroke: ctx.outline ? ink : dark, 'stroke-width': f1(u * 2.6 + (ctx.outline ? Number(line) : 0)), 'stroke-linecap': 'round' }),
         el('path', { d: `M${Q(x0, y0)}L${Q(x1, y1)}`, stroke: dark, 'stroke-width': f1(u * 2.6), 'stroke-linecap': 'round' }),
       ];
-      if (lift) kids.push(turn('rotate', `0 ${Q(x0, y0)};0 ${Q(x0, y0)};-16 ${Q(x0, y0)};0 ${Q(x0, y0)};0 ${Q(x0, y0)}`, 4.6 + rand() * 2, rand(), { keyTimes: '0;0.62;0.7;0.78;1' }));
+      if (walking) kids.push(turn('rotate', `-20 ${Q(x0, y0)};20 ${Q(x0, y0)};-20 ${Q(x0, y0)}`, stride, (gait + beat) % 1, { calcMode: 'spline', keyTimes: '0;0.5;1', keySplines: '0.45 0 0.55 1;0.45 0 0.55 1' }));
+      else if (lift) kids.push(turn('rotate', `0 ${Q(x0, y0)};0 ${Q(x0, y0)};-16 ${Q(x0, y0)};0 ${Q(x0, y0)};0 ${Q(x0, y0)}`, 4.6 + rand() * 2, rand(), { keyTimes: '0;0.62;0.7;0.78;1' }));
       return el('g', {}, kids);
     };
     const tail = el('g', {}, [
@@ -281,8 +293,11 @@ const MapMotion = (() => {
       el('path', { d: `M${Q(41, -31)}L${Q(48, -45)}`, stroke: dark, 'stroke-width': f1(u * 2.6), 'stroke-linecap': 'round' }),
       el('path', { d: `M${Q(41, -29)}L${Q(45, -17)}`, stroke: '#b3342c', 'stroke-width': f1(u * 2), 'stroke-linecap': 'round' }),
       el('circle', { cx: f1(56 * u), cy: f1(-44 * u), r: f1(Math.max(0.5, u * 1.1)), fill: ink }),
-      // A nod now and then, and a toss of the head.
-      turn('rotate', `0 ${pivot};0 ${pivot};9 ${pivot};2 ${pivot};8 ${pivot};0 ${pivot};-4 ${pivot};0 ${pivot}`, 5 + rand() * 3, at, { keyTimes: '0;0.3;0.4;0.47;0.55;0.68;0.82;1' }),
+      walking
+        // The head bobs once a step.
+        ? turn('rotate', `-3 ${pivot};5 ${pivot};-3 ${pivot}`, stride / 2, gait)
+        // A nod now and then, and a toss of the head.
+        : turn('rotate', `0 ${pivot};0 ${pivot};9 ${pivot};2 ${pivot};8 ${pivot};0 ${pivot};-4 ${pivot};0 ${pivot}`, 5 + rand() * 3, at, { keyTimes: '0;0.3;0.4;0.47;0.55;0.68;0.82;1' }),
     ]);
     // A puff of breath in the cold.
     const breath = el('circle', { cx: f1(62 * u), cy: f1(-39 * u), r: f1(u * 2), fill: '#ffffff' }, [
@@ -291,20 +306,251 @@ const MapMotion = (() => {
       anim('cx', `${f1(62 * u)};${f1(62 * u)};${f1(64 * u)};${f1(70 * u)}`, 3.4, 0, { keyTimes: '0;0.6;0.7;1' }),
     ]);
     const kids = [
-      leg(18, -15, 15, -1, false),
-      leg(37, -14, 34, -1, false),
+      leg(18, -15, 15, -1, false, 0.5),
+      leg(37, -14, 34, -1, false, 0),
       tail,
       el('path', { d: body, fill: coat, ...outline }),
       el('path', { d: `M${Q(22, -32)}Q${Q(27, -36)} ${Q(34, -31)}L${Q(35, -20)}Q${Q(28, -16)} ${Q(21, -20)}Z`, fill: rug }),
-      leg(23, -14, 25, -1, false),
-      leg(42, -15, 45, -1, true),
+      leg(23, -14, 25, -1, false, 0),
+      leg(42, -15, 45, -1, true, 0.5),
       neck,
       breath,
-      el('ellipse', { cx: f1(30 * u), cy: f1(u), rx: f1(20 * u), ry: f1(3.5 * u), fill: '#ffffff', opacity: '0.55' }),
     ];
-    // A gentle rise and fall as it breathes.
-    const breathe = turn('translate', `0 0;0 ${f1(-u * 0.6)};0 0`, 3.4, at);
-    return el('g', { transform: `translate(${P(num(q.x), num(q.y))})${num(q.left) ? ' scale(-1 1)' : ''}` }, [el('g', {}, [...kids, breathe])]);
+    // A gentle rise and fall as it breathes, or a bounce in its step as it walks.
+    const lift = walking
+      ? turn('translate', `0 0;0 ${f1(-u * 1.4)};0 0`, stride / 2, gait)
+      : turn('translate', `0 0;0 ${f1(-u * 0.6)};0 0`, 3.4, at);
+    return [
+      el('ellipse', { cx: f1(30 * u), cy: f1(u), rx: f1(20 * u), ry: f1(3.5 * u), fill: '#ffffff', opacity: '0.55' }),
+      el('g', {}, [...kids, lift]),
+    ];
+  }
+
+  /* ---------------------------- trips with stops ---------------------------- */
+
+  /**
+   * When something on a trip is where, which way it faces and what it is
+   * doing. It starts at the route's first point. Each leg either goes on to a
+   * point, { to, v } at v pixels a second (reversing, still facing the same
+   * way, when `back` is set), or stays put, { hold, show } for that many
+   * seconds, parked ('stand') or out of sight ('gone').
+   */
+  function plan(pts, legs) {
+    const D = [0];
+    for (let i = 1; i < pts.length; i += 1) D.push(D[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const L = D[D.length - 1] || 1;
+    const marks = [[0, 0]];
+    const faces = [];
+    const states = [];
+    let t = 0;
+    let i = 0;
+    let right = null;
+    legs.forEach((leg) => {
+      if (leg.hold !== undefined) {
+        states.push([t, leg.show || 'stand']);
+        t += Math.max(0.1, leg.hold);
+        marks.push([t, D[i] / L]);
+        return;
+      }
+      states.push([t, 'go']);
+      const to = Math.min(pts.length - 1, Math.max(i, Math.round(leg.to)));
+      for (; i < to; i += 1) {
+        const dx = pts[i + 1][0] - pts[i][0];
+        const len = D[i + 1] - D[i];
+        // Straight up or down the page keeps the way it last faced.
+        if (Math.abs(dx) > len * 0.3) {
+          const r = (dx > 0) !== Boolean(leg.back);
+          if (r !== right) faces.push([t, r]);
+          right = r;
+        }
+        t += Math.max(0.05, len / Math.max(1, leg.v));
+        marks.push([t, D[i + 1] / L]);
+      }
+    });
+    if (!faces.length) faces.push([0, true]);
+    faces[0][0] = 0;
+    return { T: Math.max(0.5, t), marks, faces, states };
+  }
+
+  /**
+   * Times as fractions of a whole, starting on 0 and never going backwards.
+   * Values that glide from one to the next must also end on 1. Values that
+   * switch hold each until the next switch, so they need not.
+   */
+  function fractions(list, T, { switching = false } = {}) {
+    let last = 0;
+    return list.map((v, i) => {
+      let f = Math.max(last, Math.min(1, Math.round((v / T) * 10000) / 10000));
+      if (i === 0) f = 0;
+      else if (i === list.length - 1 && !switching) f = 1;
+      last = f;
+      return f.toString();
+    }).join(';');
+  }
+
+  /** An attribute stepping through values at given times on a trip. */
+  function steps(name, pairs, T, at, discrete = true) {
+    const keyTimes = fractions(pairs.map((q) => q[0]), T, { switching: discrete });
+    return el('animate', { attributeName: name, values: pairs.map((q) => q[1]).join(';'), keyTimes, dur: secs(T), begin: secs(-at * T), ...forever, calcMode: discrete ? 'discrete' : 'linear' });
+  }
+
+  /** Shown only while a trip is doing one of `shown`. */
+  function whileDoing(trip, shown, at) {
+    const pairs = [];
+    trip.states.forEach(([t, s]) => {
+      const v = shown.includes(s) ? '1' : '0';
+      if (!pairs.length || pairs[pairs.length - 1][1] !== v) pairs.push([t, v]);
+    });
+    if (!pairs.length) return null;
+    pairs[0][0] = 0;
+    return steps('opacity', pairs, trip.T, at);
+  }
+
+  /** A horse and sleigh with its driver, facing right, its runners on 0. */
+  function sleighParts(q, ctx, rand) {
+    const u = Math.max(0.1, Math.min(3, num(q.u, 0.32)));
+    const ink = ctx.ink;
+    const Q = (x, y) => P(x * u, y * u);
+    const paint = color(q.c, '#b3342c');
+    const rug = color(q.rug, '#2f6f4f');
+    const coat = color(q.coat, '#7a4b2e');
+    const body = `M${Q(-50, -7)}Q${Q(-55, -27)} ${Q(-41, -29)}L${Q(-37, -17)}L${Q(-14, -17)}Q${Q(-7, -19)} ${Q(-4, -31)}L${Q(1, -29)}Q${Q(-1, -12)} ${Q(-9, -7)}Z`;
+    const runner = `M${Q(-54, -1)}L${Q(-6, -1)}Q${Q(6, -1)} ${Q(5, -13)}`;
+    const struts = `M${Q(-40, -7)}L${Q(-42, -1)}M${Q(-16, -7)}L${Q(-14, -1)}`;
+    const shaft = `M${Q(-4, -15)}L${Q(15, -22)}`;
+    const line = f1(Math.max(0.6, u * 2.2));
+    const sleigh = [
+      el('ellipse', { cx: f1(4 * u), cy: f1(u), rx: f1(60 * u), ry: f1(4 * u), fill: '#ffffff', opacity: '0.55' }),
+      ctx.outline ? el('path', { d: body, fill: ink, stroke: ink, 'stroke-width': line, 'stroke-linejoin': 'round' }) : null,
+      ctx.outline ? el('path', { d: `${runner}${struts}${shaft}`, fill: 'none', stroke: ink, 'stroke-width': f1(u * 2.6 + Number(line)), 'stroke-linecap': 'round' }) : null,
+      el('path', { d: struts, stroke: '#c9a04a', 'stroke-width': f1(u * 1.6), 'stroke-linecap': 'round' }),
+      el('path', { d: runner, fill: 'none', stroke: '#c9a04a', 'stroke-width': f1(u * 2.2), 'stroke-linecap': 'round' }),
+      el('path', { d: body, fill: paint }),
+      el('path', { d: `M${Q(-48, -12)}L${Q(-10, -12)}`, stroke: '#f2d27a', 'stroke-width': f1(u * 1.6), 'stroke-linecap': 'round' }),
+      el('path', { d: shaft, stroke: mix(coat, '#150d08', 0.55), 'stroke-width': f1(u * 1.5), 'stroke-linecap': 'round' }),
+    ];
+    // The driver up front and a passenger behind, wrapped in the rug.
+    const sitter = (x, coatColor, hatColor, face, size) => el('g', { transform: `translate(${Q(x, -16)})` }, [
+      el('path', { d: `M${Q(-6 * size, 0)}L${Q(-5 * size, -12 * size)}Q${Q(0, -15 * size)} ${Q(5 * size, -12 * size)}L${Q(6 * size, 0)}Z`, fill: coatColor, stroke: ink, 'stroke-width': f1(Math.max(0.4, u * 1.2)), 'stroke-linejoin': 'round' }),
+      el('circle', { cx: 0, cy: f1(-17 * size * u), r: f1(4.6 * size * u), fill: face, stroke: ink, 'stroke-width': f1(Math.max(0.4, u * 1.2)) }),
+      el('path', { d: `M${Q(-4.6 * size, -18 * size)}A${f1(4.6 * size * u)} ${f1(4.6 * size * u)} 0 0 1 ${Q(4.6 * size, -18 * size)}Z`, fill: hatColor }),
+      turn('translate', `0 0;0 ${f1(-u * 0.8)};0 0`, 0.9 + rand() * 0.3, rand()),
+    ]);
+    const face = color(q.face, '#f4d7b5');
+    const riders = [sitter(-21, color(q.hat, '#3d7fd6'), paint, face, 1)];
+    if (rand() < 0.7) riders.push(sitter(-38, pickColor(rand), pickColor(rand), rand() < 0.5 ? '#f4d7b5' : '#c98d62', 0.9));
+    riders.push(el('path', { d: `M${Q(-44, -17)}Q${Q(-29, -25)} ${Q(-13, -17)}Z`, fill: rug }));
+    return { sleigh, riders, walking: horseParts(u, coat, rug, ctx, rand, true), standing: horseParts(u, coat, rug, ctx, rand, false), u };
+  }
+
+  const COATS = ['#e2483d', '#3d7fd6', '#3aa66a', '#f2c14e', '#8a5ad6', '#e86aa6', '#22b3c4'];
+  const pickColor = (rand) => COATS[Math.floor(rand() * COATS.length)];
+
+  /** A horse and sleigh on a trip: it drives, stops, walks on or backs out, and comes round again. */
+  function sleighTrip(q, pts, legs, ctx, rand, { fade = false, walkTo = null } = {}) {
+    const trip = plan(pts, legs);
+    const at = num(q.at, 0) % 1;
+    const parts = sleighParts(q, ctx, rand);
+    const look = el('g', {}, [
+      ...parts.sleigh,
+      el('g', {}, [...parts.walking, whileDoing(trip, ['go'], at)]),
+      el('g', { opacity: '0' }, [...parts.standing, whileDoing(trip, ['stand'], at)]),
+      el('g', {}, [...parts.riders, whileDoing(trip, ['go'], at)]),
+    ]);
+    // Facing the way it is headed, or the way it faced as it backs out.
+    const facing = el('animateTransform', {
+      attributeName: 'transform', type: 'scale', additive: 'sum',
+      values: trip.faces.map((f) => (f[1] ? '1 1' : '-1 1')).join(';'),
+      keyTimes: fractions(trip.faces.map((f) => f[0]), trip.T, { switching: true }),
+      calcMode: 'discrete', dur: secs(trip.T), begin: secs(-at * trip.T), ...forever,
+    });
+    const body = el('g', {}, [el('g', {}, [look, facing])]);
+    const kids = [body, el('animateMotion', {
+      path: pathOf(pts),
+      keyPoints: trip.marks.map((m) => (Math.round(m[1] * 10000) / 10000).toString()).join(';'),
+      keyTimes: fractions(trip.marks.map((m) => m[0]), trip.T),
+      calcMode: 'linear', dur: secs(trip.T), begin: secs(-at * trip.T), ...forever,
+    })];
+    const trip_ = el('g', {}, kids);
+    const out = [trip_];
+    if (fade) {
+      // Into view at the start of the route, and out of it before it comes round again.
+      const gone = trip.states.find((s) => s[1] === 'gone');
+      const end = gone ? gone[0] : trip.T;
+      const r = Math.min(1.2, end * 0.08);
+      trip_.appendChild(steps('opacity', [[0, 0], [r, 1], [Math.max(r, end - r), 1], [end, 0], [trip.T, 0]], trip.T, at, false));
+    }
+    // The driver and passenger get down and walk to the gate, and come back before it leaves.
+    if (walkTo && pts.length) {
+      const stop = trip.states.findIndex((s) => s[1] === 'stand');
+      if (stop >= 0) {
+        const parkAt = trip.states[stop][0];
+        const leaveAt = trip.states[stop + 1] ? trip.states[stop + 1][0] : trip.T;
+        const from = pts[Math.round(num(q.stop, 0))] || pts[0];
+        const dist = Math.hypot(walkTo[0] - from[0], walkTo[1] - from[1]);
+        const walk = Math.min(dist / 7, (leaveAt - parkAt) * 0.4);
+        if (walk > 1) {
+          const a = parkAt + 0.8;
+          const b = a + walk;
+          const d = leaveAt - 0.6;
+          const c = d - walk;
+          const folk = el('g', {}, [
+            el('g', { transform: `translate(${f1(-3)} 0)` }, [figure({ size: 7.5 * parts.u / 0.32, coat: q.hat, hat: q.c, face: q.face }, ctx.ink)]),
+            el('g', { transform: `translate(${f1(3)} ${f1(1)})` }, [figure({ size: 6.6 * parts.u / 0.32, coat: pickColor(rand), hat: pickColor(rand), face: '#e8b98f' }, ctx.ink)]),
+            turn('translate', '0 0;0 -0.7;0 0', 0.45, rand()),
+          ]);
+          out.push(el('g', { opacity: '0' }, [
+            folk,
+            el('animateMotion', {
+              path: `M${P(from[0], from[1])}L${P(walkTo[0], walkTo[1])}`,
+              keyPoints: '0;0;1;1;0;0', keyTimes: fractions([0, a, b, c, d, trip.T], trip.T),
+              calcMode: 'linear', dur: secs(trip.T), begin: secs(-at * trip.T), ...forever,
+            }),
+            steps('opacity', [[0, '0'], [a, '1'], [b, '0'], [c, '1'], [d, '0']], trip.T, at),
+          ]));
+        }
+      }
+    }
+    return el('g', {}, out);
+  }
+
+  /** A horse-drawn sleigh out on a sleigh trail: there and back, resting at each end, or round and round a loop. */
+  function sleighRide(q, ctx, rand) {
+    const pts = points(q.pts, 200);
+    if (pts.length < 2) return null;
+    const u = Math.max(0.1, Math.min(3, num(q.u, 0.32)));
+    const v = 80 * u;
+    const n = pts.length - 1;
+    const closed = Math.hypot(pts[0][0] - pts[n][0], pts[0][1] - pts[n][1]) < 12;
+    if (closed) return sleighTrip(q, pts, [{ to: n, v }], ctx, rand);
+    const route = [...pts, ...pts.slice(0, -1).reverse()];
+    const rest = Math.max(0, Math.min(30, num(q.wait, 4)));
+    return sleighTrip(q, route, [{ to: n, v }, { hold: rest, show: 'stand' }, { to: n * 2, v }, { hold: rest, show: 'stand' }], ctx, rand);
+  }
+
+  /**
+   * A sleigh coming into the yard: in along its lane to a free stall, parked
+   * a while as its people walk to the gate and back, then backing out and
+   * driving away. Its route is in, to the stall at `stop`, back out to `back`,
+   * and away to the end.
+   */
+  function parker(q, ctx, rand) {
+    const pts = points(q.pts, 200);
+    const n = pts.length - 1;
+    const stop = Math.round(num(q.stop, 0));
+    const back = Math.round(num(q.back, 0));
+    if (n < 3 || stop < 1 || back <= stop || back >= n) return null;
+    const u = Math.max(0.1, Math.min(3, num(q.u, 0.32)));
+    const v = 80 * u;
+    const legs = [
+      { to: stop, v },
+      { hold: Math.max(4, Math.min(240, num(q.wait, 40))), show: 'stand' },
+      { to: back, v: v * 0.4, back: true },
+      { to: n, v },
+      { hold: Math.max(0.5, Math.min(240, num(q.gap, 10))), show: 'gone' },
+    ];
+    const gate = Number.isFinite(Number(q.gx)) && Number.isFinite(Number(q.gy)) ? [num(q.gx), num(q.gy)] : null;
+    return sleighTrip(q, pts, legs, ctx, rand, { fade: true, walkTo: gate });
   }
 
   /** A pennant flying from its pole. */
@@ -426,6 +672,8 @@ const MapMotion = (() => {
     walk: walker,
     skate: skater,
     horse,
+    sleigh: sleighRide,
+    parker,
     flag,
     glow: (q, ctx, rand) => glow(q, ctx, rand),
     neon: (q, ctx, rand) => glow(q, ctx, rand, { neon: true }),
@@ -435,7 +683,7 @@ const MapMotion = (() => {
     river,
   };
   // Painted in this order: what lies on the ground first, then what stands up, then light.
-  const ORDER = ['river', 'skate', 'tube', 'slide', 'walk', 'horse', 'fountain', 'fire', 'smoke', 'flag', 'glow', 'neon', 'twinkle', 'glint'];
+  const ORDER = ['river', 'skate', 'tube', 'slide', 'walk', 'horse', 'parker', 'sleigh', 'fountain', 'fire', 'smoke', 'flag', 'glow', 'neon', 'twinkle', 'glint'];
 
   /**
    * Draws a map's motion. `frame` is the picture's extent in the drawing's
