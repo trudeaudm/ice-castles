@@ -5520,3 +5520,74 @@ button.throneHero__face:focus-visible img { opacity: 0.95; filter: grayscale(0.4
 .shrine--throne .staffCard__names { color: #ffe39a; }
 .shrine--throne .staffCard__count { color: #cfe6ff; }
 .shrine--throne .staffCard .fineprint { color: rgba(244, 248, 255, 0.85); }
+
+/* ------------------------- Throne final-scan scanner ----------------------- */
+.scanner__throne {
+  position: absolute;
+  top: calc(var(--safe-t, 0px) + 22px);
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 0 64px;
+  text-align: center;
+  pointer-events: none;
+}
+.scanner__throne[hidden] { display: none; }
+.scanner__throneSeal {
+  width: 64px;
+  height: auto;
+  filter: drop-shadow(0 0 16px rgba(255, 227, 154, 0.6));
+  animation: throneFloat 5s ease-in-out infinite;
+}
+.scanner__throneKicker {
+  margin: 6px 0 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ffe39a;
+}
+.scanner__throneTitle {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+.scanner[data-mode="throne"] .scanner__frame span {
+  border-color: #ffe39a;
+  filter: drop-shadow(0 0 8px #f0c14a);
+}
+.scanner[data-mode="throne"] .scanner__sweep {
+  background: linear-gradient(90deg, transparent, #ffe39a, transparent);
+  box-shadow: 0 0 14px #f0c14a;
+}
+.scanner[data-mode="throne"] .scanner__hint { color: #fff; font-weight: 700; }
+.scanner__skip {
+  position: relative;
+  margin-top: 18px;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.72);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.scanner__skip[hidden] { display: none; }
+.scanner__skip:hover, .scanner__skip:focus-visible { color: #fff; }
+@media (max-height: 700px) {
+  .scanner__throne { top: calc(var(--safe-t, 0px) + 12px); }
+  .scanner__throneSeal { width: 40px; }
+  .scanner__throneKicker { margin-top: 2px; }
+  .scanner__throneTitle { font-size: 17px; }
+  .scanner[data-mode="throne"] .scanner__frame { transform: translate(-50%, -56%); }
+  .scanner[data-mode="throne"] .scanner__hint { margin-bottom: 12px; }
+  .scanner__skip { margin-top: 10px; }
+}

@@ -323,9 +323,10 @@ const Store = (() => {
     }
   }
 
-  async function scanHeart() {
+  async function scanHeart(method) {
     try {
-      const data = await request(`/api/quest/heart${bootstrapQuery()}`, { method: 'POST', body: '{}' });
+      const body = method ? JSON.stringify({ method }) : '{}';
+      const data = await request(`/api/quest/heart${bootstrapQuery()}`, { method: 'POST', body });
       applyQuest(data);
       return data;
     } catch (err) {
