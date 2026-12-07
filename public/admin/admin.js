@@ -835,14 +835,33 @@ const TOUCH_TYPES = [
   { id: 'heart', label: 'Winter Keeper Throne' },
 ];
 
+const RECORDING_COLUMNS = {
+  meet: 'audio_url',
+  discover: 'discover_audio_url',
+  meet_fr: 'audio_url_fr',
+  discover_fr: 'discover_audio_url_fr',
+};
+const recordingUrl = (tp, kind) => tp?.[RECORDING_COLUMNS[kind]] || '';
+const recordingLabel = (kind) => `${kind.startsWith('meet') ? 'Meet' : 'Discover'}${kind.endsWith('_fr') ? ' (French)' : ''}`;
+
+/** Every recording a Guardian takes here: English, and French too at a French park. */
+function recordingFields(tp) {
+  const kinds = locationSlug() === 'mtl' ? ['meet', 'meet_fr', 'discover', 'discover_fr'] : ['meet', 'discover'];
+  return kinds.map((kind) => recordingField(tp, kind, `${recordingLabel(kind)} recording`, recordingUrl(tp, kind))).join('');
+}
+
 function recordingField(tp, kind, label, url) {
   return `<div class="recordingField" data-audio-status="${kind}">
     <label>${label}
       <input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/webm,audio/ogg,.mp3,.m4a,.wav" data-audio-file="${kind}">
     </label>
-    <p class="fieldHint">MP3 or M4A. Guests hear this when they tap Listen.</p>
+    <p class="fieldHint">${kind.endsWith('_fr')
+      ? 'MP3 or M4A. Guests on the French site hear this when they tap Écouter. Without it they hear the English one.'
+      : 'MP3 or M4A. Guests hear this when they tap Listen.'}</p>
     ${ttsReady ? `<button class="ghostButton guestEdit" type="button" data-tts="${kind}" data-touch="${escapeHtml(tp.id)}">Generate with ElevenLabs</button>
-    <p class="fieldHint">Reads the saved ${kind === 'meet' ? 'Meet' : 'Discover'} text in the ElevenLabs voice and replaces this recording.</p>` : ''}
+    <p class="fieldHint">${kind.endsWith('_fr')
+      ? `Reads the French guests see for the saved ${kind.startsWith('meet') ? 'Meet' : 'Discover'} text, in the ElevenLabs voice, and replaces this recording.`
+      : `Reads the saved ${kind === 'meet' ? 'Meet' : 'Discover'} text in the ElevenLabs voice and replaces this recording.`}</p>` : ''}
     ${url ? `<audio controls preload="none" src="${escapeHtml(url)}"></audio>
       <button class="ghostButton guestEdit" type="button" data-clear-audio="${kind}" data-touch="${escapeHtml(tp.id)}">Remove recording</button>` : ''}
   </div>`;
@@ -897,7 +916,7 @@ function renderTouchpoints() {
         <label>Subtitle<input name="subtitle" value="${escapeHtml(tp.subtitle || '')}" maxlength="200"></label>
         <label>Meet / story<textarea name="body" rows="4" maxlength="8000">${escapeHtml(tp.body || '')}</textarea></label>
         <label>Discover<textarea name="discover_body" rows="3" maxlength="8000">${escapeHtml(tp.discover_body || '')}</textarea></label>
-        ${tp.type === 'guardian' ? `${recordingField(tp, 'meet', 'Meet recording', tp.audio_url)}${recordingField(tp, 'discover', 'Discover recording', tp.discover_audio_url)}` : ''}
+        ${tp.type === 'guardian' ? recordingFields(tp) : ''}
         <div class="form__row">
           <label>Challenge
             <select name="challenge_type">
@@ -993,7 +1012,7 @@ el('touchList')?.addEventListener('change', async (event) => {
     });
     const idx = state.touchpoints.findIndex((t) => t.id === id);
     if (idx >= 0) state.touchpoints[idx] = updated;
-    paintRecording(form, kind, kind === 'meet' ? updated.audio_url : updated.discover_audio_url, id);
+    paintRecording(form, kind, recordingUrl(updated, kind), id);
     toast('Recording saved.');
   } catch {
     input.value = '';
@@ -1013,6 +1032,7 @@ async function loadTts() {
 const TTS_ERRORS = {
   not_configured: 'ElevenLabs isn’t set up on the server yet.',
   no_text: 'There is no saved text to read. Write it and save first.',
+  no_french: 'This text has no French translation yet, so there is nothing French to read.',
   too_long: 'That text is too long for one recording.',
 };
 
@@ -1022,13 +1042,13 @@ async function generateRecording(button) {
   const form = button.closest('[data-touch-form]');
   const tp = (state.touchpoints || []).find((t) => t.id === id);
   if (!form || !tp) return;
-  const field = kind === 'meet' ? 'body' : 'discover_body';
+  const field = kind.startsWith('meet') ? 'body' : 'discover_body';
   if ((form[field]?.value || '') !== (tp[field] || '')) {
     toast('Save the page first, so the recording matches the text.', true);
     return;
   }
-  const label = kind === 'meet' ? 'Meet' : 'Discover';
-  if ((kind === 'meet' ? tp.audio_url : tp.discover_audio_url)
+  const label = recordingLabel(kind);
+  if (recordingUrl(tp, kind)
     && !window.confirm(`Replace the current ${label} recording with a new ElevenLabs reading?`)) return;
   button.disabled = true;
   button.textContent = 'Generating…';
@@ -1036,7 +1056,7 @@ async function generateRecording(button) {
     const updated = await api(`/touchpoints/${id}/audio/${kind}/generate`, { method: 'POST', body: '{}' });
     const idx = state.touchpoints.findIndex((t) => t.id === id);
     if (idx >= 0) state.touchpoints[idx] = updated;
-    paintRecording(form, kind, kind === 'meet' ? updated.audio_url : updated.discover_audio_url, id);
+    paintRecording(form, kind, recordingUrl(updated, kind), id);
     toast(`${label} recording generated.`);
   } catch (err) {
     button.disabled = false;

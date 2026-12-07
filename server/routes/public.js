@@ -129,6 +129,8 @@ function publicTouchpoint(row, venueCode, sessionPublic) {
     imageUrl: row.image_url,
     audioUrl: row.audio_url,
     discoverAudioUrl: row.discover_audio_url,
+    audioUrlFr: row.audio_url_fr || null,
+    discoverAudioUrlFr: row.discover_audio_url_fr || null,
     poiId: row.poi_id,
     sortOrder: row.sort_order,
     path: `/${venueCode || 'nh'}/${row.slug}`,

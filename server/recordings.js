@@ -1,6 +1,7 @@
 /**
  * Guardian story recordings live on the data disk, not in the repo.
  * Meet uses touchpoints.audio_url. Discover uses discover_audio_url.
+ * The French readings, for Montreal guests reading in French, use the _fr columns.
  */
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +11,8 @@ const DIR = path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data')
 const KINDS = {
   meet: 'audio_url',
   discover: 'discover_audio_url',
+  meet_fr: 'audio_url_fr',
+  discover_fr: 'discover_audio_url_fr',
 };
 
 const TYPES = {
@@ -82,6 +85,7 @@ function clearRecording(id, kind) {
 }
 
 module.exports = {
+  KINDS,
   kindColumn,
   recordingFile,
   saveRecording,

@@ -9,7 +9,7 @@ const Lang = (() => {
   const RESERVED = new Set(['admin', 'api', 'assets', 'vendor', 'js', 's', 'healthz', 'maps', 'recordings']);
   const SKIP = new Set([
     'id', 'slug', 'type', 'element', 'challengeType', 'url', 'imageUrl', 'audioUrl',
-    'discoverAudioUrl', 'poiId', 'code', 'correct', 'correctIds', 'kind', 'color', 'hex',
+    'discoverAudioUrl', 'audioUrlFr', 'discoverAudioUrlFr', 'poiId', 'code', 'correct', 'correctIds', 'kind', 'color', 'hex',
     'symbol', 'number', 'path', 'marker', 'scanCode', 'fits', 'selectCount', 'length',
     'correctIndex', 'sortOrder', 'complete', 'published', 'x', 'y',
   ]);

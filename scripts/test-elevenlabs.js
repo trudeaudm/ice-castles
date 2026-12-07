@@ -98,6 +98,28 @@ delete process.env.ELEVENLABS_VOICE_ID;
   assert.match(res.body.message, /not found/);
   assert.ok(fs.existsSync(file), 'the earlier recording is kept');
 
+  // French: reads the French the Montreal site shows for the saved English text.
+  const { frenchFor } = require('../server/frenchCopy');
+  const db = require('../server/db');
+  const guardian = await db.get("SELECT id, body FROM touchpoints WHERE type = 'guardian' AND body IS NOT NULL LIMIT 1");
+  const french = frenchFor(guardian.body);
+  assert.ok(french && french !== guardian.body, 'the seeded Guardian stories have French');
+  asked.length = 0;
+  res = await call('POST', `/api/admin/touchpoints/${guardian.id}/audio/meet_fr/generate`, { token: owner, body: {} });
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  assert.match(res.body.audio_url_fr, new RegExp(`^/recordings/${guardian.id}/meet_fr\\?v=`));
+  assert.strictEqual(JSON.parse(asked[0].options.body).text, elevenlabs.speakable(french));
+  assert.ok(fs.existsSync(path.join(process.env.DATA_DIR, 'recordings', `${guardian.id}-meet_fr.mp3`)));
+  assert.ok(!res.body.audio_url || res.body.audio_url !== res.body.audio_url_fr, 'English and French stay apart');
+
+  // English with no French in the translation list: said plainly, nothing sent to ElevenLabs.
+  await call('PATCH', `/api/admin/touchpoints/${id}`, { token: owner, body: { body: 'A brand new story nobody has translated.' } });
+  asked.length = 0;
+  res = await call('POST', `/api/admin/touchpoints/${id}/audio/meet_fr/generate`, { token: owner, body: {} });
+  assert.strictEqual(res.status, 400);
+  assert.strictEqual(res.body.error, 'no_french');
+  assert.strictEqual(asked.length, 0);
+
   // Unknown kind.
   res = await call('POST', `/api/admin/touchpoints/${id}/audio/other/generate`, { token: owner, body: {} });
   assert.strictEqual(res.status, 404);
