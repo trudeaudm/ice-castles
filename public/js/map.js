@@ -29,6 +29,8 @@ const ParkMap = (() => {
   let onSelect = () => {};
   let selectedId = null;
   let dims = { width: 2000, height: 1400 };
+  // True once the guest has zoomed the map themselves; the app's own framing clears it.
+  let guestZoomed = false;
 
   /** Convert stored pixel coords to Leaflet's y-up CRS.Simple space. */
   const toLatLng = (x, y) => L.latLng(dims.height - y, x);
@@ -84,6 +86,20 @@ const ParkMap = (() => {
     setTimeout(() => fog.clear(), 30000);
     edges = border ? picture.pad(0.02) : bounds.pad(0.12);
     map.setMaxBounds(edges);
+    // Pinch, wheel, double tap and the zoom keys are the guest's own zooms.
+    // Leaflet fires the same zoom events for the app's framing, so the input
+    // is what tells them apart.
+    let guestInput = false;
+    const markInput = (event) => {
+      if (event.type === 'touchstart' && event.touches && event.touches.length < 2) return;
+      guestInput = true;
+    };
+    ['wheel', 'dblclick', 'keydown'].forEach((type) => container.addEventListener(type, markInput, { passive: true }));
+    container.addEventListener('touchstart', markInput, { passive: true });
+    map.on('zoomend', () => {
+      if (guestInput) guestZoomed = true;
+      guestInput = false;
+    });
     if (mapConfig.motionUrl) addMotion(mapConfig.motionUrl, picture, border);
     fit();
 
@@ -194,6 +210,8 @@ const ParkMap = (() => {
 
   function fit() {
     if (!map || !bounds) return;
+    guestZoomed = false;
+    if (edges) map.setMaxBounds(edges);
     map.fitBounds(bounds, { padding: [10, 10], animate: false });
     // Leave room for the bottom nav so the park isn't hidden behind it.
     map.panBy([0, -28], { animate: false });
@@ -206,6 +224,7 @@ const ParkMap = (() => {
    */
   function fitToPoints(points, { animate = false, insetBottom = 0 } = {}) {
     if (!map) return;
+    guestZoomed = false;
     const usable = (points || []).filter((p) => Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)));
     if (!usable.length) {
       fit();
@@ -355,6 +374,7 @@ const ParkMap = (() => {
   function focusOn(poiId, pois, { zoom = 0.25, offsetY = 0.22 } = {}) {
     const poi = pois.find((p) => p.id === poiId);
     if (!poi || !map) return;
+    guestZoomed = false;
     const target = toLatLng(poi.x, poi.y);
     const nextZoom = Math.max(map.getZoom(), zoom);
     const point = map.project(target, nextZoom).subtract([0, -map.getSize().y * offsetY]);
@@ -380,7 +400,24 @@ const ParkMap = (() => {
   const invalidate = () => map && map.invalidateSize();
   const getMap = () => map;
 
-  return { init, render, fit, fitToPoints, focusOn, highlight, celebrate, invalidate, getMap, colorFor, CATEGORY_COLORS };
+  /**
+   * The full-frame view is the whole park as large as the screen allows, as
+   * fit() shows it. Keep the current view only when the guest zoomed in past
+   * that themselves; anything at full frame or further out, or framed by the
+   * app, goes back to full frame.
+   */
+  function fullFrameUnlessZoomedIn() {
+    if (!map || !bounds) return;
+    map.invalidateSize({ animate: false });
+    const full = map.getBoundsZoom(bounds, false, L.point(20, 20));
+    if (guestZoomed && map.getZoom() > full + 0.01) {
+      if (edges) map.setMaxBounds(edges);
+      return;
+    }
+    fit();
+  }
+
+  return { init, render, fit, fullFrameUnlessZoomedIn, fitToPoints, focusOn, highlight, celebrate, invalidate, getMap, colorFor, CATEGORY_COLORS };
 })();
 
 window.ParkMap = ParkMap;
