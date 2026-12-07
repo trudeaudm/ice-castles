@@ -3514,15 +3514,16 @@ function landingLeadUp() {
   return Boolean(dom.landingLead && !dom.landingLead.hidden && !dom.landingLead.classList.contains('is-gone'));
 }
 
-/** The welcome card starts just above the Guardian faces and runs to the bottom. */
+/** The welcome card starts just below the park name and runs to the bottom,
+    covering the logo, title and Guardian faces (it carries its own). */
 function placeLandingLead() {
   const card = dom.landingLead;
-  const faces = dom.landingRealms;
+  const place = dom.landingPlace;
   const host = dom.threshold;
-  if (!card || card.hidden || !faces || !host || host.hidden) return;
-  const top = faces.getBoundingClientRect().top - host.getBoundingClientRect().top;
+  if (!card || card.hidden || !place || !host || host.hidden) return;
+  const top = place.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
   if (!(top > 0)) return;
-  card.style.setProperty('--lead-top', `${Math.max(8, Math.round(top - 12))}px`);
+  card.style.setProperty('--lead-top', `${Math.round(top + 10)}px`);
 }
 
 function initLandingScene() {
@@ -3549,6 +3550,7 @@ function dismissLandingLead() {
   const card = dom.landingLead;
   if (!card || card.hidden) return;
   card.classList.add('is-gone');
+  dom.threshold?.classList.remove('is-lead-up');
   const hide = () => { card.hidden = true; };
   card.addEventListener('transitionend', hide, { once: true });
   window.setTimeout(hide, 240);
