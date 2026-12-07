@@ -9,8 +9,8 @@
  */
 const db = require('./db');
 
-const KINDS = new Set(['fire', 'smoke', 'tube', 'slide', 'walk', 'skate', 'horse', 'sleigh', 'parker', 'flag', 'glow', 'neon', 'twinkle', 'glint', 'fountain', 'river']);
-const NUMBERS = ['x', 'y', 'r', 'u', 'fly', 'peak', 'R', 'plume', 'w', 'rx', 'ry', 'dir', 'dur', 'wait', 'at', 'size', 'loop', 'left', 'stop', 'back', 'gap', 'gx', 'gy'];
+const KINDS = new Set(['fire', 'smoke', 'tube', 'slide', 'walk', 'skate', 'horse', 'sleigh', 'parker', 'yard', 'flag', 'glow', 'neon', 'twinkle', 'glint', 'fountain', 'river']);
+const NUMBERS = ['x', 'y', 'r', 'u', 'fly', 'peak', 'R', 'plume', 'w', 'rx', 'ry', 'dir', 'dur', 'wait', 'at', 'size', 'loop', 'left', 'stop', 'back', 'gap', 'gx', 'gy', 'lx', 'lt', 'lb', 'le'];
 const COLOURS = ['c', 'coat', 'hat', 'face', 'tube', 'rug'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const MAX_ITEMS = 600;
@@ -41,6 +41,11 @@ function item(raw) {
     const pts = pointList(raw.pts, 2, MAX_POINTS);
     if (!pts || pts.length < 2) return null;
     out.pts = pts;
+  }
+  if (raw.stalls !== undefined) {
+    // A sleigh yard's stalls: x, y, which side of the lane, its aisle, and whether it stands empty.
+    const stalls = pointList(raw.stalls, 5, 400);
+    if (stalls) out.stalls = stalls;
   }
   if (raw.arcs !== undefined) {
     const arcs = pointList(raw.arcs, 3, 16);

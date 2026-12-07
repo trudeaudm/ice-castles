@@ -461,7 +461,7 @@ LOOKS.forEach((look) => {
   live.motion.items.forEach((q) => {
     Object.entries(q).forEach(([key, value]) => {
       if (key === 'k') return;
-      if (key === 'pts' || key === 'arcs') assert.ok(Array.isArray(value) && value.every((p) => p.every(Number.isFinite)), `${q.k}.${key} is points`);
+      if (key === 'pts' || key === 'arcs' || key === 'stalls') assert.ok(Array.isArray(value) && value.every((p) => p.every(Number.isFinite)), `${q.k}.${key} is points`);
       else assert.ok(Number.isFinite(value) || /^#[0-9a-f]{6}$/i.test(value), `${q.k}.${key} is a number or a colour (${value})`);
     });
     if (q.x !== undefined) assert.ok(q.x > -400 && q.x < busy.width + 400 && q.y > -400 && q.y < busy.height + 400, `${q.k} sits on the map`);
@@ -494,7 +494,16 @@ LOOKS.forEach((look) => {
   assert.strictEqual(new Set(stalls).size, stalls.length, 'each has a stall of its own');
   assert.deepStrictEqual(paintFor(bigYard, SKIN, kit).motion, yardLive.motion, 'the yard moves the same whichever bake');
   assert.ok(paintFor(bigYard, SKIN, kit).scene.length > yardLive.scene.length, 'a still bake shows them parked');
+  // The yard's plan goes with it, for the valet game: its outline, lane and every stall.
+  const plan = yardLive.motion.items.find((q) => q.k === 'yard');
+  assert.ok(plan && plan.stalls.length >= 20, 'the yard sends its plan for the valet game');
+  assert.ok(plan.lt < plan.lb && plan.lb <= plan.le && inside(plan.lx, (plan.lt + plan.lb) / 2, square), 'with its centre lane down the yard');
+  assert.ok(plan.stalls.every(([x, y, side, aisle, open]) => inside(x, y, square) && Math.abs(side) === 1 && Math.abs(aisle - y) < 30 && (open === 0 || open === 1)), 'and its stalls, each by its aisle');
+  const free = plan.stalls.filter((q) => q[4] === 1).map((q) => `${q[0]},${q[1]}`);
+  assert.ok(free.length >= 3, 'some stalls stand empty');
+  stalls.forEach((spot) => assert.ok(free.includes(spot), 'the stalls kept for comings and goings are among them'));
   const keptYard = normalizeMotion(JSON.parse(JSON.stringify(yardLive.motion)));
+  assert.deepStrictEqual(keptYard.items.find((q) => q.k === 'yard'), plan, 'the server keeps the plan whole');
   assert.deepStrictEqual(keptYard.items.filter((q) => q.k === 'parker'), parkers, 'the server keeps them whole');
 
   // A sleigh trail is painted as packed snow, with horse-drawn sleighs on it in place of walkers.

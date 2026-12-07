@@ -827,7 +827,21 @@ const MapMotion = (() => {
     else svg.unpauseAnimations();
   }
 
-  return { build, hold, KINDS: Object.keys(KINDS) };
+  /**
+   * A horse and sleigh to move about by hand, as the valet game does: drawn
+   * facing right, its runners on 0. Show `walking` while it moves and
+   * `standing` while it waits; `riders` get down when it parks.
+   */
+  function sprite(q, { ink = '#2c241f', outline = true } = {}) {
+    const rand = rng(Math.floor(Math.random() * 1e9));
+    const parts = sleighParts(q, { ink, outline }, rand);
+    const walking = el('g', {}, parts.walking);
+    const standing = el('g', { opacity: '0' }, parts.standing);
+    const riders = el('g', {}, parts.riders);
+    return { node: el('g', {}, [...parts.sleigh, walking, standing, riders]), walking, standing, riders };
+  }
+
+  return { build, hold, sprite, rounded, KINDS: Object.keys(KINDS) };
 })();
 
 if (typeof window !== 'undefined') window.MapMotion = MapMotion;
