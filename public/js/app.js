@@ -1840,6 +1840,13 @@ function startWind() {
   windField.start();
 }
 
+/** The reading in the guest's language: French on the French Montreal site, when it has one. */
+function storyAudioUrl(station, kind) {
+  const english = kind === 'meet' ? station.audioUrl : station.discoverAudioUrl;
+  if (!window.Lang?.french?.()) return english;
+  return (kind === 'meet' ? station.audioUrlFr : station.discoverAudioUrlFr) || english;
+}
+
 function listenButtonHtml(src) {
   const audio = src ? `<audio preload="none" src="${escapeHtml(src)}"></audio>` : '';
   return `<button class="listenButton" type="button" data-listen aria-pressed="false" aria-label="${escapeHtml(t('Play this story'))}">
@@ -2208,12 +2215,12 @@ function renderStation(slug) {
       </div>
       <section class="shrinePanel" data-panel="meet">
         <h3>${escapeHtml(shrineMeetTitle(station))}</h3>
-        ${station.type === 'guardian' ? listenButtonHtml(station.audioUrl) : ''}
+        ${station.type === 'guardian' ? listenButtonHtml(storyAudioUrl(station, 'meet')) : ''}
         ${storyHtml(station.body)}
       </section>
       <section class="shrinePanel" data-panel="discover">
         <h3>${escapeHtml(shrineDiscoverTitle(station))}</h3>
-        ${station.type === 'guardian' ? listenButtonHtml(station.discoverAudioUrl) : ''}
+        ${station.type === 'guardian' ? listenButtonHtml(storyAudioUrl(station, 'discover')) : ''}
         ${storyHtml(station.discoverBody || t('Look around this shrine. The castle keeps its own clues.'))}
       </section>
       <section class="shrinePanel" data-panel="play" id="challenge">

@@ -19,7 +19,8 @@ const quest = require('../quest');
 const drawings = require('../drawings');
 const mapHistory = require('../mapHistory');
 const { splitBundle } = require('../mapMotion');
-const { kindColumn, saveRecording, clearRecording } = require('../recordings');
+const { KINDS, kindColumn, saveRecording, clearRecording } = require('../recordings');
+const { frenchFor } = require('../frenchCopy');
 const elevenlabs = require('../elevenlabs');
 
 const router = express.Router();
@@ -724,8 +725,7 @@ router.delete('/touchpoints/:id', async (req, res) => {
     return res.status(409).json({ error: 'banner_printed' });
   }
   await db.run('DELETE FROM touchpoints WHERE id = ?', [req.params.id]);
-  clearRecording(req.params.id, 'meet');
-  clearRecording(req.params.id, 'discover');
+  for (const kind of Object.keys(KINDS)) clearRecording(req.params.id, kind);
   res.json({ ok: true });
 });
 
@@ -762,7 +762,15 @@ router.post('/touchpoints/:id/audio/:kind/generate', async (req, res) => {
   const column = kindColumn(req.params.kind);
   const existing = await db.get('SELECT id, body, discover_body FROM touchpoints WHERE id = ?', [req.params.id]);
   if (!column || !existing) return res.status(404).json({ error: 'not_found' });
-  const text = req.params.kind === 'meet' ? existing.body : existing.discover_body;
+  const english = req.params.kind.startsWith('meet') ? existing.body : existing.discover_body;
+  const french = req.params.kind.endsWith('_fr');
+  const text = french ? frenchFor(english) : english;
+  if (french && english && !text) {
+    return res.status(400).json({
+      error: 'no_french',
+      message: 'This text has no French in the site’s translation list, so French guests see it in English too.',
+    });
+  }
   let audio;
   try {
     audio = await elevenlabs.synthesize(text);

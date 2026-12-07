@@ -405,6 +405,8 @@ async function migrate() {
   await ensureColumn('touchpoints', 'challenge_type', 'challenge_type TEXT');
   await ensureColumn('touchpoints', 'slug_locked', 'slug_locked INTEGER NOT NULL DEFAULT 0');
   await ensureColumn('touchpoints', 'discover_audio_url', 'discover_audio_url TEXT');
+  await ensureColumn('touchpoints', 'audio_url_fr', 'audio_url_fr TEXT');
+  await ensureColumn('touchpoints', 'discover_audio_url_fr', 'discover_audio_url_fr TEXT');
   await ensureColumn('pois', 'marker', 'marker TEXT');
   await ensureColumn('quest_sessions', 'spirit_challenge_id', 'spirit_challenge_id TEXT');
   // Admin "reset everyone's progress": a reset quest is kept for reporting but
