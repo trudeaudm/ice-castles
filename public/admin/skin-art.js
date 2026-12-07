@@ -811,6 +811,29 @@ const ParkSkinArt = (() => {
     return { pieces, shade, glow };
   }
 
+  /**
+   * Opens the castle where a walkway runs: every piece of ice standing on it,
+   * or rising up in front of it, is taken away, so the walkway shows clear
+   * through the walls.
+   */
+  function cutThrough(built, feature, env) {
+    const half = Math.max(3, feature.width * env.s.trailScale) / 2 + 2;
+    const points = env.geo.roundCorners(feature.points, 18 + env.s.smooth * 70);
+    const { samples } = resample(points, 4);
+    // A piece goes if the walkway runs anywhere over it, from its foot to its top: a tall
+    // piece standing in front of the walkway would hide it just as much as one on it.
+    built.pieces = built.pieces.filter((p) => {
+      const w = (p.w || 8) * 0.5;
+      // A lump stands on its own base line and may sit lifted on another, its cap above its top.
+      const foot = p.cy !== undefined ? p.cy : p.y;
+      const x0 = p.x - w - half;
+      const x1 = p.x + w + half;
+      const y0 = foot - (p.h || 0) - (p.lift || 0) - w * 0.5 - half;
+      const y1 = Math.max(p.y, foot) + half * 0.6;
+      return !samples.some((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1);
+    });
+  }
+
   // One dark silhouette under the whole castle: ink shows around the mass, never between pieces.
   function castleInk(built, env) {
     const { s } = env;
@@ -2078,7 +2101,12 @@ const ParkSkinArt = (() => {
   }
 
   /** A packed-snow trail with wandering edges, scuffs, and snow drifting over its sides. */
-  function trail(feature, env, out) {
+  /**
+   * A trail of packed snow. A plain one has a few people out walking it. A
+   * sleigh trail has horse-drawn sleighs on it instead. A walkway is painted
+   * pale and bright, over the castle, with more people walking it.
+   */
+  function trail(feature, env, out, { kind = 'trail', into = null } = {}) {
     const { s, geo } = env;
     const id = hashStr(feature.id);
     const rand = rng(id ^ Math.imul(s.seed, 40503));
@@ -2086,13 +2114,27 @@ const ParkSkinArt = (() => {
     const w = Math.max(3, feature.width * s.trailScale);
     const { samples, total } = resample(points, 6);
     if (total < 4 || samples.length < 2) return;
-    if (total > 180) {
-      // A few people out walking the trail, there and back.
+    const walkway = kind === 'walkway';
+    if (kind === 'sleigh' && total > 60) {
+      // Horse-drawn sleighs out on the trail, there and back, each a little to its own side.
+      const go = moving(id, 23);
+      const count = clamp(Math.round(total / 450), 1, 4);
+      const step = Math.max(14, total / 190);
+      for (let j = 0; j < count; j += 1) {
+        const off = (j % 2 ? 1 : -1) * Math.min(w * 0.18, 4) * (count > 1 ? 1 : 0);
+        const pts = samples.map((q) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 2 }));
+        out.motion.push({
+          k: 'sleigh', pts: track(pts, step), at: round1((j / count + go() * 0.15) % 1), wait: round1(3 + go() * 4), u: Math.round((0.3 + go() * 0.04) * 1000) / 1000,
+          c: pick(go, SLEIGH_PAINT), coat: pick(go, HORSE_COATS), rug: pick(go, SLEIGH_RUGS), hat: pick(go, COATS), face: pick(go, FACES),
+        });
+      }
+    } else if (walkway ? total > 40 : total > 180) {
+      // People out walking, there and back. A walkway is for walking, so it has more of them.
       const go = moving(id, 11);
-      const count = clamp(Math.floor(total / 260), 1, 3);
+      const count = walkway ? clamp(Math.round(total / 130), 2, 10) : clamp(Math.floor(total / 260), 1, 3);
       for (let j = 0; j < count; j += 1) {
         const off = (go() - 0.5) * w * 0.4;
-        const span = Math.min(total, 160 + go() * 260);
+        const span = Math.min(total, (walkway ? 180 : 160) + go() * (walkway ? 360 : 260));
         const start = go() * (total - span);
         const pts = samples.filter((q) => q.d >= start && q.d <= start + span).map((q) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 1 }));
         if (pts.length < 3) continue;
@@ -2104,16 +2146,21 @@ const ParkSkinArt = (() => {
     const inner = ribbon(samples, w / 2, id + 40, wander * 1.6, 0.5);
     const aurora = s.trailStyle === 'aurora';
     const trodden = s.trailStyle === 'trodden';
-    const tone = aurora
+    // A walkway is fresh, bright snow with a cool edge, so it reads over ice, trees and trails alike.
+    const tone = walkway
+      ? { edge: mix(s.shade, s.cliffDeep, 0.6), body: mix(s.snow, '#ffffff', 0.55), light: '#ffffff', mark: mix(s.shade, s.cliffDeep, 0.6) }
+      : aurora
       ? { edge: mix(s.glow, s.cliffDeep, 0.55), body: mix(s.glow, '#ffffff', 0.5), light: '#ffffff', mark: mix(s.glow, s.cliffDeep, 0.4) }
       : trodden
         ? { edge: mix(s.shade, s.cliffDeep, 0.22), body: mix(s.shade, s.snow, 0.3), light: mix(s.shade, s.snow, 0.7), mark: mix(s.shade, s.cliffDeep, 0.35) }
         : { edge: mix(s.trail, s.ink, 0.72), body: s.trail, light: mix(s.trail, '#ffffff', 0.55), mark: mix(s.trail, '#6b4a30', 0.55) };
     const o = s.outline;
     const flat = [];
-    if (aurora) out.glow.push(`<path d="${outer.d}" stroke-width="${r1(w * 1.4)}"/>`);
-    if (s.shadows > 0) out.shade.push(`<path d="${outer.d}" opacity="${r2(0.3 + s.shadows * 0.35)}" transform="translate(1.5 2.5)"/>`);
-    flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(trodden ? 1.6 : Math.max(1.4, o * 0.75))}" stroke-linejoin="round" opacity="${trodden ? 0.6 : 1}"/>`);
+    if (aurora && !walkway) out.glow.push(`<path d="${outer.d}" stroke-width="${r1(w * 1.4)}"/>`);
+    if (s.shadows > 0 && !walkway) out.shade.push(`<path d="${outer.d}" opacity="${r2(0.3 + s.shadows * 0.35)}" transform="translate(1.5 2.5)"/>`);
+    // A walkway sits on whatever it crosses, so a soft shadow round it lifts it clear.
+    if (walkway) flat.push(`<path d="${outer.d}" fill="none" stroke="${env.castInk}" stroke-width="${r1(Math.max(3, w * 0.35))}" stroke-linejoin="round" opacity="0.18" transform="translate(1 2)"/>`);
+    flat.push(`<path d="${outer.d}" fill="${tone.edge}" stroke="${tone.edge}" stroke-width="${r1(walkway ? Math.max(3, o * 1.1) : trodden ? 1.6 : Math.max(1.4, o * 0.75))}" stroke-linejoin="round" opacity="${trodden && !walkway ? 0.6 : 1}"/>`);
     flat.push(`<path d="${outer.d}" fill="${tone.body}"/>`);
     flat.push(`<path d="${inner.d}" fill="${tone.light}" opacity="0.7"/>`);
 
@@ -2129,6 +2176,20 @@ const ParkSkinArt = (() => {
       marks += `M${P(x - at.tx * len, y - at.ty * len)}L${P(x + at.tx * len, y + at.ty * len)}`;
     }
     if (marks) flat.push(`<path d="${marks}" fill="none" stroke="${tone.mark}" stroke-width="${r1(clamp(w * 0.07, 0.8, 1.6))}" stroke-linecap="round" opacity="0.32"/>`);
+    if (walkway) {
+      // A line of footprints down the middle says: walk here.
+      let prints = '';
+      let foot = 1;
+      for (let d = 6; d < total - 4; d += 7) {
+        const at = samples[Math.min(samples.length - 1, Math.round((d / total) * (samples.length - 1)))];
+        const x = at.x + at.nx * foot * 1.6;
+        const y = at.y + at.ny * foot * 1.6;
+        const turn = (Math.atan2(at.ty, at.tx) * 180) / Math.PI;
+        prints += `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="1.5" ry="0.85" transform="rotate(${r1(turn)} ${P(x, y)})"/>`;
+        foot = -foot;
+      }
+      flat.push(`<g fill="${tone.mark}" opacity="0.45">${prints}</g>`);
+    }
 
     // Snow slumping over the edges breaks up the outline.
     let banks = '';
@@ -2145,9 +2206,9 @@ const ParkSkinArt = (() => {
       banks += `<ellipse cx="${r1(edge.x + at.nx * side * ry * 0.5)}" cy="${r1(edge.y + at.ny * side * ry * 0.5)}" rx="${r1(rx)}" ry="${r1(ry)}" transform="rotate(${r1(turn)} ${P(edge.x, edge.y)})"/>`;
     });
     if (banks) flat.push(`<g fill="${mix(s.snow, s.shade, 0.18)}">${banks}</g>`);
-    out.flat.push(`<g>${flat.join('')}</g>`);
+    (into || out.flat).push(`<g>${flat.join('')}</g>`);
 
-    if (s.trailLights > 0) {
+    if (s.trailLights > 0 && !walkway) {
       const spacing = 300 - s.trailLights * 220;
       let turn = rand() < 0.5 ? 1 : -1;
       for (let d = spacing * (0.3 + rand() * 0.4); d < total; d += spacing * (0.8 + rand() * 0.4)) {
@@ -2925,6 +2986,10 @@ const ParkSkinArt = (() => {
   const TUBES = ['#2f7fd8', '#e2483d', '#f2a73b', '#3aa66a', '#8a5ad6', '#22b3c4'];
   const COATS = ['#e2483d', '#f2a73b', '#3d7fd6', '#3aa66a', '#8a5ad6', '#e86aa6', '#22b3c4', '#f2c14e'];
   const FACES = ['#f4d7b5', '#e8b98f', '#c98d62', '#8a5a3c'];
+  // The colours of the sleighs in the yard and on the trails, and the horses that pull them.
+  const SLEIGH_PAINT = ['#b3342c', '#2f6f4f', '#2f5fae', '#8c2f5a', '#c9862b', '#5b4a9c', '#1f8a8a'];
+  const SLEIGH_RUGS = ['#2f6f4f', '#b3342c', '#f2c14e', '#3d7fd6', '#e86aa6'];
+  const HORSE_COATS = ['#7a4b2e', '#5a3a26', '#9c6b45', '#3f3a3a', '#c9b9a0'];
 
   /*
    * Motion. A picture published to guests can carry a list of the things in
@@ -4136,52 +4201,109 @@ const ParkSkinArt = (() => {
     return out;
   }
 
-  /** A yard of parked sleighs: the car park, as a fairy tale would have it. */
-  function sleighYard(shape, env, out, rand, tag) {
+  /**
+   * The line down a yard that sleighs drive in and out by: the one that runs
+   * furthest up from the yard's bottom edge without leaving it, nearest the
+   * middle. Its foot is where the fence opens onto the way out.
+   */
+  function centreLane(shape) {
+    const { x0, x1, y0, y1 } = shape.box;
+    const middle = (x0 + x1) / 2;
+    let best = null;
+    for (let x = x0 + 24; x <= x1 - 24; x += 6) {
+      let bottom = null;
+      for (let y = y1; y >= y0; y -= 3) {
+        if (shape.inside(x, y) && shape.fromEdge(x, y) > 4) { bottom = y; break; }
+      }
+      if (bottom === null) continue;
+      let top = bottom;
+      while (top - 3 >= y0 && shape.inside(x, top - 3)) top -= 3;
+      const score = bottom - top - Math.abs(x - middle) * 0.4;
+      if (!best || score > best.score) best = { x, top, bottom, score };
+    }
+    return best;
+  }
+
+  /** A short wooden hitching post with a cap of snow, at the head of a stall. */
+  function hitchingPost(x, y, env) {
+    const ink = env.s.outline > 0 ? env.s.ink : '#2c241f';
+    return {
+      type: 'prop', x, y, w: 3, h: 7, lift: 0,
+      body: `<path d="M${P(x, y)}v-6.5" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/><path d="M${P(x, y)}v-6.5" stroke="#a9794c" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="${r1(x)}" cy="${r1(y - 7)}" rx="1.9" ry="0.9" fill="${env.capSnow}"/>`,
+    };
+  }
+
+  /**
+   * A yard of parked sleighs: the car park, as a fairy tale would have it.
+   *
+   * A lane runs down the middle to a way out at the bottom. Off it run aisles,
+   * each between two rows of stalls, one stall to a horse and sleigh, a
+   * hitching post at its head. Sleighs face away from the lane, the way they
+   * drove in. Most stand unhitched; some still have their horse; a few stalls
+   * are left free for the sleighs that keep coming in, parking a while as
+   * their people walk to the gate, then backing out and leaving by the bottom.
+   */
+  function sleighYard(shape, env, out, rand, tag, feature) {
     const { s } = env;
     const ink = s.outline > 0 ? s.ink : mix(s.cliffDeep, s.ink, 0.5);
     const yard = mix(s.trail, s.snow, 0.5);
+    const rutInk = mix(s.trail, '#6b4a30', 0.3);
     const flat = [];
     if (s.shadows > 0) out.shade.push(`<path d="${shape.d}" opacity="${r2(0.3 + s.shadows * 0.3)}" transform="translate(2 3)"/>`);
     flat.push(`<path d="${shape.d}" fill="${yard}" stroke="${mix(s.trail, '#6b4a30', 0.35)}" stroke-width="2.4" stroke-linejoin="round"/>
       <path d="${shape.d}" fill="none" stroke="${mix(s.snow, '#ffffff', 0.5)}" stroke-width="5" stroke-linejoin="round" opacity="0.55" clip-path="url(#${tag})"/>`);
 
-    // Sleighs stand in rows, each row facing the other way, with the tracks they came in on.
-    const rowGap = 20;
-    const colGap = 27;
+    const U = 0.31;
+    const PITCH = 40;
+    const LANE = 9;
+    const lane = centreLane(shape);
+    const stalls = [];
     let ruts = '';
-    let row = 0;
-    for (let y = shape.box.y0 + 13; y < shape.box.y1 - 3; y += rowGap) {
-      row += 1;
-      ruts += `M${P(shape.box.x0, y + 1.5)}H${r1(shape.box.x1)}M${P(shape.box.x0, y + 4.5)}H${r1(shape.box.x1)}`;
-      for (let x = shape.box.x0 + 10 + (row % 2) * 9; x < shape.box.x1 - 6; x += colGap) {
-        const px = x + (rand() - 0.5) * 5;
-        const py = y + (rand() - 0.5) * 3;
-        const roll = rand();
-        const paint = pick(rand, ['#b3342c', '#2f6f4f', '#2f5fae', '#8c2f5a', '#c9862b', '#5b4a9c', '#1f8a8a']);
-        const rug = pick(rand, ['#2f6f4f', '#b3342c', '#f2c14e', '#3d7fd6', '#e86aa6']);
-        const coat = pick(rand, ['#7a4b2e', '#5a3a26', '#9c6b45', '#3f3a3a', '#c9b9a0']);
-        if (!shape.inside(px, py) || shape.fromEdge(px, py) < 11) continue;
-        if (roll < 0.12) continue;
-        if (roll < 0.19) {
-          out.posts.push({ type: 'bales', x: px, y: py + 2, w: 12, h: 8, turn: rand() });
-          continue;
+    let outside = '';
+    let exit = null;
+    if (lane) {
+      // Two rows to an aisle: one row's sleighs stand just above it, the next row's just below.
+      for (let y = lane.top + 18; y + 25 <= lane.bottom - 14; y += 47) {
+        const aisle = y + 12;
+        [[y, -1], [y + 25, 1]].forEach(([rowY, below]) => {
+          [1, -1].forEach((side) => {
+            for (let k = 0; k < 40; k += 1) {
+              const x = lane.x + side * (LANE + PITCH / 2 + 3 + k * PITCH);
+              const fits = [-20, 0, 20].every((dx) => shape.inside(x + dx, rowY) && shape.inside(x + dx, aisle) && shape.fromEdge(x + dx, rowY) > 7)
+                && shape.inside(x, rowY - 15);
+              if (!fits) break;
+              stalls.push({ x, y: rowY, aisle, side, below });
+            }
+          });
+        });
+        const reach = stalls.filter((q) => q.aisle === aisle);
+        if (reach.length) {
+          const xs = reach.map((q) => q.x);
+          const a = Math.min(lane.x, ...xs) - 14;
+          const b = Math.max(lane.x, ...xs) + 14;
+          ruts += `M${P(a, aisle - 1.5)}H${r1(b)}M${P(a, aisle + 1.5)}H${r1(b)}`;
         }
-        const horse = roll > 0.86 && shape.inside(px + 16, py) && shape.inside(px - 16, py);
-        out.posts.push({ type: 'sleigh', x: px, y: py + 4, w: horse ? 34 : 16, h: 13, u: 0.29 + rand() * 0.04, left: row % 2 === 0, horse, coat, paint, rug });
-        if (horse) x += colGap * 0.55;
       }
+      // The lane, down to the way out. A yard at the foot of the map runs on out of the picture.
+      const offPicture = env.frame && env.frame.y1 - lane.bottom < 110;
+      exit = { x: lane.x, y: lane.bottom, end: offPicture ? env.frame.y1 - 14 : lane.bottom + 26 };
+      ruts += `M${P(lane.x - 3, lane.top + 14)}V${r1(lane.bottom)}M${P(lane.x + 3, lane.top + 14)}V${r1(lane.bottom)}`;
+      if (offPicture) outside = `M${P(lane.x - 3, lane.bottom)}V${r1(exit.end)}M${P(lane.x + 3, lane.bottom)}V${r1(exit.end)}`;
     }
-    flat.push(`<path d="${ruts}" fill="none" stroke="${mix(s.trail, '#6b4a30', 0.3)}" stroke-width="1" opacity="0.4" clip-path="url(#${tag})"/>`);
+    flat.push(`<path d="${ruts}" fill="none" stroke="${rutInk}" stroke-width="1.1" opacity="0.45" clip-path="url(#${tag})"/>`);
+    if (outside) {
+      flat.push(`<path d="M${P(exit.x, exit.y)}V${r1(exit.end)}" fill="none" stroke="${yard}" stroke-width="16" stroke-linecap="round" opacity="0.9"/>
+        <path d="${outside}" fill="none" stroke="${rutInk}" stroke-width="1.1" opacity="0.45"/>`);
+    }
 
-    // A split-rail fence round the yard, left open where the sleighs drive in:
-    // the side between the first two points drawn. A short side gets a narrower gap.
+    // The fence round the yard is left open where people walk in, the side between the first two
+    // points drawn, and where the sleighs come and go at the foot of the lane.
     const posts = alongEdge(shape, 15, shape.entry.along);
     const gate = posts.reduce((best, q) => (Math.hypot(q.x - shape.entry.x, q.y - shape.entry.y) < Math.hypot(best.x - shape.entry.x, best.y - shape.entry.y) ? q : best), posts[0]).i;
     const gap = shape.entry.side < 70 ? 1 : 2;
     const open = (q) => {
       const d = Math.abs(q.i - gate);
-      return Math.min(d, posts.length - d) < gap;
+      return Math.min(d, posts.length - d) < gap || Boolean(exit && Math.hypot(q.x - exit.x, q.y - exit.y) < 17);
     };
     let rails = '';
     let uprights = '';
@@ -4194,13 +4316,67 @@ const ParkSkinArt = (() => {
       <path d="${rails}${uprights}" fill="none" stroke="#a9794c" stroke-width="1.3" stroke-linecap="round"/>`);
     out.flat.push(`<g>${flat.join('')}</g>`);
 
-    // Lanterns either side of the way in, and a few people coming and going.
+    // Lanterns either side of the gate.
+    const gatePost = posts[gate];
     [-gap, gap].forEach((off) => {
       const q = posts[(gate + off + posts.length) % posts.length];
       out.posts.push(lanternPost(q.x, q.y + 1, 15, false));
       out.pools.push({ x: q.x, y: q.y - 1, r: 30, aurora: false });
     });
-    spotsIn(shape, rand, clamp(Math.round(shape.area / 5200), 1, 12), 9, 12).forEach((q) => out.posts.push(folk(rand, q.x, q.y)));
+
+    // A few stalls are kept free for the sleighs that come and go, spread through the yard.
+    const go = moving(hashStr(feature?.id || tag), 31);
+    const comings = new Set();
+    if (exit && stalls.length >= 6) {
+      const want = clamp(Math.round(stalls.length / 14), 1, 10);
+      const order = stalls.map((q, i) => [go(), i]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+      for (const i of order) {
+        if (comings.size >= want) break;
+        const q = stalls[i];
+        if ([...comings].some((j) => stalls[j].aisle === q.aisle && Math.abs(stalls[j].x - q.x) < PITCH * 2.5)) continue;
+        comings.add(i);
+      }
+    }
+
+    stalls.forEach((q, i) => {
+      const left = q.side < 0;
+      out.posts.push(hitchingPost(q.x + q.side * (PITCH / 2 - 3), q.y - 1, env));
+      const paint = pick(rand, SLEIGH_PAINT);
+      const rug = pick(rand, SLEIGH_RUGS);
+      const coat = pick(rand, HORSE_COATS);
+      const u = U + rand() * 0.03;
+      const roll = rand();
+      if (comings.has(i)) {
+        const at = (comings.size > 1 ? [...comings].indexOf(i) / comings.size : 0) + go() * 0.1;
+        // In up the lane on its left, along the aisle and into the stall; out backwards, then away down the lane.
+        const inLane = lane.x - q.side * 3;
+        const outLane = lane.x + q.side * 3;
+        const mouth = q.x - q.side * 15;
+        const pts = [
+          [inLane, exit.end], [inLane, exit.y], [inLane, q.aisle + 2], [lane.x + q.side * LANE, q.aisle], [mouth, q.aisle], [q.x, q.y],
+          [mouth, q.aisle], [lane.x + q.side * LANE, q.aisle], [outLane, q.aisle + 4], [outLane, exit.y], [outLane, exit.end],
+        ].map(([x, y]) => [round1(x), round1(y)]);
+        out.motion.push({
+          k: 'parker', pts, stop: 5, back: 6, u: Math.round(u * 1000) / 1000,
+          wait: round1(45 + go() * 50), gap: round1(6 + go() * 24), at: round1(at % 1),
+          c: paint, rug, coat, hat: pick(go, COATS), face: pick(go, FACES),
+          gx: round1(gatePost.x), gy: round1(gatePost.y - 4),
+        });
+        // A picture that does not move shows it parked, with its horse.
+        if (!env.motion) out.posts.push({ type: 'sleigh', x: q.x, y: q.y, w: 34, h: 13, u, left, horse: true, visitor: true, coat, paint, rug });
+        return;
+      }
+      if (roll < 0.1) return;
+      if (roll < 0.15) {
+        out.posts.push({ type: 'bales', x: q.x - q.side * 6, y: q.y - 1, w: 12, h: 8, turn: rand() });
+        return;
+      }
+      const horse = roll > 0.8;
+      // An unhitched sleigh stands at the back of its stall, where it would be with its horse.
+      out.posts.push({ type: 'sleigh', x: horse ? q.x : q.x - q.side * 7, y: q.y, w: horse ? 34 : 16, h: 13, u, left, horse, coat, paint, rug });
+    });
+
+    spotsIn(shape, rand, clamp(Math.round(shape.area / 9000), 1, 8), 9, 12).forEach((q) => out.posts.push(folk(rand, q.x, q.y)));
   }
 
   function balesMarkup(item, env) {
@@ -4346,7 +4522,7 @@ const ParkSkinArt = (() => {
     const rand = rng(hashStr(feature.id) ^ Math.imul(env.s.seed, 40503));
     const tag = `skLot${out.defs.length}`;
     out.defs.push(`<clipPath id="${tag}"><path d="${shape.d}"/></clipPath>`);
-    (LOT_LOOKS[feature.look] || sleighYard)(shape, env, out, rand, tag);
+    (LOT_LOOKS[feature.look] || sleighYard)(shape, env, out, rand, tag, feature);
   }
 
   /* ------------------------------ grand arches ---------------------------- */
@@ -4654,13 +4830,22 @@ const ParkSkinArt = (() => {
       else if (f.style === 'fence') fence(f, env, out);
       else if (f.style === 'arch') grandArch(f, env, out);
       else if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);
-      else trail(f, env, out);
+      else if (f.style === 'sleighway') trail(f, env, out, { kind: 'sleigh' });
+      // A walkway is painted over the castle, further down.
+      else if (f.style !== 'walkway') trail(f, env, out);
     });
     // Fountains, thrones and slides bring their own ice, which joins the castle's.
     fountains(drawing, env, out);
     thrones(drawing, env, out);
     iceBars(drawing, env, out);
     const built = castle(drawing, ctx, env, out.ice);
+    // Walkways cut through the castle: its ice gives way wherever one runs, and the walkway is painted over the rest.
+    const walks = [];
+    drawing.features.forEach((f) => {
+      if (f.type !== 'path' || f.style !== 'walkway' || !f.points || f.points.length < 2) return;
+      cutThrough(built, f, env);
+      trail(f, env, out, { kind: 'walkway', into: walks });
+    });
     const trees = forest(drawing, ctx, env, block);
     const huts = buildings(drawing, env);
     lampPosts(drawing, env, out);
@@ -4746,7 +4931,7 @@ const ParkSkinArt = (() => {
       floor: castleFloor(built, env),
       flat: `${underTrails(out, env)}${poolMarkup(out.pools)}${out.flat.join('')}`,
       shadows,
-      scene: `${castleInk(built, env)}${slideInk(out, env)}${scene}${castleLights(built, env)}${windowGlow(huts, env)}${lanterns}${sparks}`,
+      scene: `${walks.join('')}${castleInk(built, env)}${slideInk(out, env)}${scene}${castleLights(built, env)}${windowGlow(huts, env)}${lanterns}${sparks}`,
       haze: hazeLayer(env),
       motion,
     };
@@ -4763,7 +4948,8 @@ const ParkSkinArt = (() => {
     });
     // Horses at every sleigh that has one.
     out.posts.forEach((q) => {
-      if (q.type !== 'sleigh' || q.horse === false) return;
+      // A visitor's horse is drawn with it, as it comes and goes.
+      if (q.type !== 'sleigh' || q.horse === false || q.visitor) return;
       items.push({ k: 'horse', x: round1(q.x), y: round1(q.y), u: Math.round(q.u * 1000) / 1000, left: q.left ? 1 : 0, coat: q.coat, rug: q.rug });
     });
     // Pennants on the castle's turrets.
@@ -4799,7 +4985,7 @@ const ParkSkinArt = (() => {
     return { v: 1, ink: s.outline > 0 ? s.ink : '#2c241f', outline: s.outline > 0 ? 1 : 0, items };
   }
 
-  return { paint, buildingLooks };
+  return { paint, buildingLooks, cutThrough };
 })();
 
 if (typeof window !== 'undefined') window.ParkSkinArt = ParkSkinArt;

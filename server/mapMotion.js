@@ -9,8 +9,8 @@
  */
 const db = require('./db');
 
-const KINDS = new Set(['fire', 'smoke', 'tube', 'slide', 'walk', 'skate', 'horse', 'flag', 'glow', 'neon', 'twinkle', 'glint', 'fountain', 'river']);
-const NUMBERS = ['x', 'y', 'r', 'u', 'fly', 'peak', 'R', 'plume', 'w', 'rx', 'ry', 'dir', 'dur', 'wait', 'at', 'size', 'loop', 'left'];
+const KINDS = new Set(['fire', 'smoke', 'tube', 'slide', 'walk', 'skate', 'horse', 'sleigh', 'parker', 'flag', 'glow', 'neon', 'twinkle', 'glint', 'fountain', 'river']);
+const NUMBERS = ['x', 'y', 'r', 'u', 'fly', 'peak', 'R', 'plume', 'w', 'rx', 'ry', 'dir', 'dur', 'wait', 'at', 'size', 'loop', 'left', 'stop', 'back', 'gap', 'gx', 'gy'];
 const COLOURS = ['c', 'coat', 'hat', 'face', 'tube', 'rug'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const MAX_ITEMS = 600;

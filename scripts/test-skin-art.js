@@ -474,6 +474,56 @@ LOOKS.forEach((look) => {
   assert.ok(kinds(paintFor(busy, { ...SKIN, setting: 'water' }, moving).motion).glint > 10, 'water glints round an island');
   // No resort feel, no flags.
   assert.ok(!kinds(paintFor(busy, { ...SKIN, resort: 0 }, moving).motion).flag, 'no flags without resort feel');
+
+  // A sleigh yard has sleighs coming and going: up the lane from the foot of the yard,
+  // along an aisle into a free stall, then backing out and away down the lane.
+  const square = [{ x: 100, y: 100 }, { x: 700, y: 100 }, { x: 700, y: 600 }, { x: 100, y: 600 }];
+  const bigYard = { width: 800, height: 700, features: [{ id: 'yd', type: 'path', style: 'parking', width: 6, look: 'sleighs', points: square }] };
+  const yardLive = paintFor(bigYard, SKIN, moving);
+  const parkers = yardLive.motion.items.filter((q) => q.k === 'parker');
+  assert.ok(parkers.length >= 3, `a big yard has sleighs coming and going (${parkers.length})`);
+  parkers.forEach((q) => {
+    assert.ok(q.stop > 0 && q.back === q.stop + 1 && q.back < q.pts.length - 1, 'each comes in, parks, backs out, then leaves');
+    assert.ok(q.pts[0][1] > 590 && q.pts[q.pts.length - 1][1] > 590, 'it comes and goes by the foot of the yard');
+    const [x, y] = q.pts[q.stop];
+    assert.ok(inside(x, y, square), 'it parks inside the yard');
+    assert.ok(q.wait > 20 && q.gap > 0 && Number.isFinite(q.gx), 'it stays a while, and its people walk to the gate');
+  });
+  const stalls = parkers.map((q) => q.pts[q.stop].join());
+  assert.strictEqual(new Set(stalls).size, stalls.length, 'each has a stall of its own');
+  assert.deepStrictEqual(paintFor(bigYard, SKIN, kit).motion, yardLive.motion, 'the yard moves the same whichever bake');
+  assert.ok(paintFor(bigYard, SKIN, kit).scene.length > yardLive.scene.length, 'a still bake shows them parked');
+  const keptYard = normalizeMotion(JSON.parse(JSON.stringify(yardLive.motion)));
+  assert.deepStrictEqual(keptYard.items.filter((q) => q.k === 'parker'), parkers, 'the server keeps them whole');
+
+  // A sleigh trail is painted as packed snow, with horse-drawn sleighs on it in place of walkers.
+  const route = [{ x: 100, y: 300 }, { x: 400, y: 200 }, { x: 700, y: 320 }];
+  const trailOf = (style) => paintFor({ width: 800, height: 600, features: [{ id: 'st', type: 'path', style, width: 16, points: route }] }, SKIN, moving);
+  const ride = trailOf('sleighway');
+  assert.strictEqual(ride.flat, trailOf('snow').flat, 'a sleigh trail looks like packed snow');
+  const rides = ride.motion.items.filter((q) => q.k === 'sleigh');
+  assert.ok(rides.length >= 1 && rides.every((q) => q.pts.length >= 2 && q.u > 0.2), 'sleighs drive the trail');
+  assert.ok(!ride.motion.items.some((q) => q.k === 'walk'), 'and nobody walks it');
+  assert.deepStrictEqual(normalizeMotion(JSON.parse(JSON.stringify(ride.motion))).items, ride.motion.items, 'the server keeps the sleighs whole');
+
+  // A walkway is painted over the castle, with people walking it, and the castle opens where it runs.
+  const walkway = { id: 'wk', type: 'path', style: 'walkway', width: 14, points: [{ x: 300, y: 300 }, { x: 500, y: 300 }] };
+  const walled = { width: 800, height: 600, features: [{ id: 'w1', type: 'path', style: 'wall', width: 14, points: [{ x: 400, y: 120 }, { x: 400, y: 480 }] }] };
+  const opened = paintFor({ ...walled, features: [...walled.features, walkway] }, SKIN, moving);
+  assert.ok(opened.motion.items.filter((q) => q.k === 'walk').length >= 2, 'people walk the walkway');
+  assert.ok(!opened.flat.includes(paintFor({ width: 800, height: 600, features: [walkway] }, SKIN, moving).scene.slice(0, 200)), 'it is not painted under the castle');
+  const env = { s: { trailScale: 1, smooth: 0 }, geo };
+  const pieces = {
+    on: { x: 400, y: 302, w: 10, h: 20 },
+    tallInFront: { x: 400, y: 330, w: 10, h: 40 },
+    shortInFront: { x: 400, y: 360, w: 10, h: 10 },
+    behind: { x: 400, y: 270, w: 10, h: 30 },
+    aside: { x: 560, y: 300, w: 10, h: 20 },
+    lump: { x: 450, y: 318, cy: 312, w: 12, h: 8, lift: 6 },
+  };
+  const built = { pieces: Object.values(pieces) };
+  art.cutThrough(built, walkway, env);
+  assert.deepStrictEqual(built.pieces, [pieces.shortInFront, pieces.behind, pieces.aside], 'ice on the walkway, or tall enough in front to hide it, gives way');
 }
 
 console.log('skin art checks passed');
