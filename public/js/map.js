@@ -121,7 +121,11 @@ const ParkMap = (() => {
       holdMotion();
     });
 
-    map.on('click', () => onSelect(null));
+    // A tap in a sleigh yard may be for the valet game hidden there.
+    map.on('click', (e) => {
+      if (window.Valet && window.Valet.tap(e.latlng.lng, dims.height - e.latlng.lat)) return;
+      onSelect(null);
+    });
     return map;
   }
 
@@ -195,8 +199,10 @@ const ParkMap = (() => {
       return;
     }
     if (!map) return;
-    const svg = window.MapMotion.build(list, { x0: -border, y0: -border, width: dims.width + border * 2, height: dims.height + border * 2 });
+    const frame = { x0: -border, y0: -border, width: dims.width + border * 2, height: dims.height + border * 2 };
+    const svg = window.MapMotion.build(list, frame);
     if (!svg) return;
+    window.Valet?.setup({ map, container: map.getContainer(), motion: list, frame, picture, toLatLng, motionSvg: svg });
     motionSvg = svg;
     if (pictureIn) svg.classList.add('is-shown');
     L.svgOverlay(svg, picture, { interactive: false, className: 'mapMotion' }).addTo(map);

@@ -5597,3 +5597,56 @@ button.throneHero__face:focus-visible img { opacity: 0.95; filter: grayscale(0.4
   .scanner[data-mode="throne"] .scanner__hint { margin-bottom: 12px; }
   .scanner__skip { margin-top: 10px; }
 }
+/* ------------------------------ Valet Rush ------------------------------- */
+
+/* The game hidden in the sleigh yard: its cards, and the score and queue while it plays. */
+.valet { position: absolute; inset: 0; z-index: 820; pointer-events: none; }
+.valet-on .leaflet-marker-pane, .valet-on .leaflet-tooltip-pane { display: none; }
+.valet__card {
+  pointer-events: auto;
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(96px + var(--safe-b, 0px));
+  max-width: 320px;
+  margin: 0 auto;
+  padding: 18px 18px 16px;
+  border-radius: 18px;
+  background: rgba(244, 249, 255, 0.97);
+  color: #123056;
+  box-shadow: 0 14px 40px rgba(4, 16, 31, 0.35);
+  text-align: center;
+  animation: riseIn 360ms var(--ease-out) both;
+}
+.valet__eyebrow { margin: 0 0 4px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: #3d7fb8; }
+.valet__title { margin: 0 0 8px; font-family: var(--display); font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.valet__text { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
+.valet__best { margin: 0 0 12px; font-size: 13px; font-weight: 700; color: #a86a10; }
+.valet__buttons { display: flex; gap: 10px; justify-content: center; }
+.valet__go, .valet__skip { padding: 11px 22px; border-radius: 999px; font-weight: 800; font-size: 14px; letter-spacing: 0.03em; text-transform: uppercase; }
+.valet__go { border: 3px solid #123056; background: linear-gradient(180deg, #fff6d2 0%, #ffd56a 34%, #f0a820 100%); color: #123056; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75), 0 3px 0 #a86a10; }
+.valet__skip { border: 2px solid rgba(18, 48, 86, 0.25); background: transparent; color: #123056; }
+.valet__hud {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(12px + var(--safe-t, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 999px;
+  background: rgba(18, 48, 86, 0.9);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(4, 16, 31, 0.35);
+}
+.valet__score b { color: #ffd35a; font-size: 18px; }
+.valet__queue { display: flex; gap: 4px; }
+.valet__queue i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.55); }
+.valet__queue i.is-on { background: #8fd0f4; border-color: #8fd0f4; }
+.valet__queue.is-tight i.is-on { background: #ff6b5a; border-color: #ff6b5a; animation: valetWarn 0.6s ease-in-out infinite alternate; }
+@keyframes valetWarn { from { transform: scale(1); } to { transform: scale(1.35); } }
+.valet__quit { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 18px; line-height: 1; }

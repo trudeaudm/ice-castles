@@ -4348,6 +4348,8 @@ const ParkSkinArt = (() => {
       }
     }
 
+    // Which stalls stand empty in the picture: the free ones, and those kept for the comings and goings.
+    const empty = new Set(comings);
     stalls.forEach((q, i) => {
       const left = q.side < 0;
       out.posts.push(hitchingPost(q.x + q.side * (PITCH / 2 - 3), q.y - 1, env));
@@ -4378,7 +4380,10 @@ const ParkSkinArt = (() => {
         if (!env.motion) out.posts.push({ type: 'sleigh', x: q.x, y: q.y, w: 34, h: 13, u, left, horse: true, visitor: true, coat, paint, rug });
         return;
       }
-      if (roll < 0.1) return;
+      if (roll < 0.1) {
+        empty.add(i);
+        return;
+      }
       if (roll < 0.15) {
         out.posts.push({ type: 'bales', x: q.x - q.side * 6, y: q.y - 1, w: 12, h: 8, turn: rand() });
         return;
@@ -4389,6 +4394,17 @@ const ParkSkinArt = (() => {
     });
 
     spotsIn(shape, rand, clamp(Math.round(shape.area / 9000), 1, 8), 9, 12).forEach((q) => out.posts.push(folk(rand, q.x, q.y)));
+
+    // The yard's plan, for the valet game on the guest map: its outline, the centre lane, the gate,
+    // and every stall (where it is, which side of the lane, its aisle, and whether it stands empty).
+    if (exit && stalls.length >= 4) {
+      out.motion.push({
+        k: 'yard', pts: track(shape.pts.map((q) => ({ x: q.x, y: q.y })), 12), u: U,
+        lx: round1(lane.x), lt: round1(lane.top), lb: round1(exit.y), le: round1(exit.end),
+        gx: round1(gatePost.x), gy: round1(gatePost.y - 4),
+        stalls: stalls.slice(0, 400).map((q, i) => [round1(q.x), round1(q.y), q.side, round1(q.aisle), empty.has(i) ? 1 : 0]),
+      });
+    }
   }
 
   function balesMarkup(item, env) {
