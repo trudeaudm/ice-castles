@@ -248,7 +248,7 @@ const Lang = (() => {
     'Begin {name}': 'Commencer {name}',
     'Stay on the map': 'Rester sur la carte',
     'Pick a Guardian': 'Choisissez un Gardien',
-    'Tap a Guardian below, or walk to a glowing seal on the map to meet them and play their challenge.': 'Touchez un Gardien ci-dessous, ou marchez vers un sceau lumineux sur la carte pour le rencontrer et jouer son défi.',
+    'Tap a Guardian above, or pick an element from the map, to meet them and play their challenge.': 'Touchez un Gardien ci-dessus, ou choisissez un élément sur la carte, pour le rencontrer et jouer son défi.',
     'Got it': 'Compris',
     'This browser can’t open the camera. Type the code printed under the sign instead.': 'Ce navigateur ne peut pas ouvrir la caméra. Entrez plutôt le code imprimé sous le panneau.',
     'Camera access is off. Turn it on in your browser settings, or type the code below.': 'L’accès à la caméra est fermé. Activez-le dans les réglages du navigateur, ou entrez le code ci-dessous.',

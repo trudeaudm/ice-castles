@@ -3834,7 +3834,7 @@ function showBeginGuide() {
     placement: 'hint',
     eyebrow: 'Begin Quest',
     title: 'Pick a Guardian',
-    body: 'Tap a Guardian below, or walk to a glowing seal on the map to meet them and play their challenge.',
+    body: 'Tap a Guardian above, or pick an element from the map, to meet them and play their challenge.',
     primary: 'Got it',
   });
 }
