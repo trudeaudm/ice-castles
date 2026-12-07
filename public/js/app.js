@@ -870,6 +870,7 @@ function blockShrineUserScroll(event) {
   if (document.body.classList.contains('award-open')) return;
   if (document.body.classList.contains('scanner-open')) return;
   if (document.body.classList.contains('finale-open')) return;
+  if (spiritModalOpen()) return;
   if (
     event.type === 'touchmove'
     && event.target.closest('.challenge, .runePiece, .runeAltar, input, textarea, select')
@@ -1194,7 +1195,12 @@ function spiritChallengeHtml(station) {
       <ol class="spiritSeq" aria-label="${escapeHtml(t('Buttons to press'))}">${buttons}</ol>
       <button class="textButton textButton--play" data-spirit-continue type="button">${escapeHtml(challenge.continueLabel || t('I pressed the buttons'))}</button>
     </div>
-    <div class="spiritPlay__step" data-spirit-panel="enter" hidden>
+    <div class="spiritPlay__step spiritModal" data-spirit-panel="enter" hidden role="dialog" aria-modal="true"
+        aria-label="${escapeHtml(t('Enter the lantern colors'))}">
+     <div class="spiritModal__sheet">
+      <div class="spiritModal__bar">
+        <button class="spiritModal__close" data-spirit-close type="button" aria-label="${escapeHtml(t('Close'))}">×</button>
+      </div>
       <p class="spiritPlay__lead">${escapeHtml(challenge.watchPrompt || t('Watch the lanterns.'))}</p>
       <p class="spiritPlay__lead">${escapeHtml(challenge.enterPrompt || t('Tap the lantern colors you saw, in order.'))}</p>
       ${challenge.replayNote ? `<p class="challenge__hint">${escapeHtml(challenge.replayNote)}</p>` : ''}
@@ -1207,6 +1213,7 @@ function spiritChallengeHtml(station) {
       </div>
       <button class="textButton textButton--play" data-seq-submit type="button">${escapeHtml(challenge.submitLabel || t('Awaken Spirit'))}</button>
       <button class="textButton" data-spirit-replay type="button">${escapeHtml(challenge.replayLabel || t('Show button sequence again'))}</button>
+     </div>
     </div>
   </div>`;
 }
@@ -1253,6 +1260,16 @@ function setSpiritStep(root, step) {
   root.querySelectorAll('[data-spirit-panel]').forEach((panel) => {
     panel.hidden = panel.dataset.spiritPanel !== step;
   });
+  if (step === 'enter') {
+    quietShrineScroll(900);
+    const sheet = root.querySelector('.spiritModal__sheet');
+    if (sheet) sheet.scrollTop = 0;
+    root.querySelector('[data-spirit-close]')?.focus({ preventScroll: true });
+  }
+}
+
+function spiritModalOpen() {
+  return Boolean(document.querySelector('.spiritModal:not([hidden])'));
 }
 
 function paintSpiritSequence(root) {
@@ -4300,9 +4317,16 @@ function wire() {
       setSpiritStep(root, 'enter');
       return;
     }
-    if (event.target.closest('[data-spirit-replay]')) {
+    if (event.target.closest('[data-spirit-replay]') || event.target.closest('[data-spirit-close]')) {
       const root = event.target.closest('[data-station]');
+      quietShrineScroll(900);
       setSpiritStep(root, 'press');
+      return;
+    }
+    if (event.target.classList?.contains('spiritModal')) {
+      // Tap on the dim backdrop outside the sheet closes it.
+      quietShrineScroll(900);
+      setSpiritStep(event.target.closest('[data-station]'), 'press');
       return;
     }
     if (event.target.closest('[data-spirit-undo]')) {
@@ -4500,6 +4524,11 @@ function wire() {
   });
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && spiritModalOpen()) {
+      const modal = document.querySelector('.spiritModal:not([hidden])');
+      setSpiritStep(modal.closest('[data-station]'), 'press');
+      return;
+    }
     const altar = event.target.closest?.('[data-rune-altar]');
     if (altar && (event.key === 'Enter' || event.key === ' ')) {
       const root = altar.closest('[data-station]');

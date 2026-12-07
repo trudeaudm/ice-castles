@@ -4852,3 +4852,76 @@ html[lang="fr"] .shrineIcon__label {
   line-height: 1.15;
   text-align: center;
 }
+
+/* Spirit (Aurora) answer pads open as a bottom sheet so the lantern
+   colors are always reachable on short phones without page scrolling. */
+.spiritModal:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  display: flex !important;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  background: rgba(6, 16, 32, 0.55);
+  animation: spiritModalFade 180ms ease-out both;
+}
+.spiritModal__sheet {
+  width: min(100%, 460px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  gap: 12px;
+  padding: 10px 16px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: var(--ice-pale);
+  border: 2.5px solid var(--ice-card);
+  border-bottom: 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.25);
+  animation: spiritSheetUp 240ms var(--ease-out, ease-out) both;
+}
+.spiritModal__bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -6px;
+}
+.spiritModal__close {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(10, 18, 32, 0.12);
+  color: var(--ink-text);
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+}
+body:has(.spiritModal:not([hidden])) { overflow: hidden; }
+@keyframes spiritModalFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spiritSheetUp { from { transform: translateY(40px); } to { transform: none; } }
+/* The panel's reveal animation leaves a transform on it, which would trap
+   the fixed sheet inside the panel; lift the station above the shrine
+   gate and top bar while the sheet is open. */
+body:has(.spiritModal:not([hidden])) .shrinePanel.is-open {
+  animation: none !important;
+  transform: none !important;
+}
+body:has(.spiritModal:not([hidden])) main.station { z-index: 62; }
+/* Compact sheet: everything (slots, pads, submit) fits one phone screen. */
+.spiritModal__sheet { gap: 10px; }
+.spiritModal .spiritPlay__lead { font-size: 15px; }
+.spiritModal .challenge__hint { font-size: 13px; padding: 8px 10px; }
+.spiritModal .spiritSlots .spiritChip,
+.spiritModal .spiritSlot { min-height: 52px; }
+.spiritModal .spiritPads { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.spiritModal .spiritPad { min-height: 72px; padding: 8px 6px; gap: 2px; }
+.spiritModal .spiritPad__mark { font-size: 24px; }
+.spiritModal .textButton { margin-top: 0; }
+@media (max-height: 700px) {
+  .spiritModal .spiritPads { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .spiritModal .spiritPad { min-height: 64px; }
+  .spiritModal .spiritPad__label { font-size: 10px; letter-spacing: 0.02em; }
+}
