@@ -4236,9 +4236,10 @@ const ParkSkinArt = (() => {
   /**
    * A yard of parked sleighs: the car park, as a fairy tale would have it.
    *
-   * A lane runs down the middle to a way out at the bottom. Off it run aisles,
-   * each between two rows of stalls, one stall to a horse and sleigh, a
-   * hitching post at its head. Sleighs face away from the lane, the way they
+   * A lane runs down the middle to a way out at the bottom. The stalls stand
+   * in double rows, two sleighs deep, back to back, with a clear lane to
+   * drive along between one double row and the next. One stall to a horse
+   * and sleigh, a hitching post at its head. Sleighs face away from the lane, the way they
    * drove in. Most stand unhitched; some still have their horse; a few stalls
    * are left free for the sleighs that keep coming in, parking a while as
    * their people walk to the gate, then backing out and leaving by the bottom.
@@ -4256,16 +4257,21 @@ const ParkSkinArt = (() => {
     const U = 0.31;
     const PITCH = 40;
     const LANE = 9;
+    // From a row to the middle of its aisle, and between two rows standing back to back.
+    const AISLE = 18;
+    const DEEP = 17;
     const lane = centreLane(shape);
     const stalls = [];
     let ruts = '';
     let outside = '';
     let exit = null;
+    let lanes = '';
     if (lane) {
-      // Two rows to an aisle: one row's sleighs stand just above it, the next row's just below.
-      for (let y = lane.top + 18; y + 25 <= lane.bottom - 14; y += 47) {
-        const aisle = y + 12;
-        [[y, -1], [y + 25, 1]].forEach(([rowY, below]) => {
+      // A row just above each aisle and a row just below it. The row below an aisle stands back to
+      // back with the row above the next one, so the rows go two deep between lanes.
+      for (let y = lane.top + 18; y + AISLE * 2 <= lane.bottom - 14; y += AISLE * 2 + DEEP) {
+        const aisle = y + AISLE;
+        [[y, -1], [y + AISLE * 2, 1]].forEach(([rowY, below]) => {
           [1, -1].forEach((side) => {
             for (let k = 0; k < 40; k += 1) {
               const x = lane.x + side * (LANE + PITCH / 2 + 3 + k * PITCH);
@@ -4282,6 +4288,7 @@ const ParkSkinArt = (() => {
           const a = Math.min(lane.x, ...xs) - 14;
           const b = Math.max(lane.x, ...xs) + 14;
           ruts += `M${P(a, aisle - 1.5)}H${r1(b)}M${P(a, aisle + 1.5)}H${r1(b)}`;
+          lanes += `M${P(a, aisle + 2)}H${r1(b)}`;
         }
       }
       // The lane, down to the way out. A yard at the foot of the map runs on out of the picture.
@@ -4290,6 +4297,9 @@ const ParkSkinArt = (() => {
       ruts += `M${P(lane.x - 3, lane.top + 14)}V${r1(lane.bottom)}M${P(lane.x + 3, lane.top + 14)}V${r1(lane.bottom)}`;
       if (offPicture) outside = `M${P(lane.x - 3, lane.bottom)}V${r1(exit.end)}M${P(lane.x + 3, lane.bottom)}V${r1(exit.end)}`;
     }
+    // The driving lanes are packed down by the runners, a shade darker than the rows.
+    if (lane) lanes += `M${P(lane.x, lane.top + 14)}V${r1(lane.bottom)}`;
+    flat.push(`<path d="${lanes}" fill="none" stroke="${mix(yard, s.trail, 0.55)}" stroke-width="${AISLE + 4}" stroke-linecap="round" opacity="0.65" clip-path="url(#${tag})"/>`);
     flat.push(`<path d="${ruts}" fill="none" stroke="${rutInk}" stroke-width="1.1" opacity="0.45" clip-path="url(#${tag})"/>`);
     if (outside) {
       flat.push(`<path d="M${P(exit.x, exit.y)}V${r1(exit.end)}" fill="none" stroke="${yard}" stroke-width="16" stroke-linecap="round" opacity="0.9"/>
@@ -4348,16 +4358,18 @@ const ParkSkinArt = (() => {
       const roll = rand();
       if (comings.has(i)) {
         const at = (comings.size > 1 ? [...comings].indexOf(i) / comings.size : 0) + go() * 0.1;
-        // In up the lane on its left, along the aisle and into the stall; out backwards, then away down the lane.
+        // In up the lane on its left, along the aisle, swinging into the stall to stop level in it;
+        // out backwards the way it came, then away down the lane on the other side.
         const inLane = lane.x - q.side * 3;
         const outLane = lane.x + q.side * 3;
-        const mouth = q.x - q.side * 15;
+        const mouth = q.x - q.side * 28;
+        const pre = q.x - q.side * 10;
         const pts = [
-          [inLane, exit.end], [inLane, exit.y], [inLane, q.aisle + 2], [lane.x + q.side * LANE, q.aisle], [mouth, q.aisle], [q.x, q.y],
-          [mouth, q.aisle], [lane.x + q.side * LANE, q.aisle], [outLane, q.aisle + 4], [outLane, exit.y], [outLane, exit.end],
+          [inLane, exit.end], [inLane, exit.y], [inLane, q.aisle + 2], [mouth, q.aisle], [pre, q.y], [q.x, q.y],
+          [pre, q.y], [mouth, q.aisle], [outLane, q.aisle + 4], [outLane, exit.y], [outLane, exit.end],
         ].map(([x, y]) => [round1(x), round1(y)]);
         out.motion.push({
-          k: 'parker', pts, stop: 5, back: 6, u: Math.round(u * 1000) / 1000,
+          k: 'parker', pts, stop: 5, back: 7, u: Math.round(u * 1000) / 1000,
           wait: round1(45 + go() * 50), gap: round1(6 + go() * 24), at: round1(at % 1),
           c: paint, rug, coat, hat: pick(go, COATS), face: pick(go, FACES),
           gx: round1(gatePost.x), gy: round1(gatePost.y - 4),
