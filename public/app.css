@@ -1626,6 +1626,12 @@ body.landing-open .station { visibility: hidden; }
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75), 0 3px 0 #143e66;
 }
 .landing__begin span { position: relative; z-index: 1; }
+/* Keep the shimmer inside the pill; it slides from well off one side to the other. */
+.landing__begin,
+.landing__link {
+  overflow: hidden;
+  isolation: isolate;
+}
 /* The Castle Quest logo mark (the crystal compass). */
 .beginSeal {
   position: relative;
