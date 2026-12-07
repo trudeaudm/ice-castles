@@ -151,6 +151,17 @@ function normalizeDocument(input, locationId) {
   const bundleRevision = String(src.bundleRevision || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
   const pictureRevision = String(src.pictureRevision || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
   const document = { width, height, references, features, baseSeeded: Boolean(src.baseSeeded) };
+  // Where a path or slide crosses a castle wall and was set to go under or over it.
+  const crossings = (Array.isArray(src.crossings) ? src.crossings : []).slice(0, 400).map((raw) => {
+    if (!raw || typeof raw !== 'object' || (raw.mode !== 'under' && raw.mode !== 'over')) return null;
+    const wall = String(raw.wall || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+    const path = String(raw.path || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+    const x = Number(raw.x);
+    const y = Number(raw.y);
+    if (!wall || !path || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { wall, path, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode: raw.mode };
+  }).filter(Boolean);
+  if (crossings.length) document.crossings = crossings;
   if (bundleRevision) document.bundleRevision = bundleRevision;
   if (pictureRevision) document.pictureRevision = pictureRevision;
   const skin = normalizeSkin(src.skin);
