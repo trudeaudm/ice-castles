@@ -619,6 +619,17 @@ LOOKS.forEach((look) => {
   const overPath = bridged.filter((p) => Math.abs(p.x - 306) < 8);
   assert.ok(overPath.length >= 2 && overPath.every((p) => p.tall < 16), 'and bridges a path passing under it');
   assert.ok(bridged.filter((p) => Math.abs(p.x - 200) < 20).every((p) => p.tall > 24), 'with its walls standing either side');
+  // Those on a path passing under something are out of sight there, under it or behind it, and only there.
+  const zonesOf = (doc, id) => paintFor(doc, SKIN, moving).motion.items.filter((q) => q.k === 'walk' && q.hide).map((q) => q.hide);
+  const tunnelZones = zonesOf(sheet(raisedWall, crossPath));
+  assert.ok(tunnelZones.length && tunnelZones.every((h) => h.length === 1 && Math.abs(h[0][0] - 400) < 3 && h[0][1] < 300 && h[0][1] + h[0][2] < 300 + 16 && h[0][1] - h[0][2] > 240), 'through a tunnel, from behind the wall to its near side');
+  const bridgeZones = zonesOf(sheet(upperWalk, snowPath));
+  assert.ok(bridgeZones.length && bridgeZones.every((h) => h.length === 1 && Math.abs(h[0][0] - 306) < 4 && h[0][1] < 484), 'under a raised walkway, where it stands over them');
+  assert.ok(!paintFor(sheet(upperWalk, snowPath), SKIN, moving).motion.items.some((q) => q.hide && q.pts.some(([x]) => x < 250 || x > 350) && q.pts.every(([, y]) => y < 480)), 'not up on the walkway, walking over it');
+  assert.strictEqual(zonesOf(sheet(crossWall, upperPath)).length, 0, 'and not going over a wall');
+  assert.strictEqual(zonesOf(sheet(crossWall, crossPath)).length, 0, 'or through an opened one');
+  const riders = paintFor(sheet(upperWalk, walkSlide), SKIN, moving).motion.items.filter((q) => q.k === 'slide');
+  assert.ok(riders.length && riders.every((q) => q.hide && Math.abs(q.hide[0][0] - 603) < 6), 'slide riders under a raised walkway are out of sight there too');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.

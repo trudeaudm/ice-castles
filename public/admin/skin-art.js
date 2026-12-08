@@ -980,6 +980,109 @@ const ParkSkinArt = (() => {
   /** How high the upper level stands: as high as a castle wall of the usual size. */
   const upperHeight = (env) => wallHeight(14, env.s);
 
+  /**
+   * What stands over a path where it goes under something: for each crossing
+   * where the path is the lower one, the thing over it there, as a band on
+   * the ground lifted from `h0` to `L` (solid down to the ground for a castle
+   * wall; a deck or a slide is a slab, with a way through under it).
+   */
+  function coverers(env, feature) {
+    const { s } = env;
+    const out = [];
+    (env.crossings || []).forEach((c) => {
+      let other;
+      let dir;
+      if (c.path === feature && c.mode === 'under') {
+        other = c.wall;
+        const a = other.points[c.wseg - 1];
+        const b = other.points[c.wseg];
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+      } else if (c.wall === feature && c.mode === 'over') {
+        other = c.path;
+        dir = c.dir;
+      } else return;
+      let half;
+      let L;
+      let near = null;
+      const solid = other.style === 'wall';
+      if (solid) {
+        // A castle wall's ice swells past its line and stands taller here and there, its frills and caps with it.
+        const thick = Math.max(4, other.width);
+        near = wallHalf(thick) * 1.1;
+        half = wallHalf(thick) * 1.5;
+        L = wallHeight(thick, s) * (1 + s.castleRagged * 0.3) + wallHalf(thick) * 0.6;
+      } else if (other.style === 'slide') {
+        const total = env.geo.polyLength(other.points) || 1;
+        let walked = 0;
+        for (let i = 1; i < c.seg; i += 1) walked += Math.hypot(other.points[i].x - other.points[i - 1].x, other.points[i].y - other.points[i - 1].y);
+        const a = other.points[c.seg - 1];
+        walked += Math.hypot(c.x - a.x, c.y - a.y);
+        half = Math.max(other.width, 7, 6) / 2;
+        L = Math.max(clamp(total * 0.2, 9, 30) * Math.pow(s.castleHeight, 0.6) * Math.pow(clamp(1 - walked / total, 0, 1), 1.25), upperHeight(env) * 0.6);
+      } else {
+        half = Math.max(3, other.width * s.trailScale) / 2;
+        L = Math.max(upperHeight(env) * levelAlong(other, c.x, c.y), 6);
+      }
+      out.push({ x: c.x, y: c.y, dx: dir.x, dy: dir.y, half: half + 1, near: (near || half) + 1, L, h0: solid ? 0 : Math.max(0, L - 5) });
+    });
+    return out;
+  }
+
+  /**
+   * Whether someone at a spot is hidden by what stands over their path: the
+   * middle of them (`fx`, `fy`, as drawn) is behind it as drawn, and where
+   * they stand on the ground (`gx`, `gy`) is under it or behind it, not in front.
+   */
+  function covered(cov, fx, fy, gx, gy) {
+    const EXT = 34;
+    const inBand = (x, y) => {
+      const along = (x - cov.x) * cov.dx + (y - cov.y) * cov.dy;
+      const across = (x - cov.x) * -cov.dy + (y - cov.y) * cov.dx;
+      return Math.abs(along) <= EXT && Math.abs(across) <= cov.half;
+    };
+    let behind = false;
+    for (let k = 0; k <= 6 && !behind; k += 1) behind = inBand(fx, fy + cov.h0 + ((cov.L - cov.h0) * k) / 6);
+    if (!behind) return false;
+    // The nearest the band comes to the viewer, down the column they stand in.
+    let front = -Infinity;
+    for (let a = -EXT; a <= EXT; a += 1.5) {
+      for (let b = -cov.near; b <= cov.near; b += cov.near / 3) {
+        const x = cov.x + a * cov.dx - b * cov.dy;
+        if (Math.abs(x - gx) > 1.2) continue;
+        front = Math.max(front, cov.y + a * cov.dy + b * cov.dx);
+      }
+    }
+    return gy <= front + 0.5;
+  }
+
+  /**
+   * Where those moving along a path are out of sight, under or behind what
+   * goes over it, as circles round each hidden stretch: [x, y, r] in the
+   * picture as drawn. `spots` run along the path: where each is drawn, and
+   * where it stands on the ground.
+   */
+  function hideZones(env, feature, spots) {
+    const list = coverers(env, feature);
+    if (!list.length) return null;
+    const zones = [];
+    let run = null;
+    const close = () => {
+      if (run) {
+        const a = run[0];
+        const b = run[run.length - 1];
+        zones.push([round1((a.sx + b.sx) / 2), round1((a.sy + b.sy) / 2), round1(Math.hypot(b.sx - a.sx, b.sy - a.sy) / 2 + 3)]);
+      }
+      run = null;
+    };
+    spots.forEach((q) => {
+      if (list.some((cov) => covered(cov, q.sx, q.sy - 3, q.gx, q.gy))) (run || (run = [])).push(q);
+      else close();
+    });
+    close();
+    return zones.length ? zones.slice(0, 24) : null;
+  }
+
   // Paths painted by trail(), which can be raised to the upper level.
   const TRAILS = (style) => !['ground', 'wall', 'river', 'tubing', 'slide', 'parking', 'fence', 'arch', 'boardwalk', 'bridge'].includes(style);
 
@@ -2371,6 +2474,9 @@ const ParkSkinArt = (() => {
     const lifts = walkwayLifts(samples, env, feature, walkway);
     const upAt = (i) => (lifts ? lifts[i].tall : 0);
     const onGround = (i) => upAt(i) < 0.5;
+    // Where those on it pass under something, they are out of sight.
+    const hide = hideZones(env, feature, samples.map((q, i) => ({ sx: q.x, sy: q.y + 1 - upAt(i), gx: q.x, gy: q.y })));
+    const hidden = hide ? { hide } : {};
     if (kind === 'sleigh' && total > 60) {
       // Horse-drawn sleighs out on the trail, there and back, each a little to its own side.
       const go = moving(id, 23);
@@ -2381,7 +2487,7 @@ const ParkSkinArt = (() => {
         const pts = samples.map((q, i) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 2 - upAt(i) }));
         out.motion.push({
           k: 'sleigh', pts: track(pts, step), at: round1((j / count + go() * 0.15) % 1), wait: round1(3 + go() * 4), u: Math.round((0.3 + go() * 0.04) * 1000) / 1000,
-          c: pick(go, SLEIGH_PAINT), coat: pick(go, HORSE_COATS), rug: pick(go, SLEIGH_RUGS), hat: pick(go, COATS), face: pick(go, FACES),
+          c: pick(go, SLEIGH_PAINT), coat: pick(go, HORSE_COATS), rug: pick(go, SLEIGH_RUGS), hat: pick(go, COATS), face: pick(go, FACES), ...hidden,
         });
       }
     } else if (walkway ? total > 40 : total > 180) {
@@ -2394,7 +2500,7 @@ const ParkSkinArt = (() => {
         const start = go() * (total - span);
         const pts = samples.map((q, i) => [q, i]).filter(([q]) => q.d >= start && q.d <= start + span).map(([q, i]) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 1 - upAt(i) }));
         if (pts.length < 3) continue;
-        out.motion.push({ k: 'walk', pts: track(pts, 14), loop: 0, dur: round1(span / 9), at: round1(go()), ...person(go) });
+        out.motion.push({ k: 'walk', pts: track(pts, 14), loop: 0, dur: round1(span / 9), at: round1(go()), ...person(go), ...hidden });
       }
     }
     const wander = 0.55 + s.wobble * 0.9;
@@ -4435,13 +4541,15 @@ const ParkSkinArt = (() => {
       const go = moving(id, 7);
       const side = look.lanes === 2 ? w * 0.25 : 0;
       const from = look.covered ? Math.round(n * 0.86) : 0;
+      // Where the slide goes under something, its riders are out of sight.
+      const hide = hideZones(env, feature, samples.slice(from).map((p, k) => ({ sx: p.x, sy: p.y + 1.5 - lift(from + k), gx: p.x, gy: p.y })));
       [-1, 1].slice(0, look.lanes === 2 ? 2 : 1).forEach((lane, j) => {
         const pts = [];
         for (let i = from; i <= n; i += 1) {
           const p = samples[i];
           pts.push({ x: p.x + p.nx * side * lane, y: p.y + p.ny * side * lane + 1.5 - lift(i) });
         }
-        out.motion.push({ k: 'slide', pts: track(pts, 12), r: round1(clamp(w * 0.22, 2.4, 4.6)), c: pick(go, TUBES), coat: pick(go, COATS), dur: round1(clamp(total / 70, 2.2, 6)), wait: round1(2 + go() * 3), at: round1(go() + j * 0.5) });
+        out.motion.push({ k: 'slide', ...(hide ? { hide } : {}), pts: track(pts, 12), r: round1(clamp(w * 0.22, 2.4, 4.6)), c: pick(go, TUBES), coat: pick(go, COATS), dur: round1(clamp(total / 70, 2.2, 6)), wait: round1(2 + go() * 3), at: round1(go() + j * 0.5) });
       });
     }
     // The run-out: a fan of polished ice and the snow the riders plough into.

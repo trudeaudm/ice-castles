@@ -163,15 +163,64 @@ const MapMotion = (() => {
    * at the start, fades out at the end and waits a moment before coming round
    * again. There and back, it turns round at each end and never fades.
    */
-  function traveller(body, pts, dur, wait, at, { ease = 'steady', there = false, face = false } = {}) {
+  /**
+   * Out of sight while it passes through any of `zones` ([x, y, r]): under a
+   * bridge, say, or through a tunnel. `marks` say how far along `pts` it is
+   * when: [seconds, fraction of the way]. An opacity that follows it round, or null.
+   */
+  function hiding(zones, pts, marks, T, at) {
+    const list = Array.isArray(zones) ? zones.filter((z) => Array.isArray(z) && z.length >= 3 && z.every(Number.isFinite)).slice(0, 24) : [];
+    if (!list.length || pts.length < 2 || marks.length < 2 || !(T > 0)) return null;
+    const lens = [0];
+    for (let i = 1; i < pts.length; i += 1) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const total = lens[lens.length - 1] || 1;
+    const spot = (f) => {
+      const d = Math.max(0, Math.min(1, f)) * total;
+      let i = 1;
+      while (i < lens.length - 1 && lens[i] < d) i += 1;
+      const t = (d - lens[i - 1]) / ((lens[i] - lens[i - 1]) || 1);
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+    };
+    const along = (t) => {
+      let k = 1;
+      while (k < marks.length - 1 && marks[k][0] < t) k += 1;
+      const [t0, f0] = marks[k - 1];
+      const [t1, f1_] = marks[k];
+      return f0 + (f1_ - f0) * Math.max(0, Math.min(1, (t - t0) / ((t1 - t0) || 1)));
+    };
+    const N = Math.max(60, Math.min(900, Math.round(T * 10)));
+    const out = (t) => {
+      const [x, y] = spot(along(t));
+      return list.some(([zx, zy, r]) => Math.hypot(x - zx, y - zy) <= r);
+    };
+    const RAMP = 0.15;
+    const pairs = [[0, out(0) ? '0' : '1']];
+    let was = out(0);
+    for (let n = 1; n <= N; n += 1) {
+      const t = (n / N) * T;
+      const now = out(t);
+      if (now === was) continue;
+      const mid = t - T / N / 2;
+      pairs.push([Math.max(pairs[pairs.length - 1][0], mid - RAMP), was ? '0' : '1'], [Math.min(T, mid + RAMP), now ? '0' : '1']);
+      was = now;
+    }
+    if (pairs.length === 1) return pairs[0][1] === '1' ? null : steps('opacity', [[0, '0'], [T, '0']], T, at, false);
+    pairs.push([T, was ? '0' : '1']);
+    return steps('opacity', pairs, T, at, false);
+  }
+
+  function traveller(body, pts, dur, wait, at, { ease = 'steady', there = false, face = false, hide = null } = {}) {
     const path = pathOf(pts);
     if (there) {
       const total = dur * 2;
-      return el('g', {}, [body, el('animateMotion', { path, dur: secs(total), begin: secs(-at * total), ...forever, keyPoints: '0;1;0', keyTimes: '0;0.5;1', calcMode: 'linear' })]);
+      const unseen = hiding(hide, pts, [[0, 0], [dur, 1], [total, 0]], total, at);
+      return el('g', {}, [unseen ? el('g', {}, [body, unseen]) : body, el('animateMotion', { path, dur: secs(total), begin: secs(-at * total), ...forever, keyPoints: '0;1;0', keyTimes: '0;0.5;1', calcMode: 'linear' })]);
     }
     const total = dur + Math.max(0.4, wait);
     const end = dur / total;
     const gather = ease === 'gather';
+    const unseen = hiding(hide, pts, gather ? [[0, 0], [dur * 0.4, 0.14], [dur, 1], [total, 1]] : [[0, 0], [dur, 1], [total, 1]], total, at);
+    if (unseen) body = el('g', {}, [body, unseen]);
     const motion = el('animateMotion', {
       path,
       dur: secs(total),
@@ -214,7 +263,7 @@ const MapMotion = (() => {
     ]);
     const dur = Math.max(1.5, Math.min(30, num(q.dur, 5)));
     const wait = Math.max(0, Math.min(20, num(q.wait, 1)));
-    return traveller(body, pts, dur, wait, num(q.at, 0) % 1, { ease: 'gather', face: true });
+    return traveller(body, pts, dur, wait, num(q.at, 0) % 1, { ease: 'gather', face: true, hide: q.hide });
   }
 
   /** Someone walking: up the tubing stairs, or along a trail and back. */
@@ -229,7 +278,7 @@ const MapMotion = (() => {
     ]);
     const dur = Math.max(2, Math.min(120, num(q.dur, 20)));
     const loop = num(q.loop, 0) === 1;
-    return traveller(body, pts, dur, 0.6, num(q.at, 0) % 1, { there: !loop });
+    return traveller(body, pts, dur, 0.6, num(q.at, 0) % 1, { there: !loop, hide: q.hide });
   }
 
   /** A skater gliding round a loop. */
@@ -473,7 +522,8 @@ const MapMotion = (() => {
       keyTimes: fractions(trip.faces.map((f) => f[0]), trip.T, { switching: true }),
       calcMode: 'discrete', dur: secs(trip.T), begin: secs(-at * trip.T), ...forever,
     });
-    const body = el('g', {}, [el('g', {}, [look, facing])]);
+    const unseen = hiding(q.hide, pts, trip.marks, trip.T, at);
+    const body = el('g', {}, [el('g', {}, [look, facing]), unseen]);
     const kids = [body, el('animateMotion', {
       path: pathOf(pts),
       keyPoints: trip.marks.map((m) => (Math.round(m[1] * 10000) / 10000).toString()).join(';'),
