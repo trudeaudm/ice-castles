@@ -546,44 +546,60 @@ LOOKS.forEach((look) => {
   art.cutThrough(built, walkway, env);
   assert.deepStrictEqual(built.pieces, [pieces.shortInFront, pieces.behind, pieces.aside, pieces.arch], 'wall and tower ice on the walkway, or tall enough in front to hide it, gives way; an arch keeps every piece');
 
-  // Where a path crosses a castle wall it goes under, through a snow tunnel, unless it is set to go over.
+  // Crossings follow the levels of the points on either side. A wall is solid on the ground: a path crossing it
+  // there opens it. Raised (its points up), a path or slide on the ground goes under it, through a snow tunnel.
+  // A path on the upper level goes over whatever it crosses.
   const crossWall = { id: 'cw', type: 'path', style: 'wall', width: 14, points: [{ x: 100, y: 300 }, { x: 700, y: 300 }] };
+  const raisedWall = { ...crossWall, points: crossWall.points.map((q) => ({ ...q, up: true })) };
   const crossPath = { id: 'cp', type: 'path', style: 'snow', width: 10, points: [{ x: 400, y: 100 }, { x: 400, y: 500 }] };
-  const crossDoc = (extra = {}) => ({ width: 800, height: 600, features: [crossWall, crossPath], ...extra });
-  const crossed = art.crossings(crossDoc());
+  const upperPath = { ...crossPath, points: crossPath.points.map((q) => ({ ...q, up: true })) };
+  const sheet = (...features) => ({ width: 800, height: 600, features });
+  const crossed = art.crossings(sheet(crossWall, crossPath));
   assert.strictEqual(crossed.length, 1, 'the crossing is found');
-  assert.ok(crossed[0].mode === 'under' && !crossed[0].chosen && Math.abs(crossed[0].x - 400) < 0.1 && Math.abs(crossed[0].along - 300) < 0.1, 'a path goes under a wall unless set otherwise');
-  const tunnelled = paintFor(crossDoc(), SKIN, kit);
-  assert.strictEqual(count(tunnelled.scene, 'url(#skMouth'), 1, 'going under, it has a tunnel through the wall');
-  const overDoc = crossDoc({ crossings: [{ wall: 'cw', path: 'cp', x: 401, y: 299, mode: 'over' }] });
-  assert.strictEqual(art.crossings(overDoc)[0].mode, 'over', 'the choice made in the Draw tab is kept');
-  const overPaint = paintFor(overDoc, SKIN, kit);
-  assert.strictEqual(count(overPaint.scene, 'url(#skMouth'), 0, 'going over, it has no tunnel');
-  assert.ok(overPaint.scene.length < paintFor({ width: 800, height: 600, features: [crossWall] }, SKIN, kit).scene.length, 'and the wall gives way where it crosses');
+  assert.ok(crossed[0].mode === 'through' && Math.abs(crossed[0].x - 400) < 0.1 && Math.abs(crossed[0].along - 300) < 0.1, 'on the ground, a path goes through a wall');
+  const plainWall = paintFor(sheet(crossWall), SKIN, kit).scene;
+  const through = paintFor(sheet(crossWall, crossPath), SKIN, kit).scene;
+  assert.strictEqual(count(through, 'url(#skMouth'), 0, 'with no tunnel');
+  assert.strictEqual(art.crossings(sheet(raisedWall, crossPath))[0].mode, 'under', 'under a raised wall, a ground path goes under');
+  assert.strictEqual(count(paintFor(sheet(raisedWall, crossPath), SKIN, kit).scene, 'url(#skMouth'), 1, 'through a snow tunnel');
+  assert.strictEqual(art.crossings(sheet(crossWall, upperPath))[0].mode, 'over', 'a path on the upper level goes over a wall');
+  const overWall = paintFor(sheet(crossWall, upperPath), SKIN, moving);
+  assert.strictEqual(count(overWall.scene, 'url(#skMouth'), 0, 'with no tunnel');
+  assert.ok(overWall.motion.items.filter((q) => q.k === 'walk').every((q) => q.pts.every(([, y]) => true)), 'and its walkers are kept');
+  assert.strictEqual(art.crossings(sheet(raisedWall, upperPath))[0].mode, 'over', 'and over the top of a raised one');
+  // A choice made at a crossing before levels still holds.
+  const legacy = art.crossings({ ...sheet(crossWall, crossPath), crossings: [{ wall: 'cw', path: 'cp', x: 401, y: 299, mode: 'under' }] });
+  assert.ok(legacy[0].mode === 'under' && legacy[0].chosen, 'an older choice to go under is kept');
+  assert.strictEqual(count(paintFor({ ...sheet(crossWall, crossPath), crossings: [{ wall: 'cw', path: 'cp', x: 401, y: 299, mode: 'under' }] }, SKIN, kit).scene, 'url(#skMouth'), 1, 'with its tunnel');
+  assert.strictEqual(art.crossings({ ...sheet(crossWall, crossPath), crossings: [{ wall: 'cw', path: 'cp', x: 401, y: 299, mode: 'over' }] })[0].mode, 'through', 'an older choice to go over a wall meant opening it');
+  // A path on the upper level is raised: drawn as a deck standing over the ground, walked on up there.
+  const raisedTrail = paintFor(sheet(upperPath), SKIN, moving);
+  const flatTrail = paintFor(sheet(crossPath), SKIN, moving);
+  assert.ok(raisedTrail.flat.length < flatTrail.flat.length && raisedTrail.scene.length > flatTrail.scene.length, 'its deck stands up with the scene, not flat on the snow');
+  const upWalkers = raisedTrail.motion.items.filter((q) => q.k === 'walk');
+  const downWalkers = flatTrail.motion.items.filter((q) => q.k === 'walk');
+  assert.ok(upWalkers.length && upWalkers.length === downWalkers.length, 'the same people walk it');
+  assert.ok(upWalkers.every((q, n) => q.pts[0][1] < downWalkers[n].pts[0][1] - 10), 'up on the upper level');
   // A walkway along the top of a wall is up on it: it leaves the wall standing, and its walkers walk the top.
   const topWalk = { id: 'tw', type: 'path', style: 'walkway', width: 12, points: [{ x: 150, y: 300 }, { x: 650, y: 300 }] };
-  const ridge = paintFor({ width: 800, height: 600, features: [crossWall, topWalk] }, SKIN, moving);
+  const ridge = paintFor(sheet(crossWall, topWalk), SKIN, moving);
   assert.strictEqual(art.crossings({ features: [crossWall, topWalk] }).length, 0, 'running along a wall is not crossing it');
   const walkers = ridge.motion.items.filter((q) => q.k === 'walk');
   assert.ok(walkers.length >= 2 && walkers.every((q) => q.pts.some(([, y]) => y < 290)), 'people walk along the top of the wall');
-  // A slide is laid down after the wall it goes over, and before one it goes under.
+  // A slide goes through a wall on the ground, and under a raised one, through a tunnel.
   const slide = { id: 'sl', type: 'path', style: 'slide', width: 12, points: [{ x: 400, y: 150 }, { x: 405, y: 420 }] };
-  assert.strictEqual(art.crossings({ features: [crossWall, slide] })[0].mode, 'over', 'a slide goes over a wall unless set otherwise');
-  const slideUnder = paintFor({ width: 800, height: 600, features: [crossWall, slide], crossings: [{ wall: 'cw', path: 'sl', x: 402, y: 300, mode: 'under' }] }, SKIN, kit);
-  assert.strictEqual(count(slideUnder.scene, 'url(#skMouth'), 1, 'a slide going under a wall goes through a tunnel');
+  assert.strictEqual(art.crossings(sheet(crossWall, slide))[0].mode, 'through', 'a slide on the ground goes through a wall');
+  assert.strictEqual(count(paintFor(sheet(raisedWall, slide), SKIN, kit).scene, 'url(#skMouth'), 1, 'and under a raised wall, through a tunnel');
 
-  // A snow walkway is crossed the same way: whatever crosses it goes under or over it, with a mark of its own,
-  // except where the walkway is up on a wall, where the wall's mark decides.
+  // A snow walkway is crossed the same way, by level, with a mark of its own; except where the walkway is up
+  // on a wall, where the wall's mark decides.
   const groundWalk = { id: 'gw', type: 'path', style: 'walkway', width: 14, points: [{ x: 80, y: 480 }, { x: 760, y: 490 }] };
+  const upperWalk = { ...groundWalk, points: groundWalk.points.map((q) => ({ ...q, up: true })) };
   const snowPath = { id: 'sn', type: 'path', style: 'snow', width: 10, points: [{ x: 300, y: 380 }, { x: 310, y: 580 }] };
   const walkSlide = { id: 'ws', type: 'path', style: 'slide', width: 12, points: [{ x: 600, y: 380 }, { x: 605, y: 590 }] };
-  const walkDoc = (extra = {}) => ({ width: 800, height: 600, features: [groundWalk, snowPath, walkSlide], ...extra });
-  const overWalk = art.crossings(walkDoc());
-  assert.deepStrictEqual(overWalk.map((c) => [c.wall.id, c.path.id, c.mode]), [['gw', 'sn', 'under'], ['gw', 'ws', 'over']], 'a path goes under a walkway, a slide over it, unless set otherwise');
-  const pathOver = paintFor(walkDoc({ crossings: [{ wall: 'gw', path: 'sn', x: 305, y: 485, mode: 'over' }] }), SKIN, kit);
-  assert.ok(/clip-path="url\(#skCross0\)"/.test(pathOver.scene), 'a path going over a walkway is laid across it');
-  const slideUnderWalk = paintFor(walkDoc({ crossings: [{ wall: 'gw', path: 'ws', x: 602, y: 486, mode: 'under' }] }), SKIN, kit);
-  assert.ok(slideUnderWalk.scene.length > paintFor(walkDoc(), SKIN, kit).scene.length, 'a slide going under a walkway has the walkway laid over it');
+  assert.deepStrictEqual(art.crossings(sheet(groundWalk, snowPath, walkSlide)).map((c) => [c.wall.id, c.path.id, c.mode]), [['gw', 'sn', 'level'], ['gw', 'ws', 'level']], 'on the same level, paths simply meet a walkway');
+  assert.deepStrictEqual(art.crossings(sheet(upperWalk, snowPath, walkSlide)).map((c) => c.mode), ['under', 'under'], 'and pass under a raised one');
+  assert.deepStrictEqual(art.crossings(sheet(groundWalk, upperPath)).map((c) => c.mode), ['over'], 'a path on the upper level goes over a walkway');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.

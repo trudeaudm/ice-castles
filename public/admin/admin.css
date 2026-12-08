@@ -1187,3 +1187,8 @@ body.is-viewOnly .pane .form textarea:disabled { opacity: 0.75; cursor: default;
   background: rgba(255, 122, 122, 0.05);
 }
 .dangerZone .form__section { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* A path's level: on the ground, or up on the upper level. */
+.drawLevel { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.drawLevel__label { font-size: 12px; color: var(--frost-300, #a9c4dc); margin-right: 2px; }
+.drawLevel .ghostButton.is-active { border-color: #ffd24a; color: #ffd24a; }
