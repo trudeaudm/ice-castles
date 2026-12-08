@@ -386,6 +386,9 @@ code { font-family: var(--mono); font-size: 0.9em; color: var(--aurora); }
 .recordingField { margin: 0 0 14px; }
 .recordingField audio { display: block; width: min(100%, 420px); margin-top: 8px; }
 .recordingField .ghostButton { margin-top: 8px; }
+.voiceScript { margin-top: 10px; }
+.voiceScript summary { cursor: pointer; font-size: 13px; color: var(--frost-300); }
+.voiceScript textarea { width: 100%; margin-top: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; }
 
 /* ---------------------------------- table --------------------------------- */
 

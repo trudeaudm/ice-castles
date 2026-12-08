@@ -81,8 +81,8 @@ delete process.env.ELEVENLABS_VOICE_ID;
   assert.ok(asked[0].url.startsWith('https://api.elevenlabs.io/v1/text-to-speech/voice123'));
   assert.strictEqual(asked[0].options.headers['xi-api-key'], 'test-key');
   const sent = JSON.parse(asked[0].options.body);
-  assert.strictEqual(sent.text, 'Meet me here.');
-  assert.strictEqual(sent.model_id, 'eleven_multilingual_v2');
+  assert.strictEqual(sent.text, '[warm, cheerful, welcoming storyteller, smiling] Meet me here.');
+  assert.strictEqual(sent.model_id, 'eleven_v4');
   const file = path.join(process.env.DATA_DIR, 'recordings', `${id}-meet.mp3`);
   assert.ok(fs.existsSync(file), 'the MP3 is saved where Listen plays it from');
 
@@ -108,7 +108,7 @@ delete process.env.ELEVENLABS_VOICE_ID;
   res = await call('POST', `/api/admin/touchpoints/${guardian.id}/audio/meet_fr/generate`, { token: owner, body: {} });
   assert.strictEqual(res.status, 200, JSON.stringify(res.body));
   assert.match(res.body.audio_url_fr, new RegExp(`^/recordings/${guardian.id}/meet_fr\\?v=`));
-  assert.strictEqual(JSON.parse(asked[0].options.body).text, elevenlabs.speakable(french));
+  assert.strictEqual(JSON.parse(asked[0].options.body).text, elevenlabs.speakable(require('../server/voiceScripts').scriptFor(french)));
   assert.ok(fs.existsSync(path.join(process.env.DATA_DIR, 'recordings', `${guardian.id}-meet_fr.mp3`)));
   assert.ok(!res.body.audio_url || res.body.audio_url !== res.body.audio_url_fr, 'English and French stay apart');
 
@@ -119,6 +119,57 @@ delete process.env.ELEVENLABS_VOICE_ID;
   assert.strictEqual(res.status, 400);
   assert.strictEqual(res.body.error, 'no_french');
   assert.strictEqual(asked.length, 0);
+
+  // Delivery scripts: the new model, livelier settings, and cues around the story's own words.
+  const voiceScripts = require('../server/voiceScripts');
+  const cascade = await db.get("SELECT id, body FROM touchpoints WHERE type = 'guardian' AND title = 'Cascade' LIMIT 1");
+  asked.length = 0;
+  res = await call('POST', `/api/admin/touchpoints/${cascade.id}/audio/meet/generate`, { token: owner, body: {} });
+  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+  let sentNow = JSON.parse(asked[0].options.body);
+  assert.strictEqual(sentNow.model_id, 'eleven_v4');
+  assert.strictEqual(sentNow.language_code, 'en');
+  assert.strictEqual(sentNow.voice_settings.stability, 0.35);
+  assert.match(sentNow.text, /^\[warm, cheerful, welcoming, smiling\] Cascade/);
+  assert.ok(voiceScripts.sameWords(sentNow.text, cascade.body), 'the script keeps the story words');
+
+  let got = await call('GET', `/api/admin/touchpoints/${cascade.id}/audio/meet/script`, { token: owner });
+  assert.strictEqual(got.body.source, 'written');
+
+  // A custom script with new cues is kept and used; one with changed words is refused.
+  const custom = got.body.script.replace('[delighted, quietly excited]', '[thrilled]');
+  asked.length = 0;
+  res = await call('POST', `/api/admin/touchpoints/${cascade.id}/audio/meet/generate`, { token: owner, body: { script: custom } });
+  assert.strictEqual(res.status, 200);
+  assert.match(JSON.parse(asked[0].options.body).text, /\[thrilled\]/);
+  got = await call('GET', `/api/admin/touchpoints/${cascade.id}/audio/meet/script`, { token: owner });
+  assert.strictEqual(got.body.source, 'custom');
+  res = await call('POST', `/api/admin/touchpoints/${cascade.id}/audio/meet/generate`, { token: owner, body: { script: custom.replace('penguin', 'puffin') } });
+  assert.strictEqual(res.status, 400);
+  assert.strictEqual(res.body.error, 'script_words');
+
+  // French reads the French script, in French.
+  asked.length = 0;
+  res = await call('POST', `/api/admin/touchpoints/${cascade.id}/audio/meet_fr/generate`, { token: owner, body: {} });
+  assert.strictEqual(res.status, 200);
+  sentNow = JSON.parse(asked[0].options.body);
+  assert.strictEqual(sentNow.language_code, 'fr');
+  assert.match(sentNow.text, /^\[warm, cheerful, welcoming, smiling\] Cascade est un pingouin/);
+
+  // Editing the story sets the custom script aside and falls back to automatic direction.
+  await call('PATCH', `/api/admin/touchpoints/${cascade.id}`, { token: owner, body: { body: 'A new first line.\n\nAnd a second.' } });
+  got = await call('GET', `/api/admin/touchpoints/${cascade.id}/audio/meet/script`, { token: owner });
+  assert.strictEqual(got.body.source, 'auto');
+  assert.strictEqual(got.body.stale, true);
+  assert.strictEqual(got.body.script, '[warm, cheerful, welcoming storyteller, smiling] A new first line.\n\n[short pause] And a second.');
+
+  // Every built-in story has a matching script, English and French.
+  for (const r of await db.all("SELECT body, discover_body FROM touchpoints WHERE type IN ('guardian', 'monument') AND title NOT IN ('Cascade', 'Test Guardian')")) {
+    for (const t of [r.body, r.discover_body]) {
+      assert.ok(voiceScripts.writtenScriptFor(t), `script for: ${t.slice(0, 40)}`);
+      assert.ok(voiceScripts.writtenScriptFor(frenchFor(t)), `French script for: ${t.slice(0, 40)}`);
+    }
+  }
 
   // Unknown kind.
   res = await call('POST', `/api/admin/touchpoints/${id}/audio/other/generate`, { token: owner, body: {} });
