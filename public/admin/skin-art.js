@@ -837,20 +837,42 @@ const ParkSkinArt = (() => {
 
   /**
    * Every place a path, walkway, sleigh trail, boardwalk or slide crosses a
-   * castle wall, and which of them is on top there. The drawing keeps the
-   * choices made in the Draw tab. A crossing nobody has chosen for goes the
-   * usual way: a walkway or a slide over the wall, anything else under it,
-   * through a snow tunnel. A walkway running along a wall is up on the wall,
+   * castle wall or a snow walkway, and which of them is on top there. (The
+   * wall or walkway is `wall` here, the other one `path`.) The drawing keeps
+   * the choices made in the Draw tab. A crossing nobody has chosen for goes
+   * the usual way: across a wall, a walkway or a slide goes over and anything
+   * else under, through a snow tunnel; across a walkway, a slide goes over and
+   * anything else under it. A walkway running along a wall is up on the wall,
    * so it crosses nothing there.
    */
   function crossings(drawing) {
     const lines = (drawing.features || []).filter((f) => f.type === 'path' && Array.isArray(f.points) && f.points.length >= 2);
+    const carriers = lines.filter((f) => f.style === 'wall' || f.style === 'walkway');
     const walls = lines.filter((f) => f.style === 'wall');
+    const near = (p, a, b) => {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+    };
+    // Where a walkway runs along the top of a wall, what crosses there crosses the wall: it has one mark, the wall's.
+    const onWall = (hit, a, b) => walls.some((w) => w.points.some((q, i) => {
+      if (!i) return false;
+      const p0 = w.points[i - 1];
+      const len = Math.hypot(q.x - p0.x, q.y - p0.y) || 1;
+      const blen = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const cos = Math.abs(((q.x - p0.x) * (b.x - a.x) + (q.y - p0.y) * (b.y - a.y)) / (len * blen));
+      return cos > 0.8 && near(hit, p0, q) < wallHalf(Math.max(4, w.width)) + 2;
+    }));
     const paths = lines.filter((f) => CROSSERS.has(f.style));
     const saved = Array.isArray(drawing.crossings) ? drawing.crossings : [];
     const out = [];
-    walls.forEach((wall) => {
+    carriers.forEach((wall) => {
+      const walkway = wall.style === 'walkway';
       paths.forEach((path) => {
+        if (path === wall) return;
+        // Two walkways cross once, not twice: the one drawn first carries the other.
+        if (walkway && path.style === 'walkway' && lines.indexOf(path) < lines.indexOf(wall)) return;
         let along = 0;
         for (let i = 1; i < wall.points.length; i += 1) {
           const a = wall.points[i - 1];
@@ -863,12 +885,13 @@ const ParkSkinArt = (() => {
             if (!hit) continue;
             const plen = Math.hypot(d.x - c.x, d.y - c.y) || 1;
             const cos = Math.abs(((b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y)) / ((len || 1) * plen));
-            if (path.style === 'walkway' && cos > 0.8) continue;
+            if ((path.style === 'walkway' || walkway) && cos > 0.8) continue;
+            if (walkway && onWall(hit, a, b)) continue;
             if (out.some((q) => q.wall === wall && q.path === path && Math.hypot(q.x - hit.x, q.y - hit.y) < 6)) continue;
             const kept = saved.find((q) => q && q.wall === wall.id && q.path === path.id && Math.hypot(q.x - hit.x, q.y - hit.y) < 30);
             const mode = kept && (kept.mode === 'under' || kept.mode === 'over')
               ? kept.mode
-              : path.style === 'walkway' || path.style === 'slide' ? 'over' : 'under';
+              : path.style === 'slide' || (!walkway && path.style === 'walkway') ? 'over' : 'under';
             out.push({ wall, path, x: hit.x, y: hit.y, along: along + len * hit.t, dir: { x: (d.x - c.x) / plen, y: (d.y - c.y) / plen }, mode, chosen: Boolean(kept) });
           }
           along += len;
@@ -930,7 +953,7 @@ const ParkSkinArt = (() => {
     const points = env.geo.roundCorners(feature.points, 18 + env.s.smooth * 70);
     const all = resample(points, 4).samples;
     // Where it runs up on a wall, or dips under one through a tunnel, it leaves the wall standing.
-    const tunnels = (env.crossings || []).filter((c) => c.path === feature && c.mode === 'under');
+    const tunnels = (env.crossings || []).filter((c) => c.path === feature && c.mode === 'under' && c.wall.style === 'wall');
     const samples = all.filter((q) => (!feature.id || !wallTop(env, q).tall)
       // Near a tunnel the wall stands over the path, from its foot right up to its top.
       && !tunnels.some((c) => Math.hypot(q.x - c.x, q.y - c.y) < wallHalf(Math.max(4, c.wall.width)) * 2.4 + wallHeight(Math.max(4, c.wall.width), env.s) + 14));
@@ -4237,7 +4260,7 @@ const ParkSkinArt = (() => {
       // after it if it goes over.
       (env.crossings || []).forEach((c) => {
         if (c.path !== feature) return;
-        const half = wallHalf(Math.max(4, c.wall.width));
+        const half = c.wall.style === 'walkway' ? Math.max(3, c.wall.width * s.trailScale) / 2 + 2 : wallHalf(Math.max(4, c.wall.width));
         let near = false;
         for (let i = from; i <= to; i += 1) if (Math.hypot(samples[i].x - c.x, samples[i].y - c.y) < w / 2 + half * 1.6 + 4) near = true;
         if (!near) return;
@@ -5063,13 +5086,58 @@ const ParkSkinArt = (() => {
     // A path going over a wall opens it there. A walkway goes over wherever it crosses, unless it is marked
     // to go under; where it runs along a wall it is up on top of it.
     env.crossings.forEach((c) => {
-      if (c.mode === 'over' && c.path.style !== 'walkway' && c.path.style !== 'slide') cutAt(built, c, env);
+      if (c.wall.style === 'wall' && c.mode === 'over' && c.path.style !== 'walkway' && c.path.style !== 'slide') cutAt(built, c, env);
     });
     const walks = [];
     drawing.features.forEach((f) => {
       if (f.type !== 'path' || f.style !== 'walkway' || !f.points || f.points.length < 2) return;
       cutThrough(built, f, env);
       trail(f, env, out, { kind: 'walkway', into: walks });
+    });
+    // Where something crosses a snow walkway: a path going over it is laid across the walkway there,
+    // and a slide going under it has a deck of walkway laid over it, standing with the slide.
+    env.crossings.forEach((c, n) => {
+      if (c.wall.style !== 'walkway') return;
+      const reach = Math.max(3, c.wall.width * s.trailScale) / 2 + Math.max(3, c.path.width * s.trailScale) / 2 + 10;
+      const across = (f, dir, len) => ({ ...f, id: `${f.id}-x${n}`, points: [{ x: c.x - dir.x * len, y: c.y - dir.y * len }, { x: c.x + dir.x * len, y: c.y + dir.y * len }] });
+      if (c.mode === 'over' && c.path.style !== 'slide' && c.path.style !== 'boardwalk') {
+        // Only the stretch over the walkway shows, so it meets the rest of the path without a seam.
+        const band = Math.max(3, c.wall.width * s.trailScale) / 2 + 10;
+        let wd = { x: -c.dir.y, y: c.dir.x };
+        c.wall.points.forEach((q, i) => {
+          if (!i) return;
+          const p0 = c.wall.points[i - 1];
+          if (env.geo.distToSeg(c.x, c.y, p0, q) > 1) return;
+          const len = Math.hypot(q.x - p0.x, q.y - p0.y) || 1;
+          wd = { x: (q.x - p0.x) / len, y: (q.y - p0.y) / len };
+        });
+        const nx = -wd.y;
+        const ny = wd.x;
+        const long = reach * 3;
+        const clip = `skCross${n}`;
+        out.defs.push(`<clipPath id="${clip}"><path d="M${P(c.x - wd.x * long + nx * band, c.y - wd.y * long + ny * band)}L${P(c.x + wd.x * long + nx * band, c.y + wd.y * long + ny * band)}L${P(c.x + wd.x * long - nx * band, c.y + wd.y * long - ny * band)}L${P(c.x - wd.x * long - nx * band, c.y - wd.y * long - ny * band)}Z"/></clipPath>`);
+        const patch = [];
+        // The path itself, painted again in that strip: the same edges, so no seam shows.
+        trail(c.path, env, { ...out, motion: [], shade: [], glow: [], posts: [], pools: [] }, { kind: c.path.style === 'walkway' ? 'walkway' : c.path.style === 'sleighway' ? 'sleigh' : 'trail', into: patch });
+        walks.push(`<g clip-path="url(#${clip})">${patch.join('')}</g>`);
+      } else if (c.mode === 'under' && c.path.style === 'slide') {
+        const along = c.wall.points;
+        let dir = { x: 1, y: 0 };
+        let best = Infinity;
+        for (let i = 1; i < along.length; i += 1) {
+          const d = env.geo.distToSeg(c.x, c.y, along[i - 1], along[i]);
+          const len = Math.hypot(along[i].x - along[i - 1].x, along[i].y - along[i - 1].y) || 1;
+          if (d < best) {
+            best = d;
+            dir = { x: (along[i].x - along[i - 1].x) / len, y: (along[i].y - along[i - 1].y) / len };
+          }
+        }
+        // Up on a wall, the walkway is already laid over the slide, which goes in under the wall.
+        if (wallTop(env, { x: c.x, y: c.y, tx: dir.x, ty: dir.y }).tall) return;
+        const deck = [];
+        trail(across(c.wall, dir, reach), env, { ...out, motion: [] }, { kind: 'walkway', into: deck });
+        out.posts.push({ type: 'prop', x: c.x, y: c.y + Math.max(3, c.wall.width * s.trailScale) / 2 + 3, w: reach * 2, h: 2, lift: 0, body: deck.join('') });
+      }
     });
     const trees = forest(drawing, ctx, env, block);
     const huts = buildings(drawing, env);
