@@ -204,7 +204,7 @@ const ParkDraw = (() => {
 
   const HINTS = {
     pan: 'Drag to move around. Scroll to zoom.',
-    select: 'Click a path or stamp, then drag it. Delete removes it. Where a path or slide crosses a castle wall, click the round mark to send it under the wall through a snow tunnel, or over the top.',
+    select: 'Click a path or stamp, then drag it. Delete removes it. Where a path or slide crosses a castle wall or a snow walkway, click the round mark to send it under (through a snow tunnel, under a wall) or over the top.',
     points: 'Drag a point to move it. Click a point, then Delete to remove it. Drag the line to move the whole path.',
     wallOpen: 'Drag a point to move it. Click a point, then Delete to remove it. Click the wall again to open or close a tunnel.',
     path: 'Click to add points. Double-click or Finish path when the line is done.',
@@ -883,7 +883,8 @@ const ParkDraw = (() => {
       doc.crossings = kept;
     });
     const what = c.path.style === 'slide' ? 'The slide' : 'The path';
-    deps?.toast?.(mode === 'under' ? `${what} goes under the wall, through a snow tunnel.` : `${what} goes over the wall.`);
+    if (c.wall.style === 'walkway') deps?.toast?.(mode === 'under' ? `${what} goes under the walkway.` : `${what} goes over the walkway.`);
+    else deps?.toast?.(mode === 'under' ? `${what} goes under the wall, through a snow tunnel.` : `${what} goes over the wall.`);
   }
 
   function wayIn(feature) {
@@ -1092,7 +1093,7 @@ const ParkDraw = (() => {
     // A wall shows a tunnel wherever something goes under it.
     const tunnelled = new Map();
     crossingsOf(drawing).forEach((c) => {
-      if (c.mode !== 'under') return;
+      if (c.mode !== 'under' || c.wall.style !== 'wall') return;
       const list = tunnelled.get(c.wall.id) || [...(c.wall.tunnels || [])];
       if (!list.some((d) => Math.abs(d - c.along) < 14)) list.push(Math.round(c.along * 10) / 10);
       tunnelled.set(c.wall.id, list);

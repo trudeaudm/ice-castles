@@ -571,6 +571,21 @@ LOOKS.forEach((look) => {
   assert.strictEqual(art.crossings({ features: [crossWall, slide] })[0].mode, 'over', 'a slide goes over a wall unless set otherwise');
   const slideUnder = paintFor({ width: 800, height: 600, features: [crossWall, slide], crossings: [{ wall: 'cw', path: 'sl', x: 402, y: 300, mode: 'under' }] }, SKIN, kit);
   assert.strictEqual(count(slideUnder.scene, 'url(#skMouth'), 1, 'a slide going under a wall goes through a tunnel');
+
+  // A snow walkway is crossed the same way: whatever crosses it goes under or over it, with a mark of its own,
+  // except where the walkway is up on a wall, where the wall's mark decides.
+  const groundWalk = { id: 'gw', type: 'path', style: 'walkway', width: 14, points: [{ x: 80, y: 480 }, { x: 760, y: 490 }] };
+  const snowPath = { id: 'sn', type: 'path', style: 'snow', width: 10, points: [{ x: 300, y: 380 }, { x: 310, y: 580 }] };
+  const walkSlide = { id: 'ws', type: 'path', style: 'slide', width: 12, points: [{ x: 600, y: 380 }, { x: 605, y: 590 }] };
+  const walkDoc = (extra = {}) => ({ width: 800, height: 600, features: [groundWalk, snowPath, walkSlide], ...extra });
+  const overWalk = art.crossings(walkDoc());
+  assert.deepStrictEqual(overWalk.map((c) => [c.wall.id, c.path.id, c.mode]), [['gw', 'sn', 'under'], ['gw', 'ws', 'over']], 'a path goes under a walkway, a slide over it, unless set otherwise');
+  const pathOver = paintFor(walkDoc({ crossings: [{ wall: 'gw', path: 'sn', x: 305, y: 485, mode: 'over' }] }), SKIN, kit);
+  assert.ok(/clip-path="url\(#skCross0\)"/.test(pathOver.scene), 'a path going over a walkway is laid across it');
+  const slideUnderWalk = paintFor(walkDoc({ crossings: [{ wall: 'gw', path: 'ws', x: 602, y: 486, mode: 'under' }] }), SKIN, kit);
+  assert.ok(slideUnderWalk.scene.length > paintFor(walkDoc(), SKIN, kit).scene.length, 'a slide going under a walkway has the walkway laid over it');
+  const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
+  assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.
   const soft = paintFor({ width: 800, height: 600, features: [walkway] }, SKIN, moving).scene;
   assert.ok(/filter="url\(#skArtSoft\)"/.test(soft) && !/castInk|stroke="#[0-9a-f]{6}" stroke-width="[\d.]+" stroke-linejoin="round" opacity="1"/.test(soft.slice(0, 600)), 'the walkway is feathered, with no outline');
