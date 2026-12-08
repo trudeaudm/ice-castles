@@ -47,6 +47,11 @@ function item(raw) {
     const stalls = pointList(raw.stalls, 5, 400);
     if (stalls) out.stalls = stalls;
   }
+  if (raw.hide !== undefined) {
+    // Where something moving passes out of sight, under a bridge or through a tunnel: x, y and a radius.
+    const hide = pointList(raw.hide, 3, 24);
+    if (hide && hide.length) out.hide = hide;
+  }
   if (raw.arcs !== undefined) {
     const arcs = pointList(raw.arcs, 3, 16);
     if (arcs) out.arcs = arcs;
