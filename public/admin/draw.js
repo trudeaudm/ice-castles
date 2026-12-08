@@ -204,7 +204,7 @@ const ParkDraw = (() => {
 
   const HINTS = {
     pan: 'Drag to move around. Scroll to zoom.',
-    select: 'Click a path or stamp, then drag it. Delete removes it. Where a path or slide crosses a castle wall or a snow walkway, click the round mark to send it under (through a snow tunnel, under a wall) or over the top.',
+    select: 'Click a path or stamp, then drag it. Delete removes it. Level sets the picked point (or the whole path) on the ground or the upper level: upper paths are raised, and ground paths pass under a raised wall through a snow tunnel. Click a round crossing mark to change how two things cross there.',
     points: 'Drag a point to move it. Click a point, then Delete to remove it. Drag the line to move the whole path.',
     wallOpen: 'Drag a point to move it. Click a point, then Delete to remove it. Click the wall again to open or close a tunnel.',
     path: 'Click to add points. Double-click or Finish path when the line is done.',
@@ -805,7 +805,8 @@ const ParkDraw = (() => {
     const handleStroke = 1.6 / Math.max(view.z, 0.05);
     const handles = feature.points.map((point, index) => {
       const hot = index === vertexIndex;
-      return `<circle cx="${r1(point.x)}" cy="${r1(point.y)}" r="${r1(handleR)}" fill="${hot ? '#5df0cf' : '#f7fbff'}" stroke="#16324c" stroke-width="${r1(handleStroke)}"/>`;
+      // A point on the upper level has a gold handle.
+      return `<circle cx="${r1(point.x)}" cy="${r1(point.y)}" r="${r1(handleR)}" fill="${hot ? '#5df0cf' : point.up ? '#ffd24a' : '#f7fbff'}" stroke="#16324c" stroke-width="${r1(handleStroke)}"/>`;
     }).join('');
     return `<path d="${d}" fill="none" stroke="#5df0cf" stroke-width="${r1(halo)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"/>${body}${handles}`;
   }
@@ -852,15 +853,39 @@ const ParkDraw = (() => {
     const z = Math.max(view.z, 0.05);
     markZoom = null;
     const r = 9 / z;
+    const LOOK = { under: '#2f6fa8', over: '#ffd24a', through: '#e8f1fa', level: '#9db3c6' };
     return crossingsOf(drawing).map((c) => {
-      const under = c.mode === 'under';
-      const icon = under
-        ? `<path d="M${r1(c.x - r * 0.5)} ${r1(c.y + r * 0.45)}V${r1(c.y)}A${r1(r * 0.5)} ${r1(r * 0.5)} 0 0 1 ${r1(c.x + r * 0.5)} ${r1(c.y)}V${r1(c.y + r * 0.45)}" fill="none" stroke="#ffffff" stroke-width="${r1(2 / z)}" stroke-linecap="round"/>`
-        : `<path d="M${r1(c.x - r * 0.55)} ${r1(c.y)}H${r1(c.x + r * 0.55)}" stroke="#16324c" stroke-width="${r1(2.6 / z)}" stroke-linecap="round"/>`;
-      const ring = c.chosen ? '' : `<circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="${r1(r + 3 / z)}" fill="none" stroke="#ffffff" stroke-width="${r1(1.2 / z)}" stroke-dasharray="${r1(3 / z)} ${r1(2 / z)}"/>`;
+      let icon;
+      if (c.mode === 'under') icon = `<path d="M${r1(c.x - r * 0.5)} ${r1(c.y + r * 0.45)}V${r1(c.y)}A${r1(r * 0.5)} ${r1(r * 0.5)} 0 0 1 ${r1(c.x + r * 0.5)} ${r1(c.y)}V${r1(c.y + r * 0.45)}" fill="none" stroke="#ffffff" stroke-width="${r1(2 / z)}" stroke-linecap="round"/>`;
+      else if (c.mode === 'over') icon = `<path d="M${r1(c.x - r * 0.55)} ${r1(c.y)}H${r1(c.x + r * 0.55)}" stroke="#16324c" stroke-width="${r1(2.6 / z)}" stroke-linecap="round"/>`;
+      // Through: the wall opens, two posts with a gap between.
+      else if (c.mode === 'through') icon = `<path d="M${r1(c.x - r * 0.45)} ${r1(c.y - r * 0.45)}V${r1(c.y + r * 0.45)}M${r1(c.x + r * 0.45)} ${r1(c.y - r * 0.45)}V${r1(c.y + r * 0.45)}" stroke="#16324c" stroke-width="${r1(2.4 / z)}" stroke-linecap="round"/>`;
+      else icon = `<circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="${r1(r * 0.25)}" fill="#16324c"/>`;
+      const ring = c.chosen ? `<circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="${r1(r + 3 / z)}" fill="none" stroke="#ffffff" stroke-width="${r1(1.2 / z)}" stroke-dasharray="${r1(3 / z)} ${r1(2 / z)}"/>` : '';
       markZoom = z;
-      return `<g class="drawCrossing">${ring}<circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="${r1(r)}" fill="${under ? '#2f6fa8' : '#ffd24a'}" stroke="#16324c" stroke-width="${r1(1.6 / z)}"/>${icon}</g>`;
+      return `<g class="drawCrossing">${ring}<circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="${r1(r)}" fill="${LOOK[c.mode] || LOOK.level}" stroke="#16324c" stroke-width="${r1(1.6 / z)}"/>${icon}</g>`;
     }).join('');
+  }
+
+  /** A gold line along every stretch on the upper level, dashed where it ramps up or down. */
+  function levelMarks(drawing) {
+    const z = Math.max(view.z, 0.05);
+    let solid = '';
+    let ramps = '';
+    drawing.features.forEach((f) => {
+      if (f.type !== 'path' || !Array.isArray(f.points) || !f.points.some((q) => q.up)) return;
+      for (let i = 1; i < f.points.length; i += 1) {
+        const a = f.points[i - 1];
+        const b = f.points[i];
+        if (!a.up && !b.up) continue;
+        const seg = `M${r1(a.x)} ${r1(a.y)}L${r1(b.x)} ${r1(b.y)}`;
+        if (a.up && b.up) solid += seg;
+        else ramps += seg;
+      }
+    });
+    if (!solid && !ramps) return '';
+    return `<path d="${solid}" fill="none" stroke="#ffd24a" stroke-width="${r1(3 / z)}" stroke-linecap="round" opacity="0.85"/>
+      <path d="${ramps}" fill="none" stroke="#ffd24a" stroke-width="${r1(3 / z)}" stroke-dasharray="${r1(6 / z)} ${r1(5 / z)}" opacity="0.85"/>`;
   }
 
   /** The crossing mark under a point, if there is one. */
@@ -873,18 +898,81 @@ const ParkDraw = (() => {
     return best;
   }
 
-  /** Sends a path or slide under a wall where it was going over, or over where it was going under. */
+  /**
+   * Puts a stretch of a line, around a spot on its segment ending at point
+   * `seg`, on the upper level or the ground. The first time, it adds points
+   * either side of the spot (and a short ramp beyond), so only that stretch
+   * changes; after that it moves the points already there.
+   */
+  function setLevelAround(feature, seg, x, y, up, reach) {
+    const pts = feature.points;
+    const near = pts.map((q, i) => [i, Math.hypot(q.x - x, q.y - y)]).filter(([, d]) => d <= reach + 2);
+    if (near.length) {
+      near.forEach(([i]) => {
+        if (up) pts[i].up = true;
+        else delete pts[i].up;
+      });
+      return;
+    }
+    const a = pts[seg - 1];
+    const b = pts[seg];
+    if (!a || !b) return;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const at = clamp(((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / len, 0, len);
+    const RAMP = 16;
+    const made = [];
+    const add = (d, lift) => {
+      if (d <= 2 || d >= len - 2) return;
+      const q = { x: Math.round((a.x + ((b.x - a.x) * d) / len) * 10) / 10, y: Math.round((a.y + ((b.y - a.y) * d) / len) * 10) / 10 };
+      if (lift) q.up = true;
+      made.push([d, q]);
+    };
+    const base = (d) => Boolean(d / len < 0.5 ? a.up : b.up);
+    add(at - reach - RAMP, base(at - reach - RAMP));
+    add(at - reach, up);
+    add(at + reach, up);
+    add(at + reach + RAMP, base(at + reach + RAMP));
+    // Where the stretch reaches an end of the segment, that end point changes instead.
+    if (at - reach <= 2) {
+      if (up) a.up = true;
+      else delete a.up;
+    }
+    if (at + reach >= len - 2) {
+      if (up) b.up = true;
+      else delete b.up;
+    }
+    pts.splice(seg, 0, ...made.sort((m, n) => m[0] - n[0]).map((m) => m[1]));
+  }
+
+  /**
+   * Steps a crossing on to the next way it can go, by changing the levels
+   * right around it. Across a wall: through it on the ground, then under it
+   * (the wall raised there, a tunnel), then over it (the path raised). Across
+   * a walkway: meeting it, then over it, then under it.
+   */
   function flipCrossing(c) {
-    const mode = c.mode === 'under' ? 'over' : 'under';
+    const isWall = c.wall.style === 'wall';
+    const order = isWall ? ['through', 'under', 'over'] : ['level', 'over', 'under'];
+    const mode = order[(order.indexOf(c.mode) + 1) % order.length];
+    const wallReach = Math.max(10, c.path.width / 2 + 10);
+    const pathReach = Math.max(12, (isWall ? Math.max(c.wall.width * 0.8, 3.4) : c.wall.width / 2) + 12);
     edit(() => {
-      const kept = (Array.isArray(doc.crossings) ? doc.crossings : [])
-        .filter((q) => !(q.wall === c.wall.id && q.path === c.path.id && Math.hypot(q.x - c.x, q.y - c.y) < 30));
-      kept.push({ wall: c.wall.id, path: c.path.id, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, mode });
-      doc.crossings = kept;
+      // An older choice for this crossing gives way to the levels.
+      if (Array.isArray(doc.crossings)) {
+        doc.crossings = doc.crossings.filter((q) => !(q.wall === c.wall.id && q.path === c.path.id && Math.hypot(q.x - c.x, q.y - c.y) < 30));
+        if (!doc.crossings.length) delete doc.crossings;
+      }
+      const wallUp = mode === 'under';
+      const pathUp = mode === 'over';
+      // The path's points first: adding points to the wall moves its segment numbers, not the path's.
+      setLevelAround(c.path, c.seg, c.x, c.y, pathUp, pathReach);
+      setLevelAround(c.wall, c.wseg, c.x, c.y, wallUp, wallReach);
     });
     const what = c.path.style === 'slide' ? 'The slide' : 'The path';
-    if (c.wall.style === 'walkway') deps?.toast?.(mode === 'under' ? `${what} goes under the walkway.` : `${what} goes over the walkway.`);
-    else deps?.toast?.(mode === 'under' ? `${what} goes under the wall, through a snow tunnel.` : `${what} goes over the wall.`);
+    const SAY = isWall
+      ? { through: `${what} goes through the wall, on the ground.`, under: `The wall is raised there: ${what.toLowerCase()} goes under it, through a snow tunnel.`, over: `${what} is raised there, over the wall.` }
+      : { level: `${what} meets the walkway, on the ground.`, over: `${what} is raised there, over the walkway.`, under: `The walkway is raised there: ${what.toLowerCase()} goes under it.` };
+    deps?.toast?.(SAY[mode]);
   }
 
   function wayIn(feature) {
@@ -1100,7 +1188,7 @@ const ParkDraw = (() => {
     });
     const paint = (feature) => featureMarkup(tunnelled.has(feature.id) ? { ...feature, tunnels: tunnelled.get(feature.id) } : feature, editor && feature.id === selectedId);
     // Guides for whoever is drawing lie over everything, and stay out of a published picture.
-    const guides = editor ? `${drawing.features.map(wayIn).join('')}${crossingMarks(drawing)}` : '';
+    const guides = editor ? `${drawing.features.map(wayIn).join('')}${levelMarks(drawing)}${crossingMarks(drawing)}` : '';
     const grounds = drawing.features.filter(isGround).map(paint).join('');
     const features = drawing.features.filter((feature) => !isGround(feature)).map(paint).join('');
     let draftMarkup = '';
@@ -1181,6 +1269,16 @@ const ParkDraw = (() => {
     $('drawPathLookTitle').textContent = PATH_LOOK_TITLE[style] || '';
     const yard = selected?.type === 'path' && selected.style === 'parking' && pathLook(selected)[0] === 'sleighs';
     $('drawWayIn').hidden = !yard;
+    // A line's level, for the point picked on it or the whole of it.
+    const levelled = selected?.type === 'path' && !isArea(selected) && selected.style !== 'river';
+    $('drawLevelRow').hidden = !levelled;
+    if (levelled) {
+      const point = vertexIndex !== null && selected.points[vertexIndex] ? selected.points[vertexIndex] : null;
+      const up = point ? Boolean(point.up) : selected.points.every((q) => q.up);
+      const mixed = !point && !up && selected.points.some((q) => q.up);
+      $('drawLevelWhat').textContent = point ? 'Point level' : mixed ? 'Level (mixed)' : 'Level';
+      document.querySelectorAll('#drawLevelRow [data-level]').forEach((btn) => btn.classList.toggle('is-active', !mixed && (btn.dataset.level === 'up') === up));
+    }
     const finish = $('drawFinishPath');
     finish.hidden = tool !== 'path' || draft.length < (areaStyle(style) ? 3 : 2);
     finish.textContent = areaStyle(style) ? 'Finish shape' : 'Finish path';
@@ -2398,6 +2496,19 @@ const ParkDraw = (() => {
       render();
       updateChrome();
     });
+    document.querySelectorAll('#drawLevelRow [data-level]').forEach((btn) => btn.addEventListener('click', () => {
+      const selected = selectedFeature();
+      if (selected?.type !== 'path') return;
+      const up = btn.dataset.level === 'up';
+      const set = (q) => {
+        if (up) q.up = true;
+        else delete q.up;
+      };
+      edit(() => {
+        if (vertexIndex !== null && selected.points[vertexIndex]) set(selected.points[vertexIndex]);
+        else selected.points.forEach(set);
+      });
+    }));
     $('drawWayIn').addEventListener('click', () => {
       const selected = selectedFeature();
       if (selected?.type !== 'path' || selected.style !== 'parking') return;

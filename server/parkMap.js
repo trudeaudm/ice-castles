@@ -89,7 +89,8 @@ function normalizeFeature(raw) {
     return feature;
   }
   if (raw.type === 'path' && PATH_STYLES.has(raw.style) && Array.isArray(raw.points)) {
-    const points = raw.points.slice(0, 500).map((p) => ({ x: num(p?.x), y: num(p?.y) })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    // A point marked up is on the upper level: raised over the ground, or a wall that can be passed under.
+    const points = raw.points.slice(0, 500).map((p) => (p?.up === true ? { x: num(p?.x), y: num(p?.y), up: true } : { x: num(p?.x), y: num(p?.y) })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
     if (points.length < (AREA_STYLES.has(raw.style) ? 3 : 2)) return null;
     const feature = {
       id,
