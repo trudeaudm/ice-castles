@@ -600,6 +600,25 @@ LOOKS.forEach((look) => {
   assert.deepStrictEqual(art.crossings(sheet(groundWalk, snowPath, walkSlide)).map((c) => [c.wall.id, c.path.id, c.mode]), [['gw', 'sn', 'level'], ['gw', 'ws', 'level']], 'on the same level, paths simply meet a walkway');
   assert.deepStrictEqual(art.crossings(sheet(upperWalk, snowPath, walkSlide)).map((c) => c.mode), ['under', 'under'], 'and pass under a raised one');
   assert.deepStrictEqual(art.crossings(sheet(groundWalk, upperPath)).map((c) => c.mode), ['over'], 'a path on the upper level goes over a walkway');
+  // Up on the upper level, a walkway is built up on ice walls either side, as tall as it is high. Over a
+  // path passing under, they give way to a thin slab: it bridges the path.
+  const iceOf = (scene) => {
+    const group = scene.match(/<g fill="([^"]+)" stroke="\1" stroke-linejoin="round">(.*?)<\/g>/s);
+    return group ? [...group[2].matchAll(/<path d="([^"]+)"/g)].map(([, d]) => {
+      const nums = [...d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(([, x, y]) => [+x, +y]);
+      const ys = nums.map(([, y]) => y);
+      return { x: nums.reduce((a, [x]) => a + x, 0) / nums.length, tall: Math.max(...ys) - Math.min(...ys) };
+    }) : [];
+  };
+  // (The stand-in scene has a few ice crystals of its own.)
+  const crystalIce = iceOf(paintFor(sheet(groundWalk), SKIN, kit).scene).length;
+  assert.ok(crystalIce < 8, 'on the ground a walkway stands on nothing');
+  const onWalls = iceOf(paintFor(sheet(upperWalk), SKIN, kit).scene);
+  assert.ok(onWalls.length - crystalIce > 80 && onWalls.filter((p) => p.tall > 18).length > (onWalls.length - crystalIce) * 0.8, 'raised, it stands on walls as tall as it is high');
+  const bridged = iceOf(paintFor(sheet(upperWalk, snowPath), SKIN, kit).scene);
+  const overPath = bridged.filter((p) => Math.abs(p.x - 306) < 8);
+  assert.ok(overPath.length >= 2 && overPath.every((p) => p.tall < 16), 'and bridges a path passing under it');
+  assert.ok(bridged.filter((p) => Math.abs(p.x - 200) < 20).every((p) => p.tall > 24), 'with its walls standing either side');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.

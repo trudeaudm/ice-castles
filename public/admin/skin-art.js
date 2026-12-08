@@ -980,6 +980,71 @@ const ParkSkinArt = (() => {
   /** How high the upper level stands: as high as a castle wall of the usual size. */
   const upperHeight = (env) => wallHeight(14, env.s);
 
+  // Paths painted by trail(), which can be raised to the upper level.
+  const TRAILS = (style) => !['ground', 'wall', 'river', 'tubing', 'slide', 'parking', 'fence', 'arch', 'boardwalk', 'bridge'].includes(style);
+
+  /**
+   * Where a path is up on the upper level, it is built up on two ice walls,
+   * one each side, and its snow lies on top between them. The walls rise
+   * with its ramps and stand as tall as it is high. They open where
+   * something on a lower level passes under it, so it bridges that.
+   */
+  function raisedWalls(drawing, env) {
+    const { s, geo } = env;
+    const upper = upperHeight(env);
+    const pieces = [];
+    const shade = [];
+    drawing.features.forEach((f) => {
+      if (f.type !== 'path' || !TRAILS(f.style) || !Array.isArray(f.points) || !f.points.some((q) => q.up)) return;
+      const w = Math.max(3, f.width * s.trailScale);
+      const r = clamp(w * 0.3, 3, 7);
+      const rand = rng(hashStr(`${f.id}raised`) ^ Math.imul(s.seed, 40503));
+      const points = geo.roundCorners(f.points, 18 + s.smooth * 70);
+      const { samples } = resample(points, r * 1.15);
+      // What passes under it, and how much room that needs.
+      const under = (env.crossings || []).filter((c) => (c.wall === f && c.mode === 'under') || (c.path === f && c.mode === 'over'))
+        .map((c) => {
+          const other = c.wall === f ? c.path : c.wall;
+          const reach = other.style === 'wall' ? wallHalf(Math.max(4, other.width)) * 1.3 : Math.max(3, other.width * s.trailScale) / 2;
+          return { x: c.x, y: c.y, room: reach + r + 4 };
+        });
+      // The walls' shadow, a stretch at a time, cast as far as they stand tall.
+      let run = [];
+      const cast = () => {
+        if (run.length > 1) {
+          const tall = Math.max(...run.map((q) => q.up));
+          const d = run.map((q, n) => `${n ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
+          shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(w + r * 2)}" transform="translate(${r1(r * 0.4 + tall * (0.2 + env.resort * 0.42))} ${r1(r * 0.5 + tall * (0.12 + env.resort * 0.26))})"/>`);
+        }
+        run = [];
+      };
+      samples.forEach((at) => {
+        let up = levelAlong(f, at.x, at.y) * upper;
+        // A walkway up on a castle wall already stands on that wall.
+        if (f.style === 'walkway' && wallTop(env, at).tall >= up - 0.5) up = 0;
+        if (up < 2) {
+          cast();
+          return;
+        }
+        run.push({ x: at.x, y: at.y, up });
+        // Over what passes under, the walls give way to a slab of ice: the path bridges it.
+        const bridge = under.some((c) => Math.hypot(at.x - c.x, at.y - c.y) < c.room);
+        up += 0.6;
+        [-1, 1].forEach((side) => {
+          const off = side * (w / 2 + r * 0.15);
+          const x = at.x + at.nx * off + (rand() - 0.5) * r * 0.2;
+          const y = at.y + at.ny * off;
+          const R = r * (0.9 + rand() * 0.2);
+          // Sorted just behind the snow laid on top, so the walkway lies over the walls' tops.
+          if (bridge) pieces.push(drum(rand, x, y, R * 0.8, 3.5, env, { edge: true, lift: up - 3.5, key: at.y + 0.5 }));
+          else pieces.push(drum(rand, x, y, R, up * (0.97 + rand() * 0.05), env, { edge: true, key: at.y + 0.5 }));
+        });
+      });
+      cast();
+    });
+    return { pieces, shade };
+  }
+
   /**
    * Opens a wall where a path crosses over it: the pieces of the wall standing
    * on the path, or tall enough in front to hide it, give way.
@@ -5153,7 +5218,10 @@ const ParkSkinArt = (() => {
     fountains(drawing, env, out);
     thrones(drawing, env, out);
     iceBars(drawing, env, out);
+    const raised = raisedWalls(drawing, env);
+    out.ice.push(...raised.pieces);
     const built = castle(drawing, ctx, env, out.ice);
+    built.shade.push(...raised.shade);
     // A path going over a wall opens it there. A walkway goes over wherever it crosses, unless it is marked
     // to go under; where it runs along a wall it is up on top of it.
     env.crossings.forEach((c) => {
