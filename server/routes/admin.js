@@ -21,6 +21,7 @@ const mapHistory = require('../mapHistory');
 const { splitBundle } = require('../mapMotion');
 const { KINDS, kindColumn, saveRecording, clearRecording } = require('../recordings');
 const { frenchFor } = require('../frenchCopy');
+const voiceScripts = require('../voiceScripts');
 const elevenlabs = require('../elevenlabs');
 
 const router = express.Router();
@@ -757,23 +758,90 @@ router.get('/tts', (req, res) => {
   res.json({ configured: elevenlabs.isConfigured() });
 });
 
-// Read the saved Meet or Discover text in the ElevenLabs voice and keep it as that recording.
-router.post('/touchpoints/:id/audio/:kind/generate', async (req, res) => {
-  const column = kindColumn(req.params.kind);
-  const existing = await db.get('SELECT id, body, discover_body FROM touchpoints WHERE id = ?', [req.params.id]);
-  if (!column || !existing) return res.status(404).json({ error: 'not_found' });
-  const english = req.params.kind.startsWith('meet') ? existing.body : existing.discover_body;
-  const french = req.params.kind.endsWith('_fr');
+function readScripts(row) {
+  try {
+    const parsed = JSON.parse(row?.voice_scripts || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The story a recording reads (French ones read the French guests see), or an error. */
+async function storyFor(id, kind) {
+  const column = kindColumn(kind);
+  const row = await db.get('SELECT id, body, discover_body, voice_scripts FROM touchpoints WHERE id = ?', [id]);
+  if (!column || !row) return { status: 404, error: { error: 'not_found' } };
+  const english = kind.startsWith('meet') ? row.body : row.discover_body;
+  const french = kind.endsWith('_fr');
   const text = french ? frenchFor(english) : english;
   if (french && english && !text) {
-    return res.status(400).json({
-      error: 'no_french',
-      message: 'This text has no French in the site’s translation list, so French guests see it in English too.',
-    });
+    return {
+      status: 400,
+      error: {
+        error: 'no_french',
+        message: 'This text has no French in the site’s translation list, so French guests see it in English too.',
+      },
+    };
   }
+  return { row, column, text: text || '', language: french ? 'fr' : 'en' };
+}
+
+/**
+ * The delivery script a recording uses: a custom one written in the admin, the
+ * built-in one for these words, or the automatic direction. A custom script whose
+ * words no longer match the story (the story was edited) is set aside.
+ */
+function deliveryFor(story, kind) {
+  const custom = readScripts(story.row)[kind];
+  if (custom && voiceScripts.sameWords(custom, story.text)) return { script: custom, source: 'custom', stale: false };
+  const written = voiceScripts.writtenScriptFor(story.text);
+  return {
+    script: written || voiceScripts.autoScript(story.text),
+    source: written ? 'written' : 'auto',
+    stale: Boolean(custom),
+  };
+}
+
+// The delivery script the voice would read for this recording, for the admin's script box.
+router.get('/touchpoints/:id/audio/:kind/script', async (req, res) => {
+  const story = await storyFor(req.params.id, req.params.kind);
+  if (story.error) return res.status(story.status).json(story.error);
+  const delivery = deliveryFor(story, req.params.kind);
+  const written = voiceScripts.writtenScriptFor(story.text);
+  res.json({ ...delivery, standard: written || voiceScripts.autoScript(story.text) });
+});
+
+// Read the saved Meet or Discover text in the ElevenLabs voice and keep it as that recording.
+// Body may carry { script }: the story's words with [delivery cues]. It is kept for next time.
+router.post('/touchpoints/:id/audio/:kind/generate', async (req, res) => {
+  const kind = req.params.kind;
+  const story = await storyFor(req.params.id, kind);
+  if (story.error) return res.status(story.status).json(story.error);
+  const { row: existing, column } = story;
+  if (!String(story.text).trim()) return res.status(400).json({ error: 'no_text', message: 'There is no text to read.' });
+
+  if (typeof req.body?.script === 'string') {
+    const posted = req.body.script.replace(/\r\n?/g, '\n').trim().slice(0, 12000);
+    if (posted && !voiceScripts.sameWords(posted, story.text)) {
+      return res.status(400).json({
+        error: 'script_words',
+        message: 'The script must say exactly the story’s words. Only add [cues] and pauses.',
+      });
+    }
+    const standard = voiceScripts.writtenScriptFor(story.text) || voiceScripts.autoScript(story.text);
+    const scripts = readScripts(existing);
+    if (posted && posted !== standard.trim()) scripts[kind] = posted;
+    else delete scripts[kind];
+    const json = Object.keys(scripts).length ? JSON.stringify(scripts) : null;
+    await db.run('UPDATE touchpoints SET voice_scripts = ? WHERE id = ?', [json, existing.id]);
+    existing.voice_scripts = json;
+  }
+
+  const { script } = deliveryFor(story, kind);
   let audio;
   try {
-    audio = await elevenlabs.synthesize(text);
+    audio = await elevenlabs.synthesize(script, { language: story.language });
   } catch (err) {
     const status = err.code === 'not_configured' ? 503 : err.code === 'tts_failed' ? 502 : 400;
     return res.status(status).json({ error: err.code || 'tts_failed', message: err.message });

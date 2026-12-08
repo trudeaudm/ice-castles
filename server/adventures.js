@@ -310,9 +310,9 @@ async function carryStationUrls(locationId, adventureId) {
       await db.run(
         `INSERT INTO touchpoints
            (id, adventure_id, type, slug, title, subtitle, body, discover_body, element, image_url, audio_url,
-            discover_audio_url, audio_url_fr, discover_audio_url_fr, poi_id, sort_order, published, challenge_type, config,
+            discover_audio_url, audio_url_fr, discover_audio_url_fr, voice_scripts, poi_id, sort_order, published, challenge_type, config,
             slug_locked, created_at, updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
           uuid(),
           adventureId,
@@ -328,6 +328,7 @@ async function carryStationUrls(locationId, adventureId) {
           row.discover_audio_url,
           row.audio_url_fr || null,
           row.discover_audio_url_fr || null,
+          row.voice_scripts || null,
           null,
           row.sort_order,
           row.published,

@@ -861,7 +861,14 @@ function recordingField(tp, kind, label, url) {
     ${ttsReady ? `<button class="ghostButton guestEdit" type="button" data-tts="${kind}" data-touch="${escapeHtml(tp.id)}">Generate with ElevenLabs</button>
     <p class="fieldHint">${kind.endsWith('_fr')
       ? `Reads the French guests see for the saved ${kind.startsWith('meet') ? 'Meet' : 'Discover'} text, in the ElevenLabs voice, and replaces this recording.`
-      : `Reads the saved ${kind === 'meet' ? 'Meet' : 'Discover'} text in the ElevenLabs voice and replaces this recording.`}</p>` : ''}
+      : `Reads the saved ${kind === 'meet' ? 'Meet' : 'Discover'} text in the ElevenLabs voice and replaces this recording.`}</p>
+    <details class="voiceScript" data-script="${kind}" data-touch="${escapeHtml(tp.id)}">
+      <summary>Delivery script</summary>
+      <textarea rows="9" spellcheck="false" data-script-text aria-label="${recordingLabel(kind)} delivery script"></textarea>
+      <p class="fieldHint">How the voice performs this story: the story’s words with cues in square brackets, like [excited], [softer, full of wonder] or [short pause]. Ellipses (…) add a breath. Change the cues freely, but keep the words exactly as the story says them. The next Generate uses this script.</p>
+      <p class="fieldHint" data-script-note></p>
+      <button class="textButton guestEdit" type="button" data-script-reset>Go back to the built-in script</button>
+    </details>` : ''}
     ${url ? `<audio controls preload="none" src="${escapeHtml(url)}"></audio>
       <button class="ghostButton guestEdit" type="button" data-clear-audio="${kind}" data-touch="${escapeHtml(tp.id)}">Remove recording</button>` : ''}
   </div>`;
@@ -1029,10 +1036,40 @@ async function loadTts() {
   } catch { /* the upload still works without it */ }
 }
 
+const SCRIPT_NOTES = {
+  custom: 'Your own script, kept from the last Generate.',
+  written: 'The built-in script for this story.',
+  auto: 'No built-in script matches this text yet, so the voice gets a warm opening cue and a short pause between paragraphs.',
+};
+
+/** Fill a recording's delivery-script box with what the voice would read now. */
+async function loadScript(box, force = false) {
+  if (box.dataset.loaded && !force) return;
+  const area = box.querySelector('[data-script-text]');
+  const note = box.querySelector('[data-script-note]');
+  try {
+    const got = await api(`/touchpoints/${box.dataset.touch}/audio/${box.dataset.script}/script`);
+    area.value = got.script || '';
+    box.dataset.standard = got.standard || '';
+    box.dataset.loaded = '1';
+    note.textContent = got.stale
+      ? 'Your own script no longer matches the story (the text was edited), so this is the built-in direction again.'
+      : SCRIPT_NOTES[got.source] || '';
+  } catch (err) {
+    note.textContent = TTS_ERRORS[err?.body?.error] || 'Couldn’t load the script.';
+  }
+}
+
+document.addEventListener('toggle', (event) => {
+  const box = event.target;
+  if (box instanceof HTMLDetailsElement && box.matches('details[data-script]') && box.open) loadScript(box);
+}, true);
+
 const TTS_ERRORS = {
   not_configured: 'ElevenLabs isn’t set up on the server yet.',
   no_text: 'There is no saved text to read. Write it and save first.',
   no_french: 'This text has no French translation yet, so there is nothing French to read.',
+  script_words: 'The delivery script has to say exactly the story’s words. Change only the [cues] and pauses, or go back to the built-in script.',
   too_long: 'That text is too long for one recording.',
 };
 
@@ -1053,7 +1090,13 @@ async function generateRecording(button) {
   button.disabled = true;
   button.textContent = 'Generating…';
   try {
-    const updated = await api(`/touchpoints/${id}/audio/${kind}/generate`, { method: 'POST', body: '{}' });
+    const box = form.querySelector(`details[data-script="${kind}"]`);
+    const script = box?.dataset.loaded ? box.querySelector('[data-script-text]').value : undefined;
+    const updated = await api(`/touchpoints/${id}/audio/${kind}/generate`, {
+      method: 'POST',
+      body: JSON.stringify(script === undefined ? {} : { script }),
+    });
+    if (box?.dataset.loaded) loadScript(box, true);
     const idx = state.touchpoints.findIndex((t) => t.id === id);
     if (idx >= 0) state.touchpoints[idx] = updated;
     paintRecording(form, kind, recordingUrl(updated, kind), id);
@@ -1067,6 +1110,15 @@ async function generateRecording(button) {
 }
 
 el('touchList')?.addEventListener('click', async (event) => {
+  const reset = event.target.closest('[data-script-reset]');
+  if (reset) {
+    const box = reset.closest('details[data-script]');
+    if (box?.dataset.loaded) {
+      box.querySelector('[data-script-text]').value = box.dataset.standard || '';
+      box.querySelector('[data-script-note]').textContent = 'Back to the built-in script. Generate to use it.';
+    }
+    return;
+  }
   const tts = event.target.closest('[data-tts]');
   if (tts) {
     generateRecording(tts);
