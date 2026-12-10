@@ -13,7 +13,7 @@ const { SPIRIT_STATION_CONFIG, assertSpiritStationConfig } = require('./spiritSt
 assertSpiritStationConfig();
 
 /** Pin art a location can wear. `park` is the ordinary location pin. */
-const POI_MARKERS = ['park', 'water', 'earth', 'fire', 'air', 'spirit'];
+const POI_MARKERS = ['park', 'water', 'earth', 'fire', 'air', 'spirit', 'tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit'];
 
 /**
  * Realm seals that belong on the Mystic Forest. Air and Spirit used to be

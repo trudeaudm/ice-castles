@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+/**
+ * Standard park pins: every active park gets the Castle Quest station pins and
+ * the usual facilities, once, as drafts to drag into place. A park that has
+ * some already keeps them; a pin deleted stays deleted; a station that shared
+ * another pin moves onto its own when that pin goes live.
+ * Run: node scripts/test-standard-pins.js
+ */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ic-pins-'));
+process.env.ADMIN_PASSWORD = 'the-server-password';
+
+(async () => {
+  const { migrate } = require('../server/schema');
+  const db = require('../server/db');
+  const { createLocation, createAdventure } = require('../server/adventures');
+  const { STANDARD_PINS, ensureStandardPins, claimStation } = require('../server/standardPins');
+  const { uuid, now } = require('../server/helpers');
+
+  await migrate();
+  const active = await db.all('SELECT * FROM adventures WHERE is_active = 1');
+  assert.ok(active.length >= 2, 'New Hampshire and Montreal are both active');
+
+  /* ----------------------------- an empty park ----------------------------- */
+
+  for (const adventure of active) {
+    const pins = await db.all('SELECT * FROM pois WHERE adventure_id = ?', [adventure.id]);
+    const byName = new Map(pins.map((p) => [p.name, p]));
+    STANDARD_PINS.forEach((pin) => assert.ok(byName.has(pin.name), `${adventure.name} has ${pin.name}`));
+    assert.strictEqual(pins.length, STANDARD_PINS.length, 'and nothing twice');
+    const width = Number(adventure.map_width) || 2000;
+    const height = Number(adventure.map_height) || 1400;
+    pins.forEach((p) => {
+      assert.strictEqual(Number(p.published), 0, `${p.name} waits as a draft`);
+      assert.ok(p.x > 0 && p.x < width && p.y > 0 && p.y < height * 0.3, `${p.name} waits along the top of the map`);
+    });
+    assert.strictEqual(new Set(pins.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`)).size, pins.length, 'each in its own spot');
+    assert.strictEqual(byName.get('Restrooms').marker, 'restrooms', 'facilities wear their own pin art');
+    assert.strictEqual(byName.get('Cascade · Water').marker, 'water', 'Guardians wear their seal');
+    assert.ok(byName.get('The Threshold').scan_code && !byName.get('Restrooms').scan_code, 'only quest stations get scan codes');
+    const stations = await db.all('SELECT slug, poi_id FROM touchpoints WHERE adventure_id = ?', [adventure.id]);
+    const want = { threshold: 'The Threshold', cascade: 'Cascade · Water', granite: 'Granite · Earth', ember: 'Ember · Fire', summit: 'Summit · Air', aurora: 'Aurora · Spirit', builders: 'Builder’s Monument', heart: 'Winter Keeper Throne' };
+    Object.entries(want).forEach(([slug, name]) => {
+      assert.strictEqual(stations.find((s) => s.slug === slug).poi_id, byName.get(name).id, `the ${slug} station is on its pin`);
+    });
+  }
+
+  // Again on the next boot: nothing more. Delete one: it stays gone.
+  const first = active[0];
+  const count = async () => (await db.get('SELECT COUNT(*) AS n FROM pois WHERE adventure_id = ?', [first.id])).n;
+  await migrate();
+  assert.strictEqual(Number(await count()), STANDARD_PINS.length, 'a second boot adds nothing');
+  await db.run('DELETE FROM pois WHERE adventure_id = ? AND name = ?', [first.id, 'Exit']);
+  await migrate();
+  assert.strictEqual(Number(await count()), STANDARD_PINS.length - 1, 'a deleted pin stays deleted');
+
+  /* ---------------------- a park with its own pins already ---------------------- */
+
+  const location = await createLocation({ name: 'Test Park', slug: 'test-park', venue_code: 'tp' });
+  const adventure = await createAdventure(location.id, { name: 'Test', year: 2026, is_active: true, map_width: 1400, map_height: 2000 });
+  const ts = now();
+  const add = async (name, extra = {}) => {
+    const id = uuid();
+    await db.run(
+      `INSERT INTO pois (id, adventure_id, name, slug, category, x, y, published, sort_order, marker, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, adventure.id, name, name.toLowerCase().replace(/[^a-z]+/g, '-'), extra.category || 'landmark', 500, 500, 1, 0, extra.marker ?? null, ts, ts]
+    );
+    return id;
+  };
+  const entrance = await add('Entrance & Ticketing', { category: 'amenity' });
+  const water = await add('Mystic Forest — Water', { marker: 'water' });
+  const castle = await add('The Ice Castle');
+  const shop = await add('Gift shop', { category: 'amenity', marker: 'park' });
+  await db.run('UPDATE touchpoints SET poi_id = ? WHERE adventure_id = ? AND slug = ?', [entrance, adventure.id, 'threshold']);
+  await db.run('UPDATE touchpoints SET poi_id = ? WHERE adventure_id = ? AND slug = ?', [water, adventure.id, 'cascade']);
+  await db.run('UPDATE touchpoints SET poi_id = ? WHERE adventure_id = ? AND slug = ?', [castle, adventure.id, 'builders']);
+  await db.run('UPDATE touchpoints SET poi_id = NULL WHERE adventure_id = ? AND slug = ?', [adventure.id, 'heart']);
+  await db.run(`DELETE FROM settings WHERE "key" LIKE ?`, [`standard_pin:${adventure.id}:%`]);
+  await db.run('DELETE FROM pois WHERE adventure_id = ? AND id NOT IN (?,?,?,?)', [adventure.id, entrance, water, castle, shop]);
+
+  await ensureStandardPins(adventure.id);
+  const pins = await db.all('SELECT * FROM pois WHERE adventure_id = ?', [adventure.id]);
+  const named = (name) => pins.filter((p) => p.name === name);
+  assert.strictEqual(named('Entrance & Ticketing').length, 1, 'the entrance it has is kept, not doubled');
+  assert.strictEqual(named('Entrance & Ticketing')[0].marker, 'tickets', 'and given its pin art, as none was chosen');
+  assert.strictEqual(named('Gift Shop').length, 0, 'a gift shop by another spelling counts');
+  assert.strictEqual(named('Gift shop')[0].marker, 'park', 'and a pin art someone chose stays');
+  assert.strictEqual(named('Cascade · Water').length, 0, 'a Guardian already on a pin needs no other');
+  assert.strictEqual(named('Granite · Earth').length, 1, 'one without gets one');
+  const threshold = named('The Threshold')[0];
+  assert.ok(threshold && Number(threshold.published) === 0, 'the Threshold gets its own pin, as a draft');
+  const stationOn = async (slug) => (await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [adventure.id, slug])).poi_id;
+  assert.strictEqual(await stationOn('threshold'), entrance, 'while a draft, guests still find the Threshold at the entrance');
+  assert.strictEqual(await stationOn('heart'), named('Winter Keeper Throne')[0].id, 'a station with no pin takes its new one at once');
+
+  assert.strictEqual(await claimStation({ ...threshold, published: 0 }), false, 'a draft takes nothing over');
+  await db.run('UPDATE pois SET published = 1 WHERE id = ?', [threshold.id]);
+  assert.strictEqual(await claimStation({ ...threshold, published: 1 }), true);
+  assert.strictEqual(await stationOn('threshold'), threshold.id, 'made visible, the Threshold pin takes its station');
+  assert.strictEqual(await claimStation({ ...threshold, published: 1 }), false, 'once');
+  const monument = named('Builder’s Monument')[0];
+  assert.strictEqual(await stationOn('builders'), castle, 'the Monument waits on its own until it goes live');
+  await claimStation({ ...monument, published: 1 });
+  assert.strictEqual(await stationOn('builders'), monument.id);
+
+  console.log('standard pin checks passed');
+  process.exit(0);
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

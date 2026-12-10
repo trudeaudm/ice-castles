@@ -290,6 +290,10 @@ const ParkMap = (() => {
     heart: '/assets/art/icon-throne.svg?v=1',
   };
 
+  // Park facilities: their own pin art, chosen as the pin's marker.
+  const AMENITY_PIN = Object.fromEntries(['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit']
+    .map((id) => [id, `/assets/art/icon-${id}.svg?v=1`]));
+
   const hashOf = (text) => {
     let h = 2166136261;
     for (let i = 0; i < String(text).length; i += 1) h = Math.imul(h ^ String(text).charCodeAt(i), 16777619);
@@ -305,7 +309,7 @@ const ParkMap = (() => {
     if (isGlow) el.classList.add('is-glow');
     if (isDimmed) el.classList.add('is-dimmed');
     const shown = pinRealm(poi, realm);
-    const stationArt = STATION_PIN[mark];
+    const stationArt = STATION_PIN[mark] || AMENITY_PIN[poi.marker];
     if (shown || stationArt) el.classList.add('is-realm');
     const art = shown
       ? `/assets/art/realm-${shown}-${isDimmed ? 'off' : 'on'}.png`

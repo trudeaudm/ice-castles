@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Bar</title>
+  <desc>A frosty mug in a facility medallion.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e3f7ff"/>
+      <stop offset="0.45" stop-color="#7cc3e6"/>
+      <stop offset="1" stop-color="#c3ecfb"/>
+    </linearGradient>
+    <radialGradient id="face" cx="46%" cy="38%" r="74%">
+      <stop offset="0" stop-color="#3fa7c4"/>
+      <stop offset="0.6" stop-color="#1f6f93"/>
+      <stop offset="1" stop-color="#245a8f"/>
+    </radialGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4f2fb"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#metal)"/>
+  <circle cx="128" cy="128" r="104" fill="url(#face)" stroke="#11466b" stroke-width="8"/>
+  <circle cx="128" cy="128" r="82" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+
+  <path d="M84 104 H150 V176 Q150 186 140 186 H94 Q84 186 84 176 Z" fill="#ffb455" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M150 116 H164 Q178 116 178 132 V150 Q178 166 164 166 H150" fill="none" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M80 106 Q78 82 98 84 Q104 70 120 76 Q134 66 146 80 Q160 80 156 104 Z" fill="#ffffff" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <line x1="104" y1="126" x2="104" y2="168" stroke="#fff3d6" stroke-width="7" stroke-linecap="round"/>
+  <line x1="128" y1="126" x2="128" y2="168" stroke="#fff3d6" stroke-width="7" stroke-linecap="round"/>
+</svg>
