@@ -235,14 +235,32 @@ body.map-moving .aurora__band { animation-play-state: paused; }
 }
 
 .topbar__name {
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 21px;
-  letter-spacing: 0.02em;
   margin: 0;
   line-height: 1;
   color: var(--snow);
-  text-shadow: 0 0 8px rgba(120, 180, 255, 0.4);
+}
+
+.brandWordmark {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(180, 236, 255, 0.45));
+}
+.brandWordmark--topbar {
+  height: 22px;
+  width: auto;
+  max-width: min(220px, 52vw);
+  filter: drop-shadow(0 0 8px rgba(120, 180, 255, 0.4));
+}
+.brandWordmark--landing {
+  width: min(340px, 86vw);
+  height: auto;
+  margin: 2px auto 0;
+  filter:
+    drop-shadow(0 0 18px rgba(180, 236, 255, 0.55))
+    drop-shadow(0 2px 0 rgba(20, 60, 90, 0.35));
 }
 
 .progressRing {
@@ -694,16 +712,8 @@ body.landing-open .station { visibility: hidden; }
 .landing__title {
   margin: 0;
   max-width: 100%;
-  font-family: var(--display);
-  font-weight: 650;
-  font-size: clamp(30px, 10vw, 50px);
-  line-height: 0.95;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
+  line-height: 0;
   color: #f4fbff;
-  text-shadow:
-    0 0 18px rgba(180, 236, 255, 0.55),
-    0 2px 0 rgba(20, 60, 90, 0.35);
 }
 .landing__kicker {
   margin: 10px 0 0;
@@ -3282,7 +3292,7 @@ body.sheet-open .sheet { transform: none; }
    for names and buttons, Nunito for anything you read at speed.
    ========================================================================== */
 
-.topbar__name, .poi__name, .panel__title, .hunt__tagline,
+.poi__name, .panel__title, .hunt__tagline,
 .reward__title, .stat__n, .empty__title, .award__title {
   font-style: normal;
   font-weight: 600;
