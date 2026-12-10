@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Warming hut</title>
+  <desc>A crackling fire in a facility medallion.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e3f7ff"/>
+      <stop offset="0.45" stop-color="#7cc3e6"/>
+      <stop offset="1" stop-color="#c3ecfb"/>
+    </linearGradient>
+    <radialGradient id="face" cx="46%" cy="38%" r="74%">
+      <stop offset="0" stop-color="#3fa7c4"/>
+      <stop offset="0.6" stop-color="#1f6f93"/>
+      <stop offset="1" stop-color="#245a8f"/>
+    </radialGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4f2fb"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#metal)"/>
+  <circle cx="128" cy="128" r="104" fill="url(#face)" stroke="#11466b" stroke-width="8"/>
+  <circle cx="128" cy="128" r="82" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+
+  <path d="M84 180 L172 156 M84 156 L172 180" stroke="#8a5a3c" stroke-width="16" stroke-linecap="round"/>
+  <path d="M84 180 L172 156 M84 156 L172 180" stroke="#123056" stroke-width="4" stroke-linecap="round" opacity="0.35"/>
+  <path d="M128 66 Q164 104 152 140 Q146 160 128 162 Q108 162 102 142 Q96 120 116 100 Q116 118 126 120 Q114 92 128 66 Z" fill="#ff8a3d" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M130 108 Q148 130 138 150 Q130 158 120 150 Q114 140 124 128 Q126 140 132 138 Q126 124 130 108 Z" fill="#ffe07a"/>
+</svg>

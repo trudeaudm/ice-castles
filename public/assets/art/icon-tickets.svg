@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Entrance and tickets</title>
+  <desc>A ticket stub in a facility medallion.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e3f7ff"/>
+      <stop offset="0.45" stop-color="#7cc3e6"/>
+      <stop offset="1" stop-color="#c3ecfb"/>
+    </linearGradient>
+    <radialGradient id="face" cx="46%" cy="38%" r="74%">
+      <stop offset="0" stop-color="#3fa7c4"/>
+      <stop offset="0.6" stop-color="#1f6f93"/>
+      <stop offset="1" stop-color="#245a8f"/>
+    </radialGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4f2fb"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#metal)"/>
+  <circle cx="128" cy="128" r="104" fill="url(#face)" stroke="#11466b" stroke-width="8"/>
+  <circle cx="128" cy="128" r="82" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+
+  <path d="M70 100 H186 V114 Q172 118 172 128 Q172 138 186 142 V156 H70 V142 Q84 138 84 128 Q84 118 70 114 Z" fill="#ffd27a" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" transform="rotate(-12 128 128)"/>
+  <line x1="148" y1="100" x2="148" y2="156" stroke="#123056" stroke-width="5" stroke-dasharray="8 7" transform="rotate(-12 128 128)"/>
+  <path d="M112 112 L117 124 L130 125 L120 133 L124 146 L112 139 L100 146 L104 133 L94 125 L107 124 Z" fill="#ff7a59" stroke="#123056" stroke-width="5" stroke-linejoin="round" transform="rotate(-12 128 128)"/>
+</svg>

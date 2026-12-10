@@ -9,6 +9,7 @@ const { migrate } = require('./schema');
 const { uuid, shortCode, slugify, now } = require('./helpers');
 const { createLocation, createAdventure, setActiveAdventure } = require('./adventures');
 const { QUEST_STATIONS, ensureQuestStations } = require('./questStations');
+const { STANDARD_PINS, ensureStandardPins } = require('./standardPins');
 
 const POIS = [
   {
@@ -220,7 +221,8 @@ async function seed() {
   await migrate();
 
   const force = process.argv.includes('--force');
-  const existing = await db.get('SELECT COUNT(*) AS n FROM pois');
+  // Draft standard pins, waiting to be placed, are not a park's own markers.
+  const existing = await db.get('SELECT COUNT(*) AS n FROM pois WHERE published = 1');
 
   if (Number(existing.n) > 0 && !force) {
     console.log(`Park already has ${existing.n} markers — nothing to do. Use "npm run reset" to wipe and reseed.`);
@@ -238,6 +240,17 @@ async function seed() {
   }
 
   const adventure = await ensureNhAdventure();
+  // Clear the waiting drafts first, so the park's own pins are found and nothing comes twice.
+  const drafts = await db.all(
+    `SELECT id FROM pois WHERE adventure_id = ? AND published = 0 AND name IN (${STANDARD_PINS.map(() => '?').join(',')})`,
+    [adventure.id, ...STANDARD_PINS.map((pin) => pin.name)]
+  );
+  for (const { id } of drafts) {
+    await db.run('UPDATE touchpoints SET poi_id = NULL WHERE poi_id = ?', [id]);
+    await db.run('DELETE FROM pois WHERE id = ?', [id]);
+    await db.run('DELETE FROM settings WHERE "key" = ?', [`pin_station:${id}`]);
+  }
+  await db.run('DELETE FROM settings WHERE "key" LIKE ?', [`standard_pin:${adventure.id}:%`]);
   await db.run(
     `UPDATE adventures SET badge_title=?, badge_body=?, badge_redemption=?,
        welcome_headline=?, welcome_body=?, updated_at=? WHERE id=?`,
@@ -267,6 +280,7 @@ async function seed() {
   }
 
   await ensureQuestStations(adventure.id);
+  await ensureStandardPins(adventure.id);
 
   const codes = await db.all(
     'SELECT name, scan_code FROM pois WHERE adventure_id = ? ORDER BY sort_order',

@@ -23,11 +23,12 @@ const { KINDS, kindColumn, saveRecording, clearRecording } = require('../recordi
 const { frenchFor } = require('../frenchCopy');
 const voiceScripts = require('../voiceScripts');
 const elevenlabs = require('../elevenlabs');
+const { AMENITY_MARKERS, claimStation } = require('../standardPins');
 
 const router = express.Router();
 
 const { requireAdmin, guardEditors, requireOwner, requireTicket } = users;
-const POI_MARKERS = new Set(['park', 'water', 'earth', 'fire', 'air', 'spirit']);
+const POI_MARKERS = new Set(['park', 'water', 'earth', 'fire', 'air', 'spirit', ...AMENITY_MARKERS]);
 
 function normalizeMarker(value, fallback = 'park') {
   const v = clean(value, 20);
@@ -442,7 +443,10 @@ router.patch('/pois/:id', async (req, res) => {
       existing.id,
     ]
   );
-  res.json(await db.get('SELECT * FROM pois WHERE id = ?', [existing.id]));
+  const saved = await db.get('SELECT * FROM pois WHERE id = ?', [existing.id]);
+  // A new quest station pin, made visible, takes its station over from the pin it shared.
+  await claimStation(saved);
+  res.json(saved);
 });
 
 router.patch('/pois/:id/position', async (req, res) => {

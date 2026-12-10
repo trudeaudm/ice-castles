@@ -1,6 +1,7 @@
 const db = require('./db');
 const { uuid, now } = require('./helpers');
 const { ensureQuestStationsAll } = require('./questStations');
+const { ensureStandardPinsAll } = require('./standardPins');
 const { ensureMontreal } = require('./adventures');
 
 /**
@@ -469,6 +470,7 @@ async function migrate() {
   await ensureDefaultAdventure();
   await ensureMontreal();
   await ensureQuestStationsAll();
+  await ensureStandardPinsAll();
   return ts;
 }
 

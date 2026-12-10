@@ -5,8 +5,17 @@ const el = (id) => document.getElementById(id);
 
 const CATEGORIES = ['landmark', 'sculpture', 'lantern', 'photo-op', 'ride', 'amenity'];
 const REALM_MARKERS = ['water', 'earth', 'fire', 'air', 'spirit'];
+const AMENITY_MARKERS = ['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit'];
 const MARKER_LABELS = {
   park: 'Park pin', water: 'Water', earth: 'Earth', fire: 'Fire', air: 'Air', spirit: 'Spirit',
+  tickets: 'Entrance & tickets', restrooms: 'Restrooms', food: 'Food', bar: 'Bar', gift: 'Gift shop',
+  warming: 'Warming hut', firstaid: 'First aid', exit: 'Exit',
+};
+/** Quest stations show their own pin to guests, whatever marker is chosen. */
+const STATION_ART = {
+  threshold: '/assets/art/icon-threshold.svg?v=1',
+  monument: '/assets/art/icon-builders.svg?v=1',
+  heart: '/assets/art/icon-throne.svg?v=1',
 };
 const CATEGORY_LABELS = {
   landmark: 'Landmark', sculpture: 'Ice sculpture', lantern: 'Lantern display',
@@ -332,12 +341,17 @@ function initMap() {
 }
 
 function markerSrc(id) {
-  return REALM_MARKERS.includes(id) ? `/assets/art/realm-${id}-on.png` : '/assets/art/pin-park.png';
+  if (REALM_MARKERS.includes(id)) return `/assets/art/realm-${id}-on.png`;
+  if (AMENITY_MARKERS.includes(id)) return `/assets/art/icon-${id}.svg?v=1`;
+  if (String(id).startsWith('station:')) return STATION_ART[id.slice(8)] || '/assets/art/pin-park.png';
+  return '/assets/art/pin-park.png';
 }
 
-/** The pin guests see: a saved choice, otherwise the linked Guardian’s seal. */
+/** The pin guests see: a quest station's own pin, a saved choice, otherwise the linked Guardian’s seal. */
 function effectiveMarker(poi) {
-  if (poi.marker === 'park' || REALM_MARKERS.includes(poi.marker)) return poi.marker;
+  const station = (state.touchpoints || []).find((tp) => tp.poi_id === poi.id && STATION_ART[tp.type]);
+  if (station && !REALM_MARKERS.includes(poi.marker)) return `station:${station.type}`;
+  if (poi.marker === 'park' || REALM_MARKERS.includes(poi.marker) || AMENITY_MARKERS.includes(poi.marker)) return poi.marker;
   const linked = (state.touchpoints || []).find((tp) => tp.poi_id === poi.id && REALM_MARKERS.includes(tp.element));
   return linked ? linked.element : 'park';
 }
@@ -354,7 +368,7 @@ function syncMarkerPreview() {
 function markerIcon(poi) {
   const node = document.createElement('div');
   const kind = effectiveMarker(poi);
-  const realm = REALM_MARKERS.includes(kind);
+  const realm = REALM_MARKERS.includes(kind) || AMENITY_MARKERS.includes(kind) || kind.startsWith('station:');
   node.className = `apin${realm ? ' is-realm' : ''}${poi.published ? '' : ' is-draft'}${poi.id === selectedId ? ' is-selected' : ''}`;
   node.style.setProperty('--pin-color', colorFor(poi.category));
   node.innerHTML = `<img class="apin__art" alt=""><span class="apin__name"></span>`;
@@ -434,7 +448,8 @@ function fillForm(poi) {
   form.x.value = Math.round(poi.x);
   form.y.value = Math.round(poi.y);
   form.published.checked = poi.published === 1 || poi.published === true;
-  form.marker.value = effectiveMarker(poi);
+  const shown = effectiveMarker(poi);
+  form.marker.value = shown.startsWith('station:') ? (poi.marker || 'park') : shown;
   syncMarkerPreview();
   el('poiCode').textContent = poi.scan_code || '------';
   const qrSvg = `/api/admin/qr/${poi.id}.svg?token=${encodeURIComponent(token)}`;
