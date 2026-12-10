@@ -62,6 +62,7 @@
   --cat-amenity: #7fa8c9;
 
   --display: 'Fredoka', 'Nunito', ui-rounded, ui-sans-serif, system-ui, sans-serif;
+  --wordmark: 'Playfair Display', 'Times New Roman', Times, serif;
   --body: 'Nunito', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 
@@ -236,31 +237,14 @@ body.map-moving .aurora__band { animation-play-state: paused; }
 
 .topbar__name {
   margin: 0;
+  font-family: var(--wordmark);
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: -0.02em;
   line-height: 1;
+  text-transform: uppercase;
   color: var(--snow);
-}
-
-.brandWordmark {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 0 10px rgba(180, 236, 255, 0.45));
-}
-.brandWordmark--topbar {
-  height: 22px;
-  width: auto;
-  max-width: min(220px, 52vw);
-  filter: drop-shadow(0 0 8px rgba(120, 180, 255, 0.4));
-}
-.brandWordmark--landing {
-  width: min(340px, 86vw);
-  height: auto;
-  margin: 2px auto 0;
-  filter:
-    drop-shadow(0 0 18px rgba(180, 236, 255, 0.55))
-    drop-shadow(0 2px 0 rgba(20, 60, 90, 0.35));
+  text-shadow: 0 0 8px rgba(120, 180, 255, 0.4);
 }
 
 .progressRing {
@@ -712,8 +696,16 @@ body.landing-open .station { visibility: hidden; }
 .landing__title {
   margin: 0;
   max-width: 100%;
-  line-height: 0;
+  font-family: var(--wordmark);
+  font-weight: 700;
+  font-size: clamp(34px, 11vw, 56px);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
   color: #f4fbff;
+  text-shadow:
+    0 0 18px rgba(180, 236, 255, 0.55),
+    0 2px 0 rgba(20, 60, 90, 0.35);
 }
 .landing__kicker {
   margin: 10px 0 0;

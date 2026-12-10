@@ -5046,10 +5046,7 @@ async function boot() {
 
   const park = Store.state.park || {};
   const adventure = Store.state.adventure || {};
-  // Brand wordmark is an image next to the logo; keep alt in sync only.
-  const parkWordmark = dom.parkName?.querySelector('.brandWordmark');
-  if (parkWordmark) parkWordmark.alt = 'Castle Quest';
-  else if (dom.parkName) dom.parkName.textContent = 'Castle Quest';
+  if (dom.parkName) dom.parkName.textContent = 'Castle Quest';
   dom.parkLocation.textContent = t(park.locationName || park.name || '');
   document.title = `Castle Quest — ${t(park.name || 'Ice Castles')}`;
   if (adventure.venueCode && !Store.state.path.venueCode) {
