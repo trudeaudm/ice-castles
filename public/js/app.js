@@ -3471,8 +3471,8 @@ function stopJourneyTalk() {
 const LANDING_SCENE_W = 941;
 const LANDING_SCENE_H = 1672;
 const LANDING_LANTERN = {
-  left: { x: 0.096, y: 0.682 },
-  right: { x: 0.903, y: 0.682 },
+  left: { x: 0.105, y: 0.657 },
+  right: { x: 0.893, y: 0.657 },
 };
 let landingSceneObserver = null;
 let landingSceneRaf = 0;

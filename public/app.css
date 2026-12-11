@@ -1174,9 +1174,9 @@ body.landing-open .station { visibility: hidden; }
 }
 .landing__lantern--left .landing__pane,
 .landing__lantern--right .landing__pane {
-  width: 7.1%;
-  height: 3.35%;
-  top: 66.45%;
+  width: 6.8%;
+  height: 2.95%;
+  top: 64.25%;
   background:
     linear-gradient(180deg, rgba(255, 248, 210, 1), rgba(255, 200, 90, 0.92) 50%, rgba(255, 150, 50, 0.7));
   box-shadow: 0 0 10px rgba(255, 186, 80, 0.55);
@@ -1195,8 +1195,8 @@ body.landing-open .station { visibility: hidden; }
     #000 71%, #000 100%);
   animation-name: landingCandlePane;
 }
-.landing__lantern--left .landing__pane { left: 5.9%; }
-.landing__lantern--right .landing__pane { left: 86.5%; }
+.landing__lantern--left .landing__pane { left: 6.9%; }
+.landing__lantern--right .landing__pane { left: 86.1%; }
 .landing__lantern--left .landing__bloom,
 .landing__lantern--right .landing__bloom {
   width: 16%;
@@ -1210,8 +1210,8 @@ body.landing-open .station { visibility: hidden; }
     transparent 76%);
   animation-name: landingCandleBloom;
 }
-.landing__lantern--left .landing__bloom { left: 9.6%; top: 68.2%; }
-.landing__lantern--right .landing__bloom { left: 90.3%; top: 68.2%; }
+.landing__lantern--left .landing__bloom { left: 10.5%; top: 65.7%; }
+.landing__lantern--right .landing__bloom { left: 89.3%; top: 65.7%; }
 .landing__reflect {
   border-radius: 50%;
   transform: translate(-50%, -50%);
@@ -1222,20 +1222,20 @@ body.landing-open .station { visibility: hidden; }
   animation-name: landingCandleReflect;
 }
 .landing__lantern--left .landing__reflect--snow {
-  left: 10%;
-  top: 77.2%;
+  left: 10.5%;
+  top: 74.7%;
   width: 26%;
   height: 6%;
 }
 .landing__lantern--right .landing__reflect--snow {
-  left: 90%;
-  top: 77.2%;
+  left: 89.3%;
+  top: 74.7%;
   width: 26%;
   height: 6%;
 }
 .landing__lantern--left .landing__reflect--cap {
-  left: 9.6%;
-  top: 65.6%;
+  left: 10.5%;
+  top: 63.4%;
   width: 14%;
   height: 2.8%;
   background: radial-gradient(ellipse at center,
@@ -1243,8 +1243,8 @@ body.landing-open .station { visibility: hidden; }
     transparent 70%);
 }
 .landing__lantern--right .landing__reflect--cap {
-  left: 90.3%;
-  top: 65.6%;
+  left: 89.3%;
+  top: 63.4%;
   width: 14%;
   height: 2.8%;
   background: radial-gradient(ellipse at center,
@@ -1252,8 +1252,8 @@ body.landing-open .station { visibility: hidden; }
     transparent 70%);
 }
 .landing__lantern--left .landing__reflect--ledge {
-  left: 10.2%;
-  top: 70.4%;
+  left: 10.7%;
+  top: 67.9%;
   width: 16%;
   height: 2.6%;
   background: radial-gradient(ellipse at center,
@@ -1261,8 +1261,8 @@ body.landing-open .station { visibility: hidden; }
     transparent 70%);
 }
 .landing__lantern--right .landing__reflect--ledge {
-  left: 89.8%;
-  top: 70.4%;
+  left: 89.1%;
+  top: 67.9%;
   width: 16%;
   height: 2.6%;
   background: radial-gradient(ellipse at center,
@@ -1350,23 +1350,23 @@ body.landing-open .station { visibility: hidden; }
   border: 2px solid #ff4d6d;
   background: rgba(255, 77, 109, 0.35);
 }
-.landing__dbgDot--left { left: 9.6%; top: 68.2%; }
-.landing__dbgDot--right { left: 90.3%; top: 68.2%; }
+.landing__dbgDot--left { left: 10.5%; top: 65.7%; }
+.landing__dbgDot--right { left: 89.3%; top: 65.7%; }
 .landing__dbgPane {
   border: 1px solid #ffe566;
   background: rgba(255, 229, 102, 0.12);
 }
 .landing__dbgPane--left {
-  left: 5.9%;
-  top: 66.45%;
-  width: 7.1%;
-  height: 3.35%;
+  left: 6.9%;
+  top: 64.25%;
+  width: 6.8%;
+  height: 2.95%;
 }
 .landing__dbgPane--right {
-  left: 86.5%;
-  top: 66.45%;
-  width: 7.1%;
-  height: 3.35%;
+  left: 86.1%;
+  top: 64.25%;
+  width: 6.8%;
+  height: 2.95%;
 }
 .landing__dbgReflect {
   border: 1px dashed #7cf0ff;
@@ -1374,12 +1374,12 @@ body.landing-open .station { visibility: hidden; }
   transform: translate(-50%, -50%);
   background: rgba(124, 240, 255, 0.08);
 }
-.landing__dbgReflect--leftSnow { left: 10%; top: 77.2%; width: 22%; height: 5%; }
-.landing__dbgReflect--rightSnow { left: 90%; top: 77.2%; width: 22%; height: 5%; }
-.landing__dbgReflect--leftCap { left: 9.6%; top: 65.6%; width: 12%; height: 2.4%; }
-.landing__dbgReflect--rightCap { left: 90.3%; top: 65.6%; width: 12%; height: 2.4%; }
-.landing__dbgReflect--leftLedge { left: 10.2%; top: 70.4%; width: 14%; height: 2.2%; }
-.landing__dbgReflect--rightLedge { left: 89.8%; top: 70.4%; width: 14%; height: 2.2%; }
+.landing__dbgReflect--leftSnow { left: 10.5%; top: 74.7%; width: 22%; height: 5%; }
+.landing__dbgReflect--rightSnow { left: 89.3%; top: 74.7%; width: 22%; height: 5%; }
+.landing__dbgReflect--leftCap { left: 10.5%; top: 63.4%; width: 12%; height: 2.4%; }
+.landing__dbgReflect--rightCap { left: 89.3%; top: 63.4%; width: 12%; height: 2.4%; }
+.landing__dbgReflect--leftLedge { left: 10.7%; top: 67.9%; width: 14%; height: 2.2%; }
+.landing__dbgReflect--rightLedge { left: 89.1%; top: 67.9%; width: 14%; height: 2.2%; }
 .landing__dbgAurora {
   left: 6%;
   top: 2%;
