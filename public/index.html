@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Fredoka:wght@400..700&family=Nunito:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/app.css?v=125">
+<link rel="stylesheet" href="/app.css?v=126">
 </head>
 <body class="quest">
 
@@ -169,8 +169,6 @@
       </p>
     </div>
     </div>
-    <p class="landing__progress" id="landingProgress">0 / 5</p>
-    <p class="landing__progressLine" id="landingProgressLine" data-i18n="Your quest has begun. Five elements await.">Your quest has begun. Five elements await.</p>
   </div>
   <div class="landing__gate" id="landingGate" aria-hidden="true">
     <div class="landing__scene" id="landingScene">
@@ -229,20 +227,24 @@
     <p class="landing__leadText" id="landingLeadText" data-i18n="Find the Guardians. Complete their trials. Gather at the Winter Keeper Throne.">Find the Guardians. Complete their trials. Gather at the Winter Keeper Throne.</p>
     <button class="landing__leadOk" id="landingLeadOk" type="button" data-i18n="Ok!">Ok!</button>
   </div>
-  <label class="landing__party" id="landingParty" for="landingPartySize">
-    <span data-i18n="Party size">Party size</span>
-    <input id="landingPartySize" name="partySize" type="number" inputmode="numeric" min="1" max="20" step="1" placeholder="How many?" data-i18n-placeholder="How many?" autocomplete="off" enterkeyhint="done" aria-describedby="landingPartyHint">
-  </label>
-  <p class="landing__partyHint" id="landingPartyHint" role="status" aria-live="polite" data-i18n="Enter your party size to continue.">Enter your party size to continue.</p>
-  <button class="landing__begin" id="thresholdStart" type="button">
-    <img class="beginSeal" src="/assets/art/logo-mark.svg?v=4" width="40" height="40" alt="">
-    <span data-i18n="Begin Quest">Begin Quest</span>
-  </button>
-  <div class="landing__foot">
-    <button class="landing__link landing__map" id="landingMap" type="button">
-      <svg class="btnGlyph" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2.6c-3.7 0-6.4 2.9-6.4 6.6 0 4.8 6.4 11.2 6.4 11.2s6.4-6.4 6.4-11.2c0-3.7-2.7-6.6-6.4-6.6zm0 8.8a2.3 2.3 0 1 1 0-4.6 2.3 2.3 0 0 1 0 4.6z"/></svg>
-      <span data-i18n="Map">Map</span>
+  <div class="landing__actions">
+    <p class="landing__progress" id="landingProgress">0 / 5</p>
+    <p class="landing__progressLine" id="landingProgressLine" data-i18n="Your quest has begun. Five elements await.">Your quest has begun. Five elements await.</p>
+    <label class="landing__party" id="landingParty" for="landingPartySize">
+      <span data-i18n="Party size">Party size</span>
+      <input id="landingPartySize" name="partySize" type="number" inputmode="numeric" min="1" max="20" step="1" placeholder="How many?" data-i18n-placeholder="How many?" autocomplete="off" enterkeyhint="done" aria-describedby="landingPartyHint">
+    </label>
+    <p class="landing__partyHint" id="landingPartyHint" role="status" aria-live="polite" data-i18n="Enter your party size to continue.">Enter your party size to continue.</p>
+    <button class="landing__begin" id="thresholdStart" type="button">
+      <img class="beginSeal" src="/assets/art/logo-mark.svg?v=4" width="40" height="40" alt="">
+      <span data-i18n="Begin Quest">Begin Quest</span>
     </button>
+    <div class="landing__foot">
+      <button class="landing__link landing__map" id="landingMap" type="button">
+        <svg class="btnGlyph" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2.6c-3.7 0-6.4 2.9-6.4 6.6 0 4.8 6.4 11.2 6.4 11.2s6.4-6.4 6.4-11.2c0-3.7-2.7-6.6-6.4-6.6zm0 8.8a2.3 2.3 0 1 1 0-4.6 2.3 2.3 0 0 1 0 4.6z"/></svg>
+        <span data-i18n="Map">Map</span>
+      </button>
+    </div>
   </div>
 </section>
 
