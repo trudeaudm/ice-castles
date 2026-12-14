@@ -244,13 +244,15 @@ const Scanner = (() => {
     onCode(payload);
   }
 
-  el.close?.addEventListener('click', () => {
+  /** Closed without a scan: shut the camera and tell whoever opened it, so the page behind is let go. */
+  function dismissNow() {
     const dismiss = onDismiss;
     onDismiss = null;
     onSkip = null;
     close();
     dismiss?.();
-  });
+  }
+  el.close?.addEventListener('click', dismissNow);
   el.skip?.addEventListener('click', () => {
     const skip = onSkip;
     onDismiss = null;
@@ -264,23 +266,17 @@ const Scanner = (() => {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && (opening || decoding || stream)) close();
+    if (document.hidden && (opening || decoding || stream)) dismissNow();
   });
   window.addEventListener('pagehide', () => {
-    if (opening || decoding || stream) close();
+    if (opening || decoding || stream) dismissNow();
   });
 
   return {
     open, close, isOpen, buzz, parsePayload,
     mode: () => mode,
     hint: setHint,
-    dismiss() {
-      const dismiss = onDismiss;
-      onDismiss = null;
-      onSkip = null;
-      close();
-      dismiss?.();
-    },
+    dismiss: dismissNow,
     syncHint() { if (el.hint) el.hint.textContent = say(hintKey); },
   };
 })();
