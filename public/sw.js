@@ -13,7 +13,7 @@ const SHELL = [
   '/js/guest-support.js?v=__CQ_BUILD__', '/js/api.js?v=__CQ_BUILD__', '/js/map-motion.js?v=__CQ_BUILD__', '/js/award-fx.js?v=__CQ_BUILD__', '/js/valet.js?v=__CQ_BUILD__', '/js/map.js?v=__CQ_BUILD__',
   '/js/scanner.js?v=__CQ_BUILD__', '/js/wind-wisps.js?v=__CQ_BUILD__', '/js/i18n.js?v=__CQ_BUILD__', '/js/app.js?v=__CQ_BUILD__',
   '/vendor/leaflet.js', '/vendor/leaflet.css', '/vendor/jsqr.js',
-  '/assets/park-map.webp', '/assets/art/logo-mark.svg?v=__CQ_BUILD__', '/assets/art/logo-mark.png?v=__CQ_BUILD__', '/assets/art/logo-mark-app.png?v=__CQ_BUILD__',
+  '/assets/park-map.webp', '/assets/art/logo-mark.svg?v=__CQ_BUILD__', '/assets/art/logo-mark-animated.svg?v=__CQ_BUILD__', '/assets/art/logo-mark.png?v=__CQ_BUILD__', '/assets/art/logo-mark-app.png?v=__CQ_BUILD__',
   '/assets/fonts/castle-quest-display.ttf',
   '/assets/art/icon-threshold.svg?v=__CQ_BUILD__', '/assets/art/icon-builders.svg?v=__CQ_BUILD__', '/assets/art/icon-throne.svg?v=__CQ_BUILD__',
 ];
