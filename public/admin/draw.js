@@ -868,6 +868,44 @@ const ParkDraw = (() => {
   }
 
   /** A gold line along every stretch on the upper level, dashed where it ramps up or down. */
+  // Lines that only ever run one way, downhill from their first point.
+  const DOWNHILL = new Set(['slide', 'tubing']);
+
+  /** Arrows along each one-way line, pointing the way traffic goes. */
+  function flowMarks(drawing) {
+    const z = Math.max(view.z, 0.05);
+    const gap = 110 / z;
+    const size = 7 / z;
+    let marks = '';
+    drawing.features.forEach((f) => {
+      if (f.type !== 'path' || isArea(f) || !Array.isArray(f.points) || f.points.length < 2) return;
+      // Slides and tubing hills draw their own arrows downhill.
+      if (!f.oneway || DOWNHILL.has(f.style)) return;
+      let next = gap * 0.5;
+      let walked = 0;
+      for (let i = 1; i < f.points.length; i += 1) {
+        const a = f.points[i - 1];
+        const b = f.points[i];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (len < 0.01) continue;
+        const tx = (b.x - a.x) / len;
+        const ty = (b.y - a.y) / len;
+        while (next <= walked + len) {
+          const k = next - walked;
+          const x = a.x + tx * k;
+          const y = a.y + ty * k;
+          const tip = `${r1(x + tx * size)} ${r1(y + ty * size)}`;
+          marks += `M${r1(x - tx * size - ty * size)} ${r1(y - ty * size + tx * size)}L${tip}L${r1(x - tx * size + ty * size)} ${r1(y - ty * size - tx * size)}`;
+          next += gap;
+        }
+        walked += len;
+      }
+    });
+    if (!marks) return '';
+    return `<path d="${marks}" fill="none" stroke="#0c1f3d" stroke-width="${r1(5 / z)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+      <path d="${marks}" fill="none" stroke="#7ff0c6" stroke-width="${r1(2.6 / z)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+
   function levelMarks(drawing) {
     const z = Math.max(view.z, 0.05);
     let solid = '';
@@ -1188,7 +1226,7 @@ const ParkDraw = (() => {
     });
     const paint = (feature) => featureMarkup(tunnelled.has(feature.id) ? { ...feature, tunnels: tunnelled.get(feature.id) } : feature, editor && feature.id === selectedId);
     // Guides for whoever is drawing lie over everything, and stay out of a published picture.
-    const guides = editor ? `${drawing.features.map(wayIn).join('')}${levelMarks(drawing)}${crossingMarks(drawing)}` : '';
+    const guides = editor ? `${drawing.features.map(wayIn).join('')}${levelMarks(drawing)}${flowMarks(drawing)}${crossingMarks(drawing)}` : '';
     const grounds = drawing.features.filter(isGround).map(paint).join('');
     const features = drawing.features.filter((feature) => !isGround(feature)).map(paint).join('');
     let draftMarkup = '';
@@ -1278,6 +1316,18 @@ const ParkDraw = (() => {
       const mixed = !point && !up && selected.points.some((q) => q.up);
       $('drawLevelWhat').textContent = point ? 'Point level' : mixed ? 'Level (mixed)' : 'Level';
       document.querySelectorAll('#drawLevelRow [data-level]').forEach((btn) => btn.classList.toggle('is-active', !mixed && (btn.dataset.level === 'up') === up));
+    }
+    // Which way traffic goes on a line: both ways, or one way along it. Slides and tubing only ever run downhill.
+    const flowing = selected?.type === 'path' && !isArea(selected);
+    $('drawFlowRow').hidden = !flowing;
+    if (flowing) {
+      const downhill = DOWNHILL.has(selected.style);
+      $('drawFlowWhat').textContent = downhill ? 'Runs one way' : 'Traffic';
+      document.querySelectorAll('#drawFlowRow [data-flow]').forEach((btn) => {
+        btn.hidden = downhill;
+        btn.classList.toggle('is-active', (btn.dataset.flow === 'one') === Boolean(selected.oneway));
+      });
+      $('drawFlowFlip').hidden = !downhill && !selected.oneway;
     }
     const finish = $('drawFinishPath');
     finish.hidden = tool !== 'path' || draft.length < (areaStyle(style) ? 3 : 2);
@@ -2509,6 +2559,33 @@ const ParkDraw = (() => {
         else selected.points.forEach(set);
       });
     }));
+    document.querySelectorAll('#drawFlowRow [data-flow]').forEach((btn) => btn.addEventListener('click', () => {
+      const selected = selectedFeature();
+      if (selected?.type !== 'path' || isArea(selected)) return;
+      const one = btn.dataset.flow === 'one';
+      if (Boolean(selected.oneway) === one) return;
+      edit(() => {
+        if (one) selected.oneway = true;
+        else delete selected.oneway;
+      });
+      deps?.toast(one ? 'One-way: traffic goes the way the arrows point. Flip direction turns it round.' : 'Two-way: traffic goes both ways.');
+    }));
+    $('drawFlowFlip').addEventListener('click', () => {
+      const selected = selectedFeature();
+      if (selected?.type !== 'path' || isArea(selected) || selected.points.length < 2) return;
+      const n = selected.points.length;
+      edit(() => {
+        // The line runs the other way: its points in reverse, each keeping its level,
+        // and a wall's tunnels measured from what is now its start.
+        if (selected.style === 'wall' && Array.isArray(selected.tunnels)) {
+          let total = 0;
+          for (let i = 1; i < n; i += 1) total += Math.hypot(selected.points[i].x - selected.points[i - 1].x, selected.points[i].y - selected.points[i - 1].y);
+          selected.tunnels = selected.tunnels.map((dist) => Math.round((total - dist) * 10) / 10);
+        }
+        selected.points.reverse();
+        if (vertexIndex !== null) vertexIndex = n - 1 - vertexIndex;
+      });
+    });
     $('drawWayIn').addEventListener('click', () => {
       const selected = selectedFeature();
       if (selected?.type !== 'path' || selected.style !== 'parking') return;

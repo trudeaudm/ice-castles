@@ -630,6 +630,24 @@ LOOKS.forEach((look) => {
   assert.strictEqual(zonesOf(sheet(crossWall, crossPath)).length, 0, 'or through an opened one');
   const riders = paintFor(sheet(upperWalk, walkSlide), SKIN, moving).motion.items.filter((q) => q.k === 'slide');
   assert.ok(riders.length && riders.every((q) => q.hide && Math.abs(q.hide[0][0] - 603) < 6), 'slide riders under a raised walkway are out of sight there too');
+  // One-way traffic: walkers and sleighs only go along the line, the way its points run, and the
+  // snow has arrows pressed into it. Two-way, they go there and back.
+  const longWalk = { id: 'lw', type: 'path', style: 'walkway', width: 14, points: [{ x: 40, y: 300 }, { x: 760, y: 320 }] };
+  const walksOf = (f) => paintFor(sheet(f), SKIN, moving).motion.items.filter((q) => q.k === 'walk');
+  assert.ok(walksOf(longWalk).length && walksOf(longWalk).every((q) => q.loop === 0), 'two-way walkers go there and back');
+  const oneWalks = walksOf({ ...longWalk, oneway: true });
+  assert.ok(oneWalks.length && oneWalks.every((q) => q.loop === 1 && q.pts[0][0] < q.pts[q.pts.length - 1][0]), 'one-way walkers go along it, from its start');
+  const flipped = walksOf({ ...longWalk, oneway: true, points: longWalk.points.slice().reverse() });
+  assert.ok(flipped.every((q) => q.pts[0][0] > q.pts[q.pts.length - 1][0]), 'flipped, they go the other way');
+  const arrowsIn = (f) => { const r = paintFor(sheet(f), SKIN, kit); return (`${r.flat}${r.scene}`.match(/stroke-linejoin="round" opacity="0.42"/g) || []).length; };
+  assert.strictEqual(arrowsIn(longWalk), 0, 'a two-way path has no arrows');
+  assert.strictEqual(arrowsIn({ ...longWalk, oneway: true }), 1, 'a one-way one does');
+  const sleighTrail = { id: 'st', type: 'path', style: 'sleighway', width: 16, points: [{ x: 40, y: 200 }, { x: 760, y: 220 }] };
+  const sleighsOf = (f) => paintFor(sheet(f), SKIN, moving).motion.items.filter((q) => q.k === 'sleigh');
+  assert.ok(sleighsOf(sleighTrail).length && sleighsOf(sleighTrail).every((q) => !('one' in q)), 'sleighs go there and back on a two-way trail');
+  assert.ok(sleighsOf({ ...sleighTrail, oneway: true }).every((q) => q.one === 1), 'and only along a one-way one');
+  const keptWay = normalizeDocument({ width: 800, height: 600, features: [{ ...longWalk, oneway: true }, { ...sleighTrail, oneway: 'yes' }, { id: 'g', type: 'path', style: 'ground', width: 6, oneway: true, points: [{ x: 1, y: 1 }, { x: 50, y: 1 }, { x: 50, y: 50 }] }] }).features;
+  assert.deepStrictEqual(keptWay.map((f) => Boolean(f.oneway)), [true, false, false], 'the server keeps one-way on lines only, and only as true');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.

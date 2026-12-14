@@ -2488,10 +2488,12 @@ const ParkSkinArt = (() => {
         out.motion.push({
           k: 'sleigh', pts: track(pts, step), at: round1((j / count + go() * 0.15) % 1), wait: round1(3 + go() * 4), u: Math.round((0.3 + go() * 0.04) * 1000) / 1000,
           c: pick(go, SLEIGH_PAINT), coat: pick(go, HORSE_COATS), rug: pick(go, SLEIGH_RUGS), hat: pick(go, COATS), face: pick(go, FACES), ...hidden,
+          ...(feature.oneway ? { one: 1 } : {}),
         });
       }
     } else if (walkway ? total > 40 : total > 180) {
-      // People out walking, there and back. A walkway is for walking, so it has more of them.
+      // People out walking, there and back, or only the one way where it is one way. A walkway is
+      // for walking, so it has more of them.
       const go = moving(id, 11);
       const count = walkway ? clamp(Math.round(total / 130), 2, 10) : clamp(Math.floor(total / 260), 1, 3);
       for (let j = 0; j < count; j += 1) {
@@ -2500,7 +2502,7 @@ const ParkSkinArt = (() => {
         const start = go() * (total - span);
         const pts = samples.map((q, i) => [q, i]).filter(([q]) => q.d >= start && q.d <= start + span).map(([q, i]) => ({ x: q.x + q.nx * off, y: q.y + q.ny * off + 1 - upAt(i) }));
         if (pts.length < 3) continue;
-        out.motion.push({ k: 'walk', pts: track(pts, 14), loop: 0, dur: round1(span / 9), at: round1(go()), ...person(go), ...hidden });
+        out.motion.push({ k: 'walk', pts: track(pts, 14), loop: feature.oneway ? 1 : 0, dur: round1(span / 9), at: round1(go()), ...person(go), ...hidden });
       }
     }
     const wander = 0.55 + s.wobble * 0.9;
@@ -2624,6 +2626,18 @@ const ParkSkinArt = (() => {
         foot = -foot;
       }
       flat.push(`<g fill="${tone.mark}" opacity="0.3">${prints}</g>`);
+    }
+    if (feature.oneway && total > 50) {
+      // One way: soft arrows pressed into the snow every so often, pointing the way to go.
+      let arrows = '';
+      const size = clamp(w * 0.22, 2.2, 5);
+      for (let d = Math.min(60, total / 2); d < total - 10; d += 140) {
+        const k = Math.min(samples.length - 1, Math.round((d / total) * (samples.length - 1)));
+        const at = samples[k];
+        if (!onGround(k)) continue;
+        arrows += `M${P(at.x - at.tx * size - at.nx * size * 1.2, at.y - at.ty * size - at.ny * size * 1.2)}L${P(at.x + at.tx * size, at.y + at.ty * size)}L${P(at.x - at.tx * size + at.nx * size * 1.2, at.y - at.ty * size + at.ny * size * 1.2)}`;
+      }
+      if (arrows) flat.push(`<path d="${arrows}" fill="none" stroke="${tone.mark}" stroke-width="${r1(clamp(w * 0.1, 1, 2.2))}" stroke-linecap="round" stroke-linejoin="round" opacity="0.42"/>`);
     }
 
     // Snow slumping over the edges breaks up the outline.
