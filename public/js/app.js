@@ -1438,6 +1438,7 @@ function challengeHtml(station) {
       <p class="challenge__prompt">${escapeHtml(challenge.prompt)}</p>
       <div data-quiz-card>${quizCardHtml(station, 0, null)}</div>
       <button class="textButton" data-quiz-skip type="button">${escapeHtml(t('Skip the quiz'))}</button>
+      ${station.type === 'monument' ? gameOfferHtml() : ''}
     </div>`;
   }
 
@@ -2206,9 +2207,12 @@ function renderStation(slug) {
 
   const gated = station.type === 'guardian' || station.type === 'monument';
   const playHtml = station.challengeType ? challengeHtml(station) : '';
-  const extra = station.type === 'monument' && Store.state.session?.builderQuizAt
+  const monumentSession = station.type === 'monument' ? Store.state.session : null;
+  const extra = monumentSession?.builderQuizAt
     ? `<p class="fineprint">${escapeHtml(t('You finished the builder quiz. This stop is optional.'))}</p>`
-    : '';
+    : monumentSession?.builderGameAt
+      ? `<p class="fineprint">${escapeHtml(t('You freed a guardian in the game. This stop is optional.'))}</p>`
+      : '';
   const art = stationArt(station);
   const sky = station.type === 'guardian' ? realmSkyHtml(station.element) : '';
   const waveRealm = station.type === 'guardian' && REALM_META[station.element]?.wave ? station.element : '';
@@ -2349,7 +2353,7 @@ function renderHeartSlot(heartResult) {
   if (!session?.live) return;
 
   if (session.winterKeeper) {
-    slot.innerHTML = staffScreenHtml(session);
+    slot.innerHTML = `${staffScreenHtml(session)}${gameRewardHtml()}`;
     return;
   }
 
@@ -2614,6 +2618,92 @@ function hideFinale() {
   if (Store.state.session?.winterKeeper) renderHeartSlot();
 }
 
+
+/* -------------------------------------------------------------------------- */
+/* Winter Guardians Rescue — the 2D game, opened full screen over the app      */
+/* -------------------------------------------------------------------------- */
+/* The game is its own page (/play) in a frame, so the map and the quest stay
+   alive underneath. It tells us when a realm is freed and when to close.
+   Rules live in server/game.js. */
+
+let gameFrame = null;
+let gameTrigger = null;
+
+/** Monument Play step: the game as the other way through. Empty when the park has no game. */
+function gameOfferHtml() {
+  if (!Store.gameEnabled()) return '';
+  return `<div class="gameOffer">
+    <p class="gameOffer__ask">${escapeHtml(t('Prefer to play? Free the first guardian in Winter Guardians Rescue. It counts here in place of the quiz.'))}</p>
+    <button class="textButton textButton--play" data-open-game type="button">${escapeHtml(t('Play the game'))}</button>
+  </div>`;
+}
+
+/** Winter Keepers get the whole game. Empty until then. */
+function gameRewardHtml() {
+  if (!Store.gameUnlocked()) return '';
+  return `<div class="gameReward">
+    <h3 class="gameReward__title">${escapeHtml(t('Winter Guardians Rescue'))}</h3>
+    <p class="gameReward__body">${escapeHtml(t('A reward for Winter Keepers: race through all five realms and climb the leaderboard.'))}</p>
+    <button class="textButton textButton--play" data-open-game type="button">${escapeHtml(t('Play Winter Guardians Rescue'))}</button>
+  </div>`;
+}
+
+function openGame() {
+  if (gameFrame || !Store.gameEnabled()) return;
+  const venue = Store.state.adventure?.venueCode || Store.state.path.venueCode || 'nh';
+  gameTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const wrap = document.createElement('div');
+  wrap.className = 'gameOverlay';
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  wrap.setAttribute('aria-label', t('Winter Guardians Rescue'));
+  const frame = document.createElement('iframe');
+  frame.className = 'gameOverlay__frame';
+  frame.title = t('Winter Guardians Rescue');
+  frame.setAttribute('allow', 'autoplay; fullscreen');
+  frame.src = `/play/?venue=${encodeURIComponent(venue)}&v=${encodeURIComponent(window.__CQ_BUILD__ || '')}`;
+  wrap.appendChild(frame);
+  document.body.appendChild(wrap);
+  document.body.classList.add('is-gaming');
+  gameFrame = wrap;
+  frame.addEventListener('load', () => { try { frame.contentWindow.focus(); } catch { /* not ready */ } });
+}
+
+function closeGame() {
+  if (!gameFrame) return;
+  gameFrame.remove();
+  gameFrame = null;
+  document.body.classList.remove('is-gaming');
+  const trigger = gameTrigger;
+  gameTrigger = null;
+  if (trigger && document.contains(trigger)) requestAnimationFrame(() => trigger.focus());
+  // The game may have marked the Monument as played meanwhile.
+  Store.reconcile().then(repaintAfterGame);
+}
+
+/** Show what the game changed on whichever screen sits under it. */
+function repaintAfterGame() {
+  if (gameFrame) return;
+  if (shrineSlug) renderStation(shrineSlug);
+  if (currentPanel === 'journey') renderJourney();
+  if (currentPanel === 'passport') renderPassport();
+}
+
+window.addEventListener('message', (event) => {
+  if (event.origin !== location.origin) return;
+  const data = event.data;
+  if (!data || data.source !== 'wgr' || !gameFrame) return;
+  if (data.type === 'close') { closeGame(); return; }
+  if (data.type === 'realm' && data.counted) {
+    const before = Boolean(Store.state.session?.builderGameAt);
+    Store.reconcile().then(() => {
+      if (!before && Store.state.session?.builderGameAt) {
+        toast(t('You freed a guardian! The Builder’s Monument is marked as played.'), { warm: true });
+      }
+    });
+  }
+});
+
 /* -------------------------------------------------------------------------- */
 /* journey dashboard                                                          */
 /* -------------------------------------------------------------------------- */
@@ -2627,7 +2717,7 @@ function renderJourney() {
   const rows = stations.map((tp) => {
     let status = 'Visit';
     if (tp.type === 'heart') status = session?.winterKeeper ? 'Complete' : session?.realmsComplete ? 'Ready to scan' : 'Final destination';
-    else if (tp.type === 'monument') status = session?.builderQuizAt ? 'Quiz done' : session?.buildersVisitedAt ? 'Visited' : 'Optional';
+    else if (tp.type === 'monument') status = session?.builderQuizAt ? 'Quiz done' : session?.builderGameAt ? 'Played' : session?.buildersVisitedAt ? 'Visited' : 'Optional';
     else if (tp.complete) status = 'Element awake';
     const awake = Boolean(tp.complete || (tp.type === 'heart' && session?.winterKeeper));
     const realm = tp.element ? ` data-realm="${escapeHtml(tp.element)}"` : '';
@@ -2677,7 +2767,8 @@ function renderJourney() {
       </div>
       <p class="journeyHead__note">${escapeHtml(elementLine(awakened))} ${escapeHtml(t('Builder’s Monument is optional.'))}</p>
     </div>
-    <ul class="stopList">${rows}</ul>`;
+    <ul class="stopList">${rows}</ul>
+    ${gameRewardHtml()}`;
 }
 
 function backgroundChrome() {
@@ -2793,7 +2884,7 @@ function renderPassport() {
   const session = Store.state.session;
   const park = Store.state.park || {};
   dom.passportBody.innerHTML = session?.winterKeeper
-    ? `${staffScreenHtml(session)}<p class="fineprint">${escapeHtml(t(park.badgeBody || ''))}</p>`
+    ? `${staffScreenHtml(session)}<p class="fineprint">${escapeHtml(t(park.badgeBody || ''))}</p>${gameRewardHtml()}`
     : `<div class="empty">
         <h3 class="empty__title">${escapeHtml(t('Not a Winter Keeper yet'))}</h3>
         <p class="empty__body">${escapeHtml(t('Awaken five elements, then scan the Winter Keeper Throne. Progress lasts until 4 AM Eastern.'))}</p>
@@ -4689,6 +4780,7 @@ function wire() {
       return;
     }
     if (event.target.closest('[data-open-journey]')) { openPanel('journey'); return; }
+    if (event.target.closest('[data-open-game]')) { openGame(); return; }
     if (event.target.closest('[data-show-reward]')) { showReward(); return; }
     if (event.target.closest('[data-close-finale]')) { hideFinale(); return; }
 

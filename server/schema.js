@@ -190,6 +190,35 @@ CREATE TABLE IF NOT EXISTS quest_events (
   created_at    TEXT NOT NULL
 );
 
+/* Winter Guardians Rescue (the 2D game under /play). A player is a guest with a
+   generated name. Scores are kept per adventure, so each park and each season
+   has its own boards. */
+CREATE TABLE IF NOT EXISTS game_players (
+  guest_id   TEXT PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS game_runs (
+  id           TEXT PRIMARY KEY,
+  guest_id     TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+  adventure_id TEXT NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+  started_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS game_scores (
+  id           TEXT PRIMARY KEY,
+  adventure_id TEXT NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+  guest_id     TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+  board        TEXT NOT NULL,
+  ms           INTEGER NOT NULL,
+  parts        TEXT,
+  version      TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS park_maps (
   location_id   TEXT PRIMARY KEY REFERENCES locations(id) ON DELETE CASCADE,
   document      TEXT NOT NULL,
@@ -422,6 +451,11 @@ async function migrate() {
   await ensureColumn('park_maps', 'live_by', 'live_by TEXT');
   // What moves in a published map, drawn live over its picture.
   await ensureColumn('map_builds', 'motion', 'motion TEXT');
+
+  // Builder's Monument: playing the game's first realm counts in place of the quiz.
+  await ensureColumn('quest_sessions', 'builder_game_at', 'builder_game_at TEXT');
+  await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_game_score ON game_scores (adventure_id, guest_id, board)');
+  await db.exec('CREATE INDEX IF NOT EXISTS ix_game_board ON game_scores (adventure_id, board, ms)');
 
   await db.exec(INDEX_DDL);
   await dropLegacyGlobalSlugConstraints();

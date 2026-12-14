@@ -12,6 +12,7 @@ const {
   publicChallengeConfig,
 } = require('../adventures');
 const quest = require('../quest');
+const game = require('../game');
 
 const { liveExtrasFor } = require('../mapMotion');
 const router = express.Router();
@@ -217,6 +218,11 @@ router.get('/bootstrap', async (req, res) => {
     hunts: await loadHunts(adventure.id),
     touchpoints: await loadTouchpoints(adventure.id, pubAdv.venueCode, pack.public),
     progress: await progressFor(guest.id, adventure.id),
+    // Winter Guardians Rescue: offered at this park, and open in full to this guest?
+    game: {
+      enabled: game.enabledFor(adventure),
+      unlocked: game.enabledFor(adventure) && await game.isUnlocked(guest.id, adventure),
+    },
   });
 });
 

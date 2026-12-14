@@ -6,7 +6,7 @@
  */
 const Lang = (() => {
   const KEY = 'ic.lang.mtl';
-  const RESERVED = new Set(['admin', 'api', 'assets', 'vendor', 'js', 's', 'healthz', 'maps', 'recordings']);
+  const RESERVED = new Set(['admin', 'api', 'assets', 'vendor', 'js', 's', 'healthz', 'maps', 'recordings', 'play']);
   const SKIP = new Set([
     'id', 'slug', 'type', 'element', 'challengeType', 'url', 'imageUrl', 'audioUrl',
     'discoverAudioUrl', 'audioUrlFr', 'discoverAudioUrlFr', 'poiId', 'code', 'correct', 'correctIds', 'kind', 'color', 'hex',
@@ -169,6 +169,16 @@ const Lang = (() => {
     'Drag or tap the five pieces here': 'Glissez ou touchez les cinq pièces ici',
     'Try again': 'Réessayer',
     'Skip the quiz': 'Passer le quiz',
+    // Winter Guardians Rescue (the game). Not yet offered in Montreal; have the reviewer check these first.
+    'Play the game': 'Jouer au jeu',
+    'Prefer to play? Free the first guardian in Winter Guardians Rescue. It counts here in place of the quiz.': 'Envie de jouer? Libère le premier gardien dans Winter Guardians Rescue. Ça compte ici à la place du quiz.',
+    'You freed a guardian in the game. This stop is optional.': 'Tu as libéré un gardien dans le jeu. Cet arrêt est facultatif.',
+    'Played': 'Joué',
+    'Winter Guardians Rescue': 'Winter Guardians Rescue',
+    'A reward for Winter Keepers: race through all five realms and climb the leaderboard.': 'Une récompense pour les Gardiens de l’hiver : traverse les cinq royaumes et grimpe au classement.',
+    'Play Winter Guardians Rescue': 'Jouer à Winter Guardians Rescue',
+    'Close the game': 'Fermer le jeu',
+    'You freed a guardian! The Builder’s Monument is marked as played.': 'Tu as libéré un gardien! Le Monument des bâtisseurs est marqué comme joué.',
     'This challenge could not load. Refresh the page and try again.': 'Ce défi n’a pas pu se charger. Actualisez la page et réessayez.',
     Refresh: 'Actualiser',
     'Correct answer: {letter}. {answer}': 'Bonne réponse : {letter}. {answer}',

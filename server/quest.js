@@ -18,6 +18,8 @@ const EVENT_TYPES = [
   'realm_complete',
   'builders_visited',
   'builder_quiz_completed',
+  'builder_game_completed',
+  'game_score',
   'heart_scan',
   'names_captured',
   'email_supplied',
@@ -111,6 +113,7 @@ function publicSession(row, realms = []) {
     questCompleteAt: row.quest_complete_at,
     buildersVisitedAt: row.builders_visited_at,
     builderQuizAt: row.builder_quiz_at,
+    builderGameAt: row.builder_game_at || null,
     createdAt: row.created_at,
     realms: REALMS.map((realm) => ({
       realm,
@@ -268,6 +271,19 @@ async function markBuilderQuiz(session) {
   };
 }
 
+/** The Monument's other way through: free the first guardian in the game. */
+async function markBuilderGame(session) {
+  if (session.builder_game_at) return { row: session, already: true };
+  await db.run(
+    'UPDATE quest_sessions SET builder_game_at = ? WHERE id = ?',
+    [now(), session.id]
+  );
+  return {
+    row: await db.get('SELECT * FROM quest_sessions WHERE id = ?', [session.id]),
+    already: false,
+  };
+}
+
 async function markHeartScan(session) {
   const ts = session.heart_scanned_at || now();
   if (!session.heart_scanned_at) {
@@ -344,6 +360,7 @@ module.exports = {
   completeRealm,
   markBuildersVisited,
   markBuilderQuiz,
+  markBuilderGame,
   markHeartScan,
   finishQuest,
   sendToKeep,

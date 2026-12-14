@@ -8,6 +8,7 @@ const { seedHistory } = require('./mapHistory');
 const mapRoutes = require('./routes/maps');
 const { recordingFile } = require('./recordings');
 const publicRoutes = require('./routes/public');
+const gameRoutes = require('./routes/game');
 const { router: adminRoutes } = require('./routes/admin');
 const db = require('./db');
 const {
@@ -21,7 +22,7 @@ const {
 const app = express();
 const PORT = process.env.PORT || 3000;
 const BUILD_ID = computeBuildId();
-const RESERVED = new Set(['api', 'admin', 'assets', 'vendor', 'js', 's', 'healthz', 'maps', 'recordings']);
+const RESERVED = new Set(['api', 'admin', 'assets', 'vendor', 'js', 's', 'healthz', 'maps', 'recordings', 'play']);
 /* Public guest flag — not a secret. Default off until launch readiness.
    Set GUEST_REDUCED_MOTION=1 to honor prefers-reduced-motion in the guest app. */
 const GUEST_REDUCED_MOTION = /^(1|true|yes|on)$/i.test(String(process.env.GUEST_REDUCED_MOTION || ''));
@@ -71,6 +72,7 @@ app.get('/sw.js', (_req, res) => {
   }
 });
 
+app.use('/api/game', gameRoutes);
 app.use('/api', publicRoutes);
 app.use('/api/admin', adminRoutes);
 
