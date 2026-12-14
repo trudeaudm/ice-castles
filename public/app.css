@@ -5686,3 +5686,44 @@ button.throneHero__face:focus-visible img { opacity: 0.95; filter: grayscale(0.4
 .valet__queue.is-tight i.is-on { background: #ff6b5a; border-color: #ff6b5a; animation: valetWarn 0.6s ease-in-out infinite alternate; }
 @keyframes valetWarn { from { transform: scale(1); } to { transform: scale(1.35); } }
 .valet__quit { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 18px; line-height: 1; }
+
+
+/* -------------------------------------------------------------------------- */
+/* Winter Guardians Rescue — game offer, reward card and full-screen overlay    */
+/* -------------------------------------------------------------------------- */
+.gameOffer {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(190, 220, 255, .22);
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.gameOffer__ask { font-size: 14px; line-height: 1.5; margin: 0; }
+.gameReward {
+  margin: 18px 0 6px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(190, 220, 255, .35);
+  background: linear-gradient(180deg, rgba(40, 60, 160, .35), rgba(10, 16, 58, .55));
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.gameReward__title { margin: 0; font-family: var(--display); font-size: 18px; }
+.gameReward__body { margin: 0; font-size: 14px; line-height: 1.5; }
+.gameOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: #050822;
+}
+.gameOverlay__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+body.is-gaming { overflow: hidden; }

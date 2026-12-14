@@ -32,7 +32,7 @@ const Store = (() => {
 
   function pathContext() {
     const parts = location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-    const reserved = new Set(['admin', 'api', 'assets', 'vendor', 'js', 's']);
+    const reserved = new Set(['admin', 'api', 'assets', 'vendor', 'js', 's', 'play']);
     if (!parts.length || reserved.has(parts[0].toLowerCase())) {
       return { venueCode: null, locationSlug: null, year: null, station: null };
     }
@@ -58,6 +58,7 @@ const Store = (() => {
     touchpoints: [],
     session: null,
     operatingDate: null,
+    game: { enabled: false, unlocked: false },
     progress: { scans: [], tokens: [], completions: [] },
     hiddenCategories: new Set(read(KEY_SEEN, {}).hidden || []),
     journeyMode: Boolean(read(KEY_JOURNEY, false)),
@@ -118,6 +119,7 @@ const Store = (() => {
       touchpoints: state.touchpoints,
       session: state.session,
       operatingDate: state.operatingDate,
+      game: state.game,
       progress: state.progress,
       guest: { token },
       savedAt: Date.now(),
@@ -173,6 +175,7 @@ const Store = (() => {
     state.touchpoints = data.touchpoints || [];
     state.session = data.session || null;
     state.operatingDate = data.operatingDate || null;
+    state.game = { enabled: Boolean(data.game?.enabled), unlocked: Boolean(data.game?.unlocked) };
     state.progress = data.progress || { scans: [], tokens: [], completions: [] };
     if (data.guest?.token) setGuestToken(data.guest.token);
     persistSnapshot();
@@ -230,6 +233,11 @@ const Store = (() => {
       return { ok: false, reason: err.message || 'reconcile_failed' };
     }
   }
+
+  /** Winter Guardians Rescue is offered at this park. */
+  const gameEnabled = () => Boolean(state.game?.enabled);
+  /** The whole game is open: this guest is a Winter Keeper here, today or on an earlier visit. */
+  const gameUnlocked = () => gameEnabled() && Boolean(state.game?.unlocked || state.session?.winterKeeper);
 
   const scannedIds = () => new Set(state.progress.scans.map((s) => s.poiId));
   const tokenIds = () => new Set(state.progress.tokens.map((t) => t.stopId));
@@ -574,7 +582,7 @@ const Store = (() => {
     toggleCategory, showAllCategories, setJourneyMode, toggleJourneyMode, queue, pathContext,
     hasLiveSession, realmsAwakened, intendedStation, setIntendedStation, stationPath,
     startSession, visitStation, completeStation, assignSpiritChallenge, scanHeart, finishQuest,
-    persistSnapshot, readGuestSnapshot, cacheKey,
+    persistSnapshot, readGuestSnapshot, cacheKey, gameEnabled, gameUnlocked,
   };
 })();
 
