@@ -3383,6 +3383,9 @@ button.realmPip:focus-visible {
   z-index: 5;
   /* Extra floor so Meet / Discover / Play clear the home-indicator strip. */
   padding: 8px 16px calc(36px + var(--safe-b));
+  /* The art's particle canvas reaches past the art; clip it at the screen
+     edge so the page never gets wider than the phone. */
+  overflow-x: clip;
 }
 .shrine { max-width: 460px; margin: 0 auto; --realm: var(--aurora); }
 .shrine[data-realm="water"] { --realm: var(--water); }
@@ -3583,6 +3586,20 @@ button.realmPip:focus-visible {
 }
 .listenButton + audio { display: none; }
 
+/* Shrines with Meet / Discover / Play: one layout for all of them. The
+   shrine fills the screen (--shrine-room is measured), the art is centred in
+   the space above, and the row of three sits at the bottom. */
+.shrine.shrine--gated {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--shrine-room, auto);
+}
+.shrine.shrine--gated > * { flex: none; }
+.shrine.shrine--gated > .summon {
+  margin-block: auto;
+  max-width: calc(var(--art-max-h, 9999px) * var(--summon-w) / var(--summon-h));
+}
+.shrine.shrine--gated > .chip { align-self: flex-start; }
 .shrineGate {
   position: relative;
   z-index: 6;

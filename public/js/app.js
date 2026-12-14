@@ -803,6 +803,46 @@ function setShrineScrollLock(on) {
   document.body.classList.toggle('shrine-fixed', Boolean(on));
 }
 
+/**
+ * Every shrine with Meet / Discover / Play is laid out the same: the shrine
+ * fills the screen below the top bar, the row of three sits at the bottom
+ * with the station's bottom gap under it, and the art takes the space above.
+ * Art too tall for a short screen is scaled down to fit, instead of pushing
+ * the row under the phone's gesture bar.
+ */
+function fitShrineLayout() {
+  const shrine = dom.stationView?.querySelector('.shrine');
+  const gate = shrine?.querySelector('.shrineGate');
+  if (!shrine || !gate || dom.stationView.hidden) return;
+  const art = shrine.querySelector(':scope > .summon');
+  shrine.classList.add('shrine--gated');
+  art?.style.removeProperty('--art-max-h');
+  const view = window.visualViewport?.height || window.innerHeight;
+  const top = shrine.getBoundingClientRect().top + window.scrollY;
+  const pad = parseFloat(getComputedStyle(dom.stationView).paddingBottom) || 0;
+  const room = Math.max(0, Math.floor(view - top - pad));
+  shrine.style.setProperty('--shrine-room', `${room}px`);
+  if (!art) return;
+  // Only the closed shrine has to fit; open panels may run on below.
+  const panels = [...shrine.querySelectorAll('.shrinePanel.is-open')];
+  const panelH = panels.reduce((sum, p) => sum + p.getBoundingClientRect().height, 0);
+  const over = shrine.getBoundingClientRect().height - panelH - room;
+  if (over > 1) {
+    const h = art.getBoundingClientRect().height;
+    art.style.setProperty('--art-max-h', `${Math.max(140, Math.floor(h - over))}px`);
+  }
+}
+let fitShrineRaf = 0;
+function scheduleFitShrine() {
+  if (fitShrineRaf) return;
+  fitShrineRaf = window.requestAnimationFrame(() => {
+    fitShrineRaf = 0;
+    fitShrineLayout();
+  });
+}
+window.addEventListener('resize', scheduleFitShrine);
+window.visualViewport?.addEventListener('resize', scheduleFitShrine);
+
 let shrineScrollQuiet = false;
 let shrineScrollY = 0;
 let shrineTouchY = null;
@@ -2235,6 +2275,7 @@ function renderStation(slug) {
 
   selectedImages = new Set();
   sequenceBuffer = [];
+  fitShrineLayout();
   document.querySelector('.shrine')?.classList.toggle('is-play-open', shrineFocus === 'play');
   if (shrineFocus) setShrineFocus(shrineFocus, { spin: false, scroll: true, restore: true });
   else scrollShrineHome({ smooth: false });
