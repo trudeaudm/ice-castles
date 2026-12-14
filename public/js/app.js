@@ -4728,15 +4728,15 @@ function wire() {
     document.body.classList.add('scanner-open');
     setChromeInert(true);
     Scanner.open(async (payload) => {
-      document.body.classList.remove('scanner-open');
-      if (!currentPanel
-        && !document.body.classList.contains('map-modal-open')
-        && !document.body.classList.contains('award-open')
-        && !document.body.classList.contains('finale-open')) {
-        setChromeInert(false);
-      }
+      releaseScannerChrome();
       restoreModalTrigger();
       await handleCode(payload);
+    }, {
+      // Closed without scanning: the page behind must come back to life too.
+      onDismiss: () => {
+        releaseScannerChrome();
+        restoreModalTrigger();
+      },
     });
   });
   dom.awardDone.addEventListener('click', () => {
