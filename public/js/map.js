@@ -42,7 +42,8 @@ const ParkMap = (() => {
     map = L.map(container, {
       crs: L.CRS.Simple,
       minZoom: -3,
-      maxZoom: 2,
+      // Past this the picture is only blown up: nothing more to see, and a great deal more to move.
+      maxZoom: 1.25,
       zoomSnap: 0.25,
       zoomDelta: 0.5,
       wheelPxPerZoomLevel: 140,
@@ -69,10 +70,24 @@ const ParkMap = (() => {
     // Fog swirls over the park until its picture is in. A small preview shows first, softly, under
     // the full picture, so the park is there almost at once and sharpens when the rest arrives.
     const fog = fogOver();
+    gliding = [];
+    zooming = false;
+    map.on('zoomstart', () => { zooming = true; });
+    map.on('zoomend', () => {
+      // The zoom is over: now each picture is laid out again at its new size, once, and is sharp.
+      zooming = false;
+      gliding.forEach((layer) => layer._map && layer._reset());
+    });
     const preview = mapConfig.previewUrl
-      ? L.imageOverlay(mapConfig.previewUrl, picture, { interactive: false, className: 'mapPreview' }).addTo(map)
+      ? glide(L.imageOverlay(mapConfig.previewUrl, picture, { interactive: false, className: 'mapPreview' })).addTo(map)
       : null;
-    const full = L.imageOverlay(mapConfig.imageUrl, picture, { interactive: false }).addTo(map);
+    pictureWide = Infinity;
+    const full = glide(L.imageOverlay(mapConfig.imageUrl, picture, { interactive: false, className: 'mapPicture' }), () => pictureWide).addTo(map);
+    full.once('load', () => {
+      const natural = full.getElement()?.naturalWidth || 0;
+      if (natural > 0) pictureWide = Math.max(600, natural / (window.devicePixelRatio || 1));
+      if (!zooming) full._reset();
+    });
     preview?.once('load', () => fog.thin());
     const arrived = () => {
       fog.clear();
@@ -86,6 +101,17 @@ const ParkMap = (() => {
     setTimeout(() => fog.clear(), 30000);
     edges = border ? picture.pad(0.02) : bounds.pad(0.12);
     map.setMaxBounds(edges);
+    // No zooming out until the park is a speck in an empty screen: the whole picture in view is
+    // as far out as it goes. Worked out again whenever the screen changes size.
+    const farthest = () => {
+      const size = map.getSize();
+      if (size.x < 40 || size.y < 40) return;
+      const whole = Math.min(map.getBoundsZoom(picture, false), map.getBoundsZoom(bounds, false, L.point(20, 20)));
+      const floor = Math.max(-3, Math.floor(whole * 4) / 4);
+      if (floor !== map.getMinZoom()) map.setMinZoom(floor);
+    };
+    map.on('resize', farthest);
+    map.whenReady(farthest);
     // Pinch, wheel, double tap and the zoom keys are the guest's own zooms.
     // Leaflet fires the same zoom events for the app's framing, so the input
     // is what tells them apart.
@@ -128,6 +154,60 @@ const ParkMap = (() => {
     });
     return map;
   }
+
+  /* ---------------------------------- zoom ---------------------------------- */
+
+  // The pictures laid over the map, and whether a zoom is under way.
+  let gliding = [];
+  let zooming = false;
+
+  /**
+   * A picture over the map that glides through a zoom. Left alone, Leaflet lays
+   * a picture out again at a new size for every step of a pinch, and a picture
+   * this big (and the moving layer over it) cannot be laid out sixty times a
+   * second on a phone. So for as long as a zoom is under way the picture keeps
+   * the size it had and is only stretched, which the phone's graphics chip does
+   * for free; it is laid out properly once, when the zoom ends.
+   */
+  function glide(layer, limit = null) {
+    const lay = layer._reset;
+    let sizedFor = null;
+    // How much the picture is stretched beyond the size it is laid out at.
+    let stretch = 1;
+    layer._reset = function reset() {
+      const el = this._image;
+      if (zooming && sizedFor !== null && el) {
+        const scale = this._map.getZoomScale(this._map.getZoom(), sizedFor) * stretch;
+        L.DomUtil.setTransform(el, this._map.latLngToLayerPoint(this._bounds.getNorthWest()), scale);
+        return;
+      }
+      sizedFor = this._map.getZoom();
+      stretch = 1;
+      lay.call(this);
+      // Zoomed in past what the picture holds, laying it out bigger only costs memory (a phone
+      // can be asked for a sheet twenty thousand pixels tall): it stays at its full size and is
+      // stretched the rest of the way.
+      const most = limit ? limit() : Infinity;
+      const wide = parseFloat(el.style.width) || 0;
+      if (wide > most && most > 0) {
+        stretch = wide / most;
+        el.style.width = `${most}px`;
+        el.style.height = `${(parseFloat(el.style.height) || 0) / stretch}px`;
+        L.DomUtil.setTransform(el, this._map.latLngToLayerPoint(this._bounds.getNorthWest()), stretch);
+      }
+    };
+    // The glide at the end of a pinch or a double tap starts from the size the picture has, not the map's zoom.
+    layer._animateZoom = function animateZoom(e) {
+      const scale = this._map.getZoomScale(e.zoom, sizedFor === null ? this._map.getZoom() : sizedFor) * stretch;
+      const at = this._map._latLngBoundsToNewLayerBounds(this._bounds, e.zoom, e.center).min;
+      L.DomUtil.setTransform(this._image, at, scale);
+    };
+    gliding.push(layer);
+    return layer;
+  }
+
+  // The widest the picture is ever laid out, in CSS pixels: every pixel it has, one to a screen pixel.
+  let pictureWide = Infinity;
 
   /* --------------------------------- motion --------------------------------- */
 
@@ -181,11 +261,31 @@ const ParkMap = (() => {
   const calm = () => document.documentElement.classList.contains('cq-motion-flag')
     && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-  /** Motion runs only while the map is still and on screen. Dragging stays smooth, and a hidden tab costs nothing. */
+  /**
+   * Motion runs only while the map is still and on screen. Dragging stays smooth, and a hidden
+   * tab costs nothing. It starts again a moment after the map comes to rest, so a second drag
+   * straight after the first never has to fight it.
+   */
+  let resume = 0;
   function holdMotion() {
     if (!motionSvg || !window.MapMotion) return;
+    clearTimeout(resume);
     const still = calm() || document.hidden || document.body.classList.contains('map-moving');
-    window.MapMotion.hold(motionSvg, still);
+    if (still) {
+      window.MapMotion.hold(motionSvg, true);
+      return;
+    }
+    resume = setTimeout(() => {
+      const stillNow = calm() || document.hidden || document.body.classList.contains('map-moving');
+      if (motionSvg) window.MapMotion.hold(motionSvg, stillNow);
+    }, 220);
+  }
+
+  /** Only what is on screen, or near it, is kept moving: the rest of the park waits out of sight. */
+  function inView() {
+    if (!map || !motionSvg || !window.MapMotion?.cull) return;
+    const seen = map.getBounds().pad(0.35);
+    window.MapMotion.cull(motionSvg, [seen.getWest(), dims.height - seen.getNorth(), seen.getEast(), dims.height - seen.getSouth()]);
   }
 
   async function addMotion(url, picture, border) {
@@ -205,7 +305,11 @@ const ParkMap = (() => {
     window.Valet?.setup({ map, container: map.getContainer(), motion: list, frame, picture, toLatLng, motionSvg: svg });
     motionSvg = svg;
     if (pictureIn) svg.classList.add('is-shown');
-    L.svgOverlay(svg, picture, { interactive: false, className: 'mapMotion' }).addTo(map);
+    // What moves is drawn fresh at any size, so it may be laid out twice as wide as the picture
+    // before it too is only stretched: still crisp well zoomed in, never a sheet too big to hold.
+    glide(L.svgOverlay(svg, picture, { interactive: false, className: 'mapMotion' }), () => Math.min(pictureWide * 2, 4096)).addTo(map);
+    map.on('moveend zoomend', inView);
+    inView();
     if (calm()) {
       // Shown as a still moment: everyone where they stand part way through.
       try { svg.setCurrentTime(1.6); } catch { /* not every engine can seek */ }
@@ -213,6 +317,11 @@ const ParkMap = (() => {
     holdMotion();
   }
   document.addEventListener('visibilitychange', holdMotion);
+
+  // Safari's own pinch (it ignores the viewport's no-zoom): the map's pinch is the only zoom here.
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((type) => {
+    document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+  });
 
   function fit() {
     if (!map || !bounds) return;
@@ -337,7 +446,9 @@ const ParkMap = (() => {
     completed = null, glowing = null, realmByPoi = null, markByPoi = null,
   }) {
     if (!map) return;
-    markers.forEach((m) => map.removeLayer(m));
+    // Pins that have not changed stay exactly as they are: only what is new, moved or changed is
+    // drawn again, so the map never blinks and a pin's bob never starts over.
+    const kept = markers;
     markers = new Map();
 
     const journeySet = journeyIds instanceof Set ? journeyIds : null;
@@ -354,6 +465,13 @@ const ParkMap = (() => {
         const isTarget = targets.has(poi.id);
         const isGlow = glowingSet.has(poi.id);
         const isDimmed = completedSet.has(poi.id);
+        const look = [poi.x, poi.y, poi.name, poi.category, poi.marker, visited, isTarget, isGlow, isDimmed, realms[poi.id], marks[poi.id]].join('|');
+        const old = kept.get(poi.id);
+        if (old && old.look === look) {
+          kept.delete(poi.id);
+          markers.set(poi.id, old);
+          return;
+        }
         const marker = L.marker(toLatLng(poi.x, poi.y), {
           icon: buildIcon(poi, { visited, isTarget, isGlow, isDimmed, label: poi.name, realm: realms[poi.id], mark: marks[poi.id] }),
           keyboard: true,
@@ -361,6 +479,7 @@ const ParkMap = (() => {
           riseOnHover: true,
           zIndexOffset: isGlow ? 500 : isTarget ? 400 : isDimmed ? 80 : visited ? 100 : 200,
         }).addTo(map);
+        marker.look = look;
 
         marker.on('click', (event) => {
           L.DomEvent.stopPropagation(event);
@@ -368,6 +487,7 @@ const ParkMap = (() => {
         });
         markers.set(poi.id, marker);
       });
+    kept.forEach((m) => map.removeLayer(m));
 
     if (selectedId) highlight(selectedId);
   }

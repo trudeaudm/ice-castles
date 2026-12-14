@@ -103,6 +103,10 @@ html, body {
   margin: 0;
   overscroll-behavior: none;
 }
+/* The page itself never pinch-zooms or double-tap zooms. The map zooms, inside its own frame;
+   a stray pinch on a button or a card must not blow the whole page up and leave it stuck there,
+   with huge pins over a tiny map. Scrolling up and down is untouched. */
+html { touch-action: pan-x pan-y; }
 
 body {
   min-height: 100%;
@@ -179,8 +183,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
    don't compete with map paints on a mid-range phone. */
 body.map-moving .pin__halo,
 body.map-moving .pin.is-target::before,
-body.map-moving .pin.is-glow::before,
-body.map-moving .aurora__band { animation-play-state: paused; }
+body.map-moving .pin.is-glow::before { animation-play-state: paused; }
+/* The sky bands are big and blurred, the dearest thing on the page to keep moving; they hold
+   still for as long as the map is in hand. (Their own rules say !important, so this must too.) */
+body.map-moving .aurora__band { animation-play-state: paused !important; }
 
 @keyframes drift {
   0%, 100% { transform: translate3d(-6%, 0, 0) skewY(-2deg) scaleY(1); }
@@ -328,6 +334,10 @@ body.map-moving .aurora__band { animation-play-state: paused; }
 /* A soft early copy of the map, under the full picture until that arrives. */
 .leaflet-overlay-pane img.mapPreview { filter: blur(2.5px) saturate(1.05); }
 
+/* The picture and what moves over it each get a sheet of their own on the graphics chip, so a
+   drag or a pinch only slides and stretches them, and the riders moving never repaint the picture. */
+.leaflet-overlay-pane img.mapPicture,
+.leaflet-overlay-pane svg.mapMotion { will-change: transform; backface-visibility: hidden; }
 /* What moves in the picture waits for the picture. */
 .leaflet-overlay-pane svg.mapMotion { opacity: 0; transition: opacity 900ms ease; }
 /* The fade above must not take the place of the map's own zoom glide, or what moves jumps ahead of the picture. */

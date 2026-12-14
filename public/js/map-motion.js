@@ -859,13 +859,19 @@ const MapMotion = (() => {
     }, [defs]);
     const ctx = { defs, glows: new Map(), prefix, ink: color(motion.ink, '#2c241f'), outline: num(motion.outline, 0) === 1 };
     const rand = rng(items.length * 7919 + 17);
+    const placed = [];
+    PLACED.set(svg, placed);
     ORDER.forEach((kind) => {
       const layer = el('g', { 'data-kind': kind });
       items.forEach((q) => {
         if (!q || q.k !== kind) return;
         try {
           const node = KINDS[kind](q, ctx, rand);
-          if (node) layer.appendChild(node);
+          if (node) {
+            layer.appendChild(node);
+            const box = reach(q);
+            if (box) placed.push({ node, box, shown: true });
+          }
         } catch {
           /* One odd item never stops the rest. */
         }
@@ -873,6 +879,47 @@ const MapMotion = (() => {
       if (layer.childNodes.length) svg.appendChild(layer);
     });
     return svg;
+  }
+
+  // Where each thing built is, so what is off screen can be put away.
+  const PLACED = typeof WeakMap === 'function' ? new WeakMap() : { set() {}, get() { return null; } };
+
+  /** The box an item moves within, with room for its own size: [x0, y0, x1, y1], or null if it has no place. */
+  function reach(q) {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    const take = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    };
+    take(Number(q.x), Number(q.y));
+    ['pts', 'stalls', 'arcs'].forEach((key) => {
+      if (Array.isArray(q[key])) q[key].forEach((p) => Array.isArray(p) && take(Number(p[0]), Number(p[1])));
+    });
+    if (x0 === Infinity) return null;
+    const room = 90 + Math.max(0, Number(q.r) || 0, Number(q.w) || 0, Number(q.h) || 0);
+    return [x0 - room, y0 - room, x1 + room, y1 + room];
+  }
+
+  /**
+   * Puts away whatever lies wholly outside `view` ([x0, y0, x1, y1] in the picture's own
+   * measure) and brings back what lies within it. What is put away costs nothing to move.
+   */
+  function cull(svg, view) {
+    const placed = PLACED.get(svg);
+    if (!placed || !Array.isArray(view)) return;
+    placed.forEach((item) => {
+      const [x0, y0, x1, y1] = item.box;
+      const show = x1 >= view[0] && x0 <= view[2] && y1 >= view[1] && y0 <= view[3];
+      if (show === item.shown) return;
+      item.shown = show;
+      item.node.style.display = show ? '' : 'none';
+    });
   }
 
   /** Stops everything where it is, or sets it going again. */
@@ -896,7 +943,7 @@ const MapMotion = (() => {
     return { node: el('g', {}, [...parts.sleigh, walking, standing, riders]), walking, standing, riders };
   }
 
-  return { build, hold, sprite, rounded, KINDS: Object.keys(KINDS) };
+  return { build, hold, cull, sprite, rounded, KINDS: Object.keys(KINDS) };
 })();
 
 if (typeof window !== 'undefined') window.MapMotion = MapMotion;
