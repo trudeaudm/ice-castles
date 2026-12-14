@@ -11,7 +11,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;position:fixed;inset:0;touch-action:none;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;background:#050822;font-family:'Fredoka',system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #stage{position:absolute;left:0;top:0;width:960px;height:560px;transform-origin:0 0;overflow:hidden;box-shadow:0 0 60px rgba(120,160,255,.25)}
-canvas{display:block;width:100%;height:100%}
+canvas{display:block;width:100%;height:100%;object-fit:cover}
 .hidden{display:none!important}
 /* HUD */
 #hud{position:absolute;left:0;top:0;right:0;height:56px;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;pointer-events:none}
@@ -1405,14 +1405,18 @@ addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('dblclick',e=>e.preventDefault());
 function fit(){
- const vw=innerWidth,vh=innerHeight,portrait=isTouch&&vh>vw*1.05;let sc,SW,ox,oy;
+ const vw=innerWidth,vh=innerHeight,portrait=isTouch&&vh>vw*1.05;let sc,SW,ox,oy,SH=560;
  const tp=$('touch');
- if(portrait){const ctrl=Math.max(170,Math.min(250,vh*.3));sc=(vh-ctrl)/560;SW=vw/sc;if(SW<420){SW=420;sc=vw/420;}ox=0;oy=tp.classList.contains('hidden')?Math.max(0,(vh-560*sc)/2):0;
+ // Portrait: while playing, the game sits above the controls and the two fill the screen.
+ // On menus and cards (controls hidden) the stage grows to the full height and the picture covers it.
+ if(portrait){const ctrl=Math.max(170,Math.min(250,vh*.3));sc=(vh-ctrl)/560;SW=vw/sc;if(SW<420){SW=420;sc=vw/420;}ox=0;oy=0;
+  if(tp.classList.contains('hidden'))SH=Math.max(560,vh/sc);
   tp.classList.add('portrait');tp.style.top=Math.round(560*sc)+'px';}
+ // Landscape: the view widens or narrows to the phone's shape so there are no bars at the sides.
  else{tp.classList.remove('portrait');tp.style.top='';
-  if(isTouch){sc=vh/560;SW=Math.max(700,Math.min(1300,vw/sc));sc=Math.min(vh/560,vw/SW);}else{SW=960;sc=Math.min(vw/960,vh/560);}
+  if(isTouch){sc=vh/560;SW=Math.max(560,Math.min(1700,vw/sc));sc=Math.min(vh/560,vw/SW);}else{SW=960;sc=Math.min(vw/960,vh/560);}
   ox=(vw-SW*sc)/2;oy=(vh-560*sc)/2;}
- SW=Math.round(SW);W=SW;const st=$('stage');st.style.width=SW+'px';st.style.transform=`translate(${ox}px,${oy}px) scale(${sc})`;
+ SW=Math.round(SW);W=SW;const st=$('stage');st.style.width=SW+'px';st.style.height=SH+'px';st.style.transform=`translate(${ox}px,${oy}px) scale(${sc})`;
  st.classList.toggle('narrow',SW<700);
  const k=Math.min(2,(window.devicePixelRatio||1)*sc);cv.width=Math.round(SW*k);cv.height=Math.round(560*k);ctx.setTransform(k,0,0,k,0,0);
 }
