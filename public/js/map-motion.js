@@ -659,6 +659,12 @@ const MapMotion = (() => {
       const loop = rounded(pts);
       return sleighTrip(q, loop.pts, [{ to: loop.pts.length - 1, v }], ctx, rand);
     }
+    const rest = Math.max(0, Math.min(30, num(q.wait, 4)));
+    if (num(q.one, 0) === 1) {
+      // One way: along the trail to its end, gone a while, then the next one comes along.
+      const way = rounded(pts);
+      return sleighTrip(q, way.pts, [{ to: way.pts.length - 1, v }, { hold: rest + 2, show: 'gone' }], ctx, rand, { fade: true });
+    }
     const side = 4;
     const out = beside(pts, side);
     const home = beside(pts, -side).reverse();
@@ -667,7 +673,6 @@ const MapMotion = (() => {
     const route = [...out, ...far, ...home, ...near, out[0]];
     const smooth = rounded(route, new Set([n]));
     const turnAt = smooth.map[n];
-    const rest = Math.max(0, Math.min(30, num(q.wait, 4)));
     return sleighTrip(q, smooth.pts, [{ to: turnAt, v }, { hold: rest, show: 'stand' }, { to: smooth.pts.length - 1, v }], ctx, rand);
   }
 

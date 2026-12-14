@@ -55,6 +55,7 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
     ],
   }, 'only known kinds, numbers that are numbers, #rrggbb colours and short point lists come through');
   assert.strictEqual(normalizeMotion({ items: Array.from({ length: 5000 }, () => ({ k: 'glow', x: 1, y: 1 })) }).items.length, 600, 'at most 600 things move');
+  assert.strictEqual(normalizeMotion({ items: [{ k: 'sleigh', pts: [[1, 2], [3, 4]], one: 1 }] }).items[0].one, 1, 'a one-way sleigh stays one way');
   // Where someone passes out of sight under something: circles, x, y and radius.
   assert.deepStrictEqual(normalizeMotion({ items: [{ k: 'walk', pts: [[1, 2], [3, 4]], hide: [[5, 6, 7], [1, 2], ['x', 1, 2], [8, 9, 10]] }] }).items[0].hide, [[5, 6, 7], [8, 9, 10]], 'hidden stretches are kept, checked');
   assert.ok(!('hide' in normalizeMotion({ items: [{ k: 'walk', pts: [[1, 2], [3, 4]], hide: 'all' }] }).items[0]), 'and nothing else');

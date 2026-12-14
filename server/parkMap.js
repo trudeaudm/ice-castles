@@ -101,6 +101,8 @@ function normalizeFeature(raw) {
     };
     if (raw.style === 'ground') feature.opacity = clamp(num(raw.opacity, 1), 0, 1);
     if (PATH_LOOKS[raw.style]?.has(raw.look)) feature.look = raw.look;
+    // One-way traffic goes along the line in the order of its points.
+    if (raw.oneway === true && raw.style !== 'ground' && raw.style !== 'parking') feature.oneway = true;
     if (raw.style === 'wall' && Array.isArray(raw.tunnels)) {
       let length = 0;
       for (let i = 1; i < points.length; i += 1) {
