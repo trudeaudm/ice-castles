@@ -3,6 +3,16 @@
 (function applyGuestMotionFlag() {
   const on = Boolean(window.__CQ_FLAGS__?.reducedMotion);
   document.documentElement.classList.toggle('cq-motion-flag', on);
+  // The animated welcome logo follows the same rule as the rest of the site:
+  // it stands still only when the park honours reduced motion and the guest's
+  // device asks for it.
+  if (on && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    const still = () => document.querySelectorAll('img[src*="logo-mark-animated.svg"]').forEach((img) => {
+      img.src = img.getAttribute('src').replace('logo-mark-animated.svg', 'logo-mark.svg');
+    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', still, { once: true });
+    else still();
+  }
 })();
 
 const ART = '/assets/art';
