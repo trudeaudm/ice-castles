@@ -176,7 +176,7 @@ const Valet = (() => {
     const wide = Math.min(200, (Math.max(...xs) - Math.min(...xs)) / 2);
     const view = map.getSize();
     const fit = Math.min((view.x - 16) / (wide * 2), (view.y - 154) / (yard.lb - yard.lt + 40));
-    const zoom = Math.max(map.getMinZoom(), Math.min(1.5, Math.log2(Math.max(0.05, fit))));
+    const zoom = Math.max(map.getMinZoom(), Math.min(1.5, map.getMaxZoom(), Math.log2(Math.max(0.05, fit))));
     // Centred a little low, so the head of the lane clears the score at the top.
     map.setView(opts.toLatLng(yard.lx, (yard.lt + yard.lb) / 2 - 20 / Math.pow(2, zoom)), zoom, { animate: true });
 
