@@ -2604,15 +2604,17 @@ const ParkSkinArt = (() => {
           const d = samples.slice(from, to + 1).filter((q, n) => !under[from + n]).map((q, n) => `${n ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
           out.shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(hw * 2)}" opacity="${r2(0.22 + s.shadows * 0.25)}" transform="translate(${r1(2 + H * 0.3)} ${r1(3 + H * 0.2)})"/>`);
         }
-        // A mouth at each end the path carries on from, where it can be seen from the south.
+        // A mouth at each end the path carries on from.
+        const ghosts = [];
         [[from, -1], [to, 1]].forEach(([i, way]) => {
           if ((way < 0 && i === 0) || (way > 0 && i === samples.length - 1)) return;
           const q = samples[i];
           const ox = q.tx * way;
           const oy = q.ty * way;
           const heap = under[i] > 0;
-          // In the side of a mound a mouth shows only where that side faces the viewer.
-          if (oy < (heap ? 0.05 : -0.35)) return;
+          // A mouth shows only where it faces the viewer. One that faces away, round the back or in
+          // the far side of a mound, is drawn as a dotted arch, seen through the snow.
+          const faint = oy < (heap ? 0.05 : -0.35);
           const m = w / 2 + 1.5;
           let bx = q.nx * m;
           const by = q.ny * m * 0.55;
@@ -2623,7 +2625,12 @@ const ParkSkinArt = (() => {
           const key = heap ? q.y + BAND + 3 : q.y + hw * 0.6 + 0.5 + Math.max(0, oy) * hw;
           const a = { x: cx - bx, y: cy - by };
           const b = { x: cx + bx, y: cy + by };
-          const d = `M${P(a.x, a.y)}L${P(a.x, a.y - tall * 0.5)}Q${P(a.x, a.y - tall)} ${P(cx, cy - tall)}Q${P(b.x, b.y - tall)} ${P(b.x, b.y - tall * 0.5)}L${P(b.x, b.y)}Z`;
+          const d = `M${P(a.x, a.y)}L${P(a.x, a.y - tall * 0.5)}Q${P(a.x, a.y - tall)} ${P(cx, cy - tall)}Q${P(b.x, b.y - tall)} ${P(b.x, b.y - tall * 0.5)}L${P(b.x, b.y)}${faint ? '' : 'Z'}`;
+          if (faint) {
+            ghosts.push(`<path d="${d}" fill="${s.glow}" fill-opacity="0.18" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.3, 2.6, 3.8))}" stroke-linecap="round" stroke-dasharray="0.1 4.5" opacity="0.95"/>
+              <path d="${d}" fill="none" stroke="${traceInk}" stroke-width="${r1(clamp(w * 0.18, 1.6, 2.4))}" stroke-linecap="round" stroke-dasharray="0.1 4.5" opacity="0.8"/>`);
+            return;
+          }
           out.posts.push({
             type: 'prop', x: cx, y: key, w: m * 2, h: tall, lift: 0,
             body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(m * 0.3, 1.4, 3))}" stroke-linejoin="round" opacity="0.85"/>
@@ -2631,6 +2638,7 @@ const ParkSkinArt = (() => {
           });
           front = Math.max(front, key);
         });
+        if (ghosts.length) out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.4, w, h: 1, lift: 0, body: ghosts.join('') });
         out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.3, w, h: 1, lift: 0, body: trace(samples.slice(from, to + 1).map((q, n) => ({ x: q.x, y: q.y - (under[from + n] > 0 ? under[from + n] : H * 0.5 + ry * 0.55) }))) });
         // Inside, out of sight: a string of circles along the way through.
         const span = samples[to].d - samples[from].d;
