@@ -258,6 +258,10 @@ process.env.GAME_VENUES = 'nh';
   assert.ok(!/<input\b/i.test(code), 'no typed name');
   assert.ok(!code.includes('you are now a'), 'the game does not hand out the title');
   assert.ok(code.includes("'x-guest-token'") && code.includes('ic.guest.v1'), 'uses the Castle Quest guest');
+  // Controls: fingers are followed across the whole pad, and held input is dropped when play stops.
+  assert.ok(!code.includes("'pointerleave'") && !code.includes('bindT('), 'old per-button touch handling is gone');
+  assert.ok(code.includes('function clearInput()') && code.includes("addEventListener('pointermove'"), 'pad tracks fingers');
+  assert.ok(!code.includes('backdrop-filter'), 'no live blur over the moving picture');
   assert.ok(/'use strict';\n\(\(\)=>\{/.test(code) && /\}\)\(\);\n<\/script>/.test(code), 'script is wrapped');
 
   await new Promise((resolve) => server.close(resolve));
