@@ -2671,7 +2671,9 @@ function openGame() {
   frame.className = 'gameOverlay__frame';
   frame.title = t('Winter Guardians Rescue');
   frame.setAttribute('allow', 'autoplay; fullscreen');
-  frame.src = `/play/?venue=${encodeURIComponent(venue)}&v=${encodeURIComponent(window.__CQ_BUILD__ || '')}`;
+  // The game follows the language the guest is reading the site in.
+  const lang = window.Lang?.french() ? 'fr' : 'en';
+  frame.src = `/play/?venue=${encodeURIComponent(venue)}&lang=${lang}&v=${encodeURIComponent(window.__CQ_BUILD__ || '')}`;
   wrap.appendChild(frame);
   document.body.appendChild(wrap);
   document.body.classList.add('is-gaming');

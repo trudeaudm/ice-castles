@@ -207,8 +207,12 @@ self-contained page (`public/play/index.html`) for phones and computers.
 - **Checks on times.** Times come from the guest's browser. The server notes when a quest
   starts and refuses a time longer than the real time since then, any realm under ten
   seconds, and parts that don't add up. It is still an honor-system board, not a secure one.
-- **Where it is offered.** `GAME_VENUES` (default `nh`). The game's text is English only, so
-  add `mtl` once the French copy is in.
+- **Language.** The game is written in English and has a French layer (`FR` table at the top
+  of the game page) that swaps text as it reaches the screen, the same way the site does. The
+  app passes the guest's language with `?lang=`. Generated names are shown French-style
+  ("Pingouin courageux 42"). A test fails if a story line, sign or name word lacks French.
+- **Where it is offered.** `GAME_VENUES` (default `nh`). Set it to `nh,mtl` on the server to
+  offer the game in Montreal.
 
 Routes are in `server/routes/game.js` (`/api/game/...`), rules in `server/game.js`, tests in
 `scripts/test-game.js`.

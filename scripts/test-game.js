@@ -297,6 +297,31 @@ process.env.GAME_VENUES = 'nh';
   assert.ok(!code.includes('startLevel(lvlIdx,true);return;}'), 'running out of hearts does not restart the realm');
   assert.ok(!/e\.vx=[^;]*Math\.random/.test(code), 'critters start the same way every run');
   assert.ok(code.includes('const MEDAL_S=') && code.includes('function realmOpen('), 'medals and per-realm unlocks');
+
+  /* ---------------- French: every story line, sign and generated name has a translation ---------------- */
+  {
+    const table = code.slice(code.indexOf('const FR={'), code.indexOf('const TR_CACHE='));
+    const rest = code.replace(table, '');
+    const quoted = (text) => [`'${text}'`, `"${text}"`].some((q) => table.includes(`${q}:`));
+    // the five guardians' stories, as written in the realm data
+    const lore = [...rest.matchAll(/lore:(\{.*?\})\},?\n/g)].map((m) => JSON.parse(m[1]));
+    assert.strictEqual(lore.length, 5, 'five guardian stories');
+    for (const story of lore) {
+      for (const line of [...story.tease, story.prin, story.awake, story.meet, story.fact]) {
+        assert.ok(quoted(line), `French for story line: ${line.slice(0, 60)}`);
+      }
+    }
+    // every signpost in the platform realms
+    const signs = [...rest.matchAll(/\.sign\(\d+,(?:tc\?)?'([^']+)'(?::'([^']+)')?,(?:tc\?)?'([^']+)'(?::'([^']+)')?\)/g)]
+      .flatMap((m) => m.slice(1).filter(Boolean));
+    assert.ok(signs.length >= 18, 'found the signposts');
+    for (const text of signs) assert.ok(quoted(text), `French for sign: ${text}`);
+    // every word the server can put in a generated name
+    for (const word of game.NAME_FIRST) assert.ok(new RegExp(`\\b${word}:\\[`).test(table), `French for name word: ${word}`);
+    for (const word of game.NAME_SECOND) assert.ok(table.includes(`${word}:[`) || table.includes(`'${word}':[`), `French for name animal: ${word}`);
+    // the site's convention: guests are addressed as "vous"
+    assert.ok(!/\b(tu|ton|ta|tes|toi)\b/i.test(table.replace(/[A-Za-z ]+':/g, '')), 'French uses vous, not tu');
+  }
   assert.ok(/'use strict';\n\(\(\)=>\{/.test(code) && /\}\)\(\);\n<\/script>/.test(code), 'script is wrapped');
 
   await new Promise((resolve) => server.close(resolve));
