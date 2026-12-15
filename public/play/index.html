@@ -26,6 +26,8 @@ canvas{display:block;width:100%;height:100%;object-fit:cover}
 #flakes.pop,#hearts.pop{animation:hudpop .28s ease-out}
 #iMedal{font-size:14px;color:#dbe9ff;margin-top:8px}#iMedal b{color:#fff}
 .rs .md{font-size:15px}
+/* Cinzel Decorative kerns some pairs into an overlap (o+o by more than half a letter, h+e too), which reads as a glitch at heading size. */
+#realm,.logo,.sub2,#rTitle,#iPre,#iTitle,#victory .ttl,.rtitle,[style*="Cinzel"]{font-kerning:none;font-feature-settings:"kern" 0}
 #realm{font-family:'Cinzel Decorative',serif;font-weight:900;font-size:16px;letter-spacing:1px;text-shadow:0 0 10px rgba(160,200,255,.9)}
 #gems{display:flex;gap:6px}
 .gem{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);transition:all .5s}
@@ -1380,10 +1382,10 @@ function drawBanner(){
  if(bannerT<=0)return;const g=ctx;const a=Math.min(1,bannerT/30,(200-bannerT)/20);g.save();g.globalAlpha=a;
  const y=170;g.fillStyle='rgba(8,14,50,.78)';rr(g,W/2-220,y-62,440,124,22);g.fill();g.strokeStyle=th.col;g.lineWidth=3;g.stroke();
  g.textAlign='center';g.fillStyle='#bcd8ff';g.font='600 16px Fredoka';g.fillText(secret?`SECRET REALM · PART ${sec+1} OF 5`:`REALM ${lvlIdx+1} OF 5`,W/2,y-30);
- g.fillStyle=th.col;g.font='700 20px "Cinzel Decorative"';g.fillText('Realm of the',W/2,y-2);
+ g.fontKerning='none';g.fillStyle=th.col;g.font='700 20px "Cinzel Decorative"';g.fillText('Realm of the',W/2,y-2);
  g.fillStyle='#fff';g.font='900 34px "Cinzel Decorative"';g.fillText(`${th.el} Guardian`,W/2,y+36);
  g.restore();}
-function drawDead(){const g=ctx;const a=Math.min(1,(80-deadT)/16,deadT/12);g.fillStyle=`rgba(5,10,40,${a*.6})`;g.fillRect(0,0,W,H);g.globalAlpha=a;g.fillStyle='#fff';g.textAlign='center';g.font='900 46px "Cinzel Decorative"';g.fillText('Brrr!',W/2,H/2-10);g.font='600 22px Fredoka';g.fillText('Warm up and try again!',W/2,H/2+30);g.globalAlpha=1;}
+function drawDead(){const g=ctx;const a=Math.min(1,(80-deadT)/16,deadT/12);g.fillStyle=`rgba(5,10,40,${a*.6})`;g.fillRect(0,0,W,H);g.globalAlpha=a;g.fillStyle='#fff';g.textAlign='center';g.fontKerning='none';g.font='900 46px "Cinzel Decorative"';g.fillText('Brrr!',W/2,H/2-10);g.fontKerning='auto';g.font='600 22px Fredoka';g.fillText('Warm up and try again!',W/2,H/2+30);g.globalAlpha=1;}
 
 function render(){
  if(!th){th=THEMES[0];if(!SPR[0])prerender(0);}

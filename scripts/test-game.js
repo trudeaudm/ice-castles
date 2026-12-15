@@ -322,6 +322,18 @@ process.env.GAME_VENUES = 'nh';
     // the site's convention: guests are addressed as "vous"
     assert.ok(!/\b(tu|ton|ta|tes|toi)\b/i.test(table.replace(/[A-Za-z ]+':/g, '')), 'French uses vous, not tu');
   }
+  // the heading font kerns "oo" and "he" into an overlap; every element that uses it must switch kerning off
+  {
+    const rule = (code.match(/\n([^\n{]+)\{font-kerning:none;[^}]*\}/) || [])[1] || '';
+    assert.ok(rule, 'heading kerning rule present');
+    const sels = [...code.matchAll(/\n([#.][^{\n]+)\{font-family:'Cinzel Decorative'/g)].map((m) => m[1].trim());
+    assert.ok(sels.length >= 8, 'found the heading styles');
+    for (const sel of sels) assert.ok(rule.split(',').map((x) => x.trim()).includes(sel), `kerning off for ${sel}`);
+    assert.ok(rule.includes('[style*="Cinzel"]'), 'kerning off for inline heading styles');
+    for (const m of code.matchAll(/g\.font='\d+ \d+px "Cinzel Decorative"'/g)) {
+      assert.ok(/fontKerning='none'/.test(code.slice(Math.max(0, m.index - 200), m.index)), 'kerning off for canvas headings');
+    }
+  }
   assert.ok(/'use strict';\n\(\(\)=>\{/.test(code) && /\}\)\(\);\n<\/script>/.test(code), 'script is wrapped');
 
   await new Promise((resolve) => server.close(resolve));
