@@ -3823,17 +3823,33 @@ button.realmPip:focus-visible {
   gap: 8px;
   flex: none;
 }
+/* Map chip: a folded-map icon plus the word, so it reads as a map to
+   guests who can't read yet and to those who can. Same 112px footprint as
+   the journey ring above it in both languages. */
 .mapChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-height: 40px;
   width: 112px;
-  padding: 0;
-  border-radius: 0;
-  border: 0;
-  color: var(--ink-text);
-  background: transparent;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 3px solid var(--badge-ink);
+  color: var(--badge-ink);
+  background: var(--badge-in);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
-.mapChip img { width: 100%; height: 40px; object-fit: contain; display: block; }
+.mapChip img { width: 35px; height: 26px; flex: none; display: block; }
 .mapChip img { transition: transform 220ms var(--ease-spring); }
+/* "Carte" is two letters longer than "Map". */
+html[lang="fr"] .mapChip { font-size: 15px; letter-spacing: 0.03em; }
 .guideFab {
   display: none;
   position: absolute;
