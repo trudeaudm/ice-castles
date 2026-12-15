@@ -6027,3 +6027,57 @@ body.is-gaming { overflow: hidden; }
 .jScan__icon { width: 44px; height: 44px; }
 .jScan__title { margin: 0; font-family: var(--display); font-weight: 600; font-size: 22px; color: #3a2804; }
 .jScan__body { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; color: #5a4520; }
+
+/* Throne page as the hub: one screen, ring above, buttons below, panels open under them. */
+.realmSky__castle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 62%;
+  opacity: .62;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.35) 0%, #000 45%, #000 100%);
+  mask-image: linear-gradient(180deg, rgba(0,0,0,.35) 0%, #000 45%, #000 100%);
+}
+.shrine--hub #throneHero { margin: 0; }
+.shrine--hub .jHub__title { font-size: 25px; }
+.shrine--hub .jRing { margin-top: 10px; --size: min(300px, 76vw); }
+.shrine--hub .jHub__count { margin-top: 16px; }
+.shrine.shrine--gated > #throneHero { margin-block: auto; }
+.jRing .journeyHead__pal.is-picked .journeyHead__face {
+  border-color: #fff;
+  box-shadow: 0 0 0 4px var(--pal), 0 0 0 10px color-mix(in srgb, var(--pal) 30%, transparent), 0 0 26px var(--pal);
+}
+.jRing .journeyHead__pal.is-picked .journeyHead__face img { filter: none; opacity: 1; }
+.shrineGate--hub { gap: 4px; min-height: 0; margin: 14px 0 6px; }
+.shrineGate--hub .shrineIcon { width: 82px; }
+.shrineGate--hub .shrineIcon__gem,
+.shrineGate--hub .shrineIcon__gem img,
+.shrineGate--hub .shrineIcon__gem .realmBtn { width: 62px; height: 62px; }
+.shrineGate--hub .shrineIcon__orbit { width: 76px; height: 76px; top: -7px; }
+.shrineGate--hub .shrineIcon__label { font-size: 12px; }
+.hubGem__face { border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #123056; object-fit: cover; }
+.hubHint { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; color: #1a4060; text-align: center; }
+.shrinePanel .jNext { margin: 0; padding: 0; background: none; box-shadow: none; }
+.shrinePanel .jNext.is-awake .jNext__kicker { color: #2f7d3a; }
+.shrinePanel .jNext:not(.is-awake) .jNext__face { filter: grayscale(.55); }
+.shrinePanel .jTile--wide { box-shadow: none; padding: 4px 0; background: none; }
+.shrinePanel .jScan { margin: 12px 0 0; }
+.shrinePanel .gameReward { margin: 0; }
+/* The compass shortcut to this page is not needed on this page. */
+body[data-realm="throne"]:not(.guide-open) .progressRing { display: none; }
+
+/* Map: the three round map buttons sit in a row at the bottom right; Quest moves to the top right. */
+.guide .mapTools {
+  top: auto;
+  bottom: calc(16px + var(--safe-b));
+  right: 14px;
+  grid-auto-flow: column;
+}
+.guideFab {
+  bottom: auto;
+  top: calc(var(--safe-t) + 12px);
+}
+body.sheet-open .guideFab { visibility: hidden; }
+body .shrine .shrinePanel .staffCard h3 { color: #fff; text-transform: none; letter-spacing: 0; font-size: 28px; line-height: 1.1; }
