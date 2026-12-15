@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Air</title>
+  <desc>A curling gust of wind: the Guardian of Air.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1fbff"/>
+      <stop offset="0.45" stop-color="#8fcdea"/>
+      <stop offset="1" stop-color="#d2f0fc"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#e3f6ff"/>
+      <stop offset="0.55" stop-color="#8fcdf0"/>
+      <stop offset="1" stop-color="#5aa6dc"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dff3ff"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e3f6ff"/>
+    </linearGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="71"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="106" fill="url(#metal)" stroke="#5f9fc4" stroke-width="3"/>
+  <circle cx="128" cy="128" r="92" fill="url(#ring)" stroke="#2c6ea8" stroke-width="7"/>
+  <path d="M50 112 A80 80 0 0 1 190 62" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="128" r="74" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+  <g clip-path="url(#in)"><ellipse cx="128" cy="202" rx="74" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
+<path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#2c6ea8" stroke-width="5" stroke-linejoin="round" transform="rotate(0 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(0 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#2c6ea8" stroke-width="5" stroke-linejoin="round" transform="rotate(90 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(90 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#2c6ea8" stroke-width="5" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(180 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#2c6ea8" stroke-width="5" stroke-linejoin="round" transform="rotate(270 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(270 128 128)"/>
+  <g transform="translate(128 128) scale(0.88) translate(-128 -128)">
+  <path d="M64 112 H150 Q176 112 176 90 Q176 70 156 70 Q140 70 138 86" fill="none" stroke="#123056" stroke-width="22" stroke-linecap="round"/>
+  <path d="M64 112 H150 Q176 112 176 90 Q176 70 156 70 Q140 70 138 86" fill="none" stroke="#7fc4f0" stroke-width="10" stroke-linecap="round"/>
+  <path d="M76 146 H170 Q194 146 194 168 Q194 188 174 188 Q158 188 156 172" fill="none" stroke="#123056" stroke-width="22" stroke-linecap="round"/>
+  <path d="M76 146 H170 Q194 146 194 168 Q194 188 174 188 Q158 188 156 172" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+  <path d="M60 180 H120" fill="none" stroke="#123056" stroke-width="18" stroke-linecap="round"/>
+  <path d="M60 180 H120" fill="none" stroke="#bfe6fb" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

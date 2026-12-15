@@ -108,6 +108,27 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   await claimStation({ ...monument, published: 1 });
   assert.strictEqual(await stationOn('builders'), monument.id);
 
+  /* ------------------------- art for the plain park pins ------------------------- */
+
+  const { ensurePinArt } = require('../server/standardPins');
+  const horse = await add('Horse Station', { category: 'ride' });
+  const yeti = await add('Yeti Bend', { marker: 'park' });
+  const spot = await add('Sunset Overlook', { category: 'photo-op' });
+  const plain = await add('Quiet Corner');
+  const chosen = await add('Dragon Roost', { category: 'lantern', marker: 'food' });
+  await ensurePinArt(adventure.id);
+  const markerOf = async (id) => (await db.get('SELECT marker FROM pois WHERE id = ?', [id])).marker;
+  assert.strictEqual(await markerOf(horse), 'sleigh', 'a pin gets art by its name');
+  assert.strictEqual(await markerOf(yeti), 'yeti', 'the plain park pin counts as none chosen');
+  assert.strictEqual(await markerOf(spot), 'photo', 'or by its kind, where the name says nothing');
+  assert.ok(!(await markerOf(plain)), 'a pin nothing fits keeps the park pin');
+  assert.strictEqual(await markerOf(chosen), 'food', 'art someone chose is left alone');
+  assert.strictEqual(await markerOf(castle), 'castle', 'The Ice Castle, no longer a station pin, gets its castle');
+  assert.ok(!(await markerOf(threshold.id)) || (await markerOf(threshold.id)) === 'park', 'a quest station pin is left to its station art');
+  await db.run('UPDATE pois SET marker = ? WHERE id = ?', ['park', horse]);
+  await ensurePinArt(adventure.id);
+  assert.strictEqual(await markerOf(horse), 'park', 'the park pin, chosen again, stays');
+
   console.log('standard pin checks passed');
   process.exit(0);
 })().catch((err) => {

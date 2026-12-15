@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Fire</title>
+  <desc>A bright flame: the Guardian of Fire.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1fbff"/>
+      <stop offset="0.45" stop-color="#8fcdea"/>
+      <stop offset="1" stop-color="#d2f0fc"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffc65a"/>
+      <stop offset="0.55" stop-color="#f2702b"/>
+      <stop offset="1" stop-color="#d43a2a"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#ffe2b8"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffc65a"/>
+    </linearGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="71"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="106" fill="url(#metal)" stroke="#5f9fc4" stroke-width="3"/>
+  <circle cx="128" cy="128" r="92" fill="url(#ring)" stroke="#8f2416" stroke-width="7"/>
+  <path d="M50 112 A80 80 0 0 1 190 62" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="128" r="74" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+  <g clip-path="url(#in)"><ellipse cx="128" cy="202" rx="74" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
+<path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(0 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(0 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(90 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(90 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(180 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(270 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(270 128 128)"/>
+  <g transform="translate(128 128) scale(0.88) translate(-128 -128)">
+  <path d="M128 52 Q176 96 164 146 Q158 188 128 192 Q94 190 90 150 Q86 120 112 98 Q112 122 126 124 Q110 86 128 52 Z" fill="#ff7a2f" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M130 108 Q154 136 142 166 Q134 180 122 172 Q110 160 122 142 Q124 156 132 154 Q124 132 130 108 Z" fill="#ffd95a"/>
+  <path d="M130 150 Q138 162 131 172 Q124 172 124 164 Q124 156 130 150 Z" fill="#fff6d0"/>
+  </g>
+</svg>

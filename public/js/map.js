@@ -394,14 +394,14 @@ const ParkMap = (() => {
   }
 
   const STATION_PIN = {
-    threshold: '/assets/art/icon-threshold.svg?v=1',
-    monument: '/assets/art/icon-builders.svg?v=1',
-    heart: '/assets/art/icon-throne.svg?v=1',
+    threshold: '/assets/art/icon-threshold.svg?v=2',
+    monument: '/assets/art/icon-builders.svg?v=2',
+    heart: '/assets/art/icon-throne.svg?v=2',
   };
 
-  // Park facilities: their own pin art, chosen as the pin's marker.
-  const AMENITY_PIN = Object.fromEntries(['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit']
-    .map((id) => [id, `/assets/art/icon-${id}.svg?v=1`]));
+  // Facilities, sights and rides: their own pin art, chosen as the pin's marker.
+  const AMENITY_PIN = Object.fromEntries(['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info', 'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide']
+    .map((id) => [id, `/assets/art/icon-${id}.svg?v=2`]));
 
   const hashOf = (text) => {
     let h = 2166136261;
@@ -422,8 +422,9 @@ const ParkMap = (() => {
     const stationArt = STATION_PIN[mark] || AMENITY_PIN[poi.marker];
     if (shown || stationArt) el.classList.add('is-realm');
     const art = shown
-      ? `/assets/art/realm-${shown}-on.png`
-      : stationArt || '/assets/art/pin-park.png';
+      ? `/assets/art/icon-realm-${shown}.svg?v=2`
+      : stationArt || '/assets/art/pin-park.svg?v=2';
+    if (shown) el.classList.add('is-seal');
     el.innerHTML = `
       <span class="pin__halo"></span>
       <span class="pin__shadow"></span>
@@ -435,7 +436,9 @@ const ParkMap = (() => {
     // Every pin bobs, each to its own beat, so they catch the eye without moving as one.
     el.style.setProperty('--bob-delay', `${-((hashOf(poi.id) % 2400) / 1000).toFixed(2)}s`);
     const size = (shown || stationArt) ? 44 : 36;
-    return L.divIcon({ html: el.outerHTML, className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+    // A medallion sits on its spot; the plain park pin points at it with its tip.
+    const anchor = (shown || stationArt) ? [size / 2, size / 2] : [size / 2, size - 3];
+    return L.divIcon({ html: el.outerHTML, className: '', iconSize: [size, size], iconAnchor: anchor });
   }
 
   /**

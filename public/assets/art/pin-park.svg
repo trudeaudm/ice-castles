@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Park pin</title>
+  <desc>A frosted map pin with a snowflake.</desc>
+  <defs>
+    <linearGradient id="body" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#7fd4ff"/><stop offset="0.55" stop-color="#2f8fe0"/><stop offset="1" stop-color="#3f5fd0"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d4f2fb"/></linearGradient>
+  </defs>
+  <path d="M128 250 Q44 150 44 100 Q44 14 128 14 Q212 14 212 100 Q212 150 128 250 Z" fill="#f1fbff" stroke="#5f9fc4" stroke-width="3"/>
+  <path d="M128 232 Q58 146 58 100 Q58 28 128 28 Q198 28 198 100 Q198 146 128 232 Z" fill="url(#body)" stroke="#143b87" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M76 92 Q82 50 124 42" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.6"/>
+  <circle cx="128" cy="100" r="52" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+  <g stroke="#123056" stroke-width="8" stroke-linecap="round" fill="none">
+    <path d="M128 62 V138 M95 81 L161 119 M95 119 L161 81"/>
+    <path d="M116 70 L128 80 L140 70 M116 130 L128 120 L140 130 M97 97 L108 88 L99 76 M159 103 L148 112 L157 124 M97 103 L108 112 L99 124 M159 97 L148 88 L157 76" stroke-width="6"/>
+  </g>
+  <circle cx="128" cy="100" r="7" fill="#7fd4ff" stroke="#123056" stroke-width="5"/>
+</svg>
