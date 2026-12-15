@@ -18,7 +18,8 @@ const EVENT_TYPES = [
   'realm_complete',
   'builders_visited',
   'builder_quiz_completed',
-  'builder_game_completed',
+  'builder_game_completed', // older plays only: the game left the Monument in Dec 2026
+  'game_realm',
   'game_score',
   'heart_scan',
   'names_captured',
@@ -271,19 +272,6 @@ async function markBuilderQuiz(session) {
   };
 }
 
-/** The Monument's other way through: free the first guardian in the game. */
-async function markBuilderGame(session) {
-  if (session.builder_game_at) return { row: session, already: true };
-  await db.run(
-    'UPDATE quest_sessions SET builder_game_at = ? WHERE id = ?',
-    [now(), session.id]
-  );
-  return {
-    row: await db.get('SELECT * FROM quest_sessions WHERE id = ?', [session.id]),
-    already: false,
-  };
-}
-
 async function markHeartScan(session) {
   const ts = session.heart_scanned_at || now();
   if (!session.heart_scanned_at) {
@@ -360,7 +348,6 @@ module.exports = {
   completeRealm,
   markBuildersVisited,
   markBuilderQuiz,
-  markBuilderGame,
   markHeartScan,
   finishQuest,
   sendToKeep,

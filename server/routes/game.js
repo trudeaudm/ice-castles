@@ -71,18 +71,17 @@ async function context(req, res) {
 router.get('/state', wrap(async (req, res) => {
   const ctx = await context(req, res);
   if (!ctx) return;
-  const [player, unlocked, pack] = await Promise.all([
+  const [player, unlocked] = await Promise.all([
     game.ensurePlayer(ctx.guest.id),
     game.isUnlocked(ctx.guest.id, ctx.adventure),
-    quest.sessionWithRealms(ctx.guest.id, ctx.adventure.id),
   ]);
   res.json({
     venue: ctx.adventure.venue_code || 'nh',
     name: player.name,
+    // Winter Keeper: the extended realms, the timed quest, the leaderboards and the secret realm
     unlocked,
     // realms open to this guest, in game order: spirit, water, earth, air, fire
     realms: await game.openRealms(ctx.guest.id, ctx.adventure, unlocked),
-    monumentDone: Boolean(pack.row?.builder_game_at),
   });
 }));
 
@@ -94,35 +93,31 @@ router.post('/name', limit(20, 'name'), wrap(async (req, res) => {
 }));
 
 /**
- * A realm was freed. With a live quest, freeing any realm that is open to this
- * guest marks the Builder's Monument as played. Realm times are not scores.
+ * A realm was freed. Nothing in the quest depends on it; the time is logged so the
+ * medal times can be tuned. Extended realms belong to Winter Keepers.
  */
 router.post('/realm', limit(30, 'realm'), wrap(async (req, res) => {
   const ctx = await context(req, res);
   if (!ctx) return;
   const realm = Number(req.body?.realm);
   const ms = Number(req.body?.ms);
+  const extended = req.body?.extended === true;
   if (!Number.isInteger(realm) || realm < 0 || realm > 4) return res.status(400).json({ error: 'bad_realm' });
   if (!Number.isInteger(ms) || ms < game.MIN_PART_MS) return res.status(400).json({ error: 'bad_time' });
 
-  let counted = false;
-  let already = false;
   const unlocked = await game.isUnlocked(ctx.guest.id, ctx.adventure);
   const open = await game.openRealms(ctx.guest.id, ctx.adventure, unlocked);
-  if (open[realm]) {
-    const pack = await quest.requireLiveSession(ctx.guest.id, ctx.adventure.id);
-    if (!pack.error) {
-      const marked = await quest.markBuilderGame(pack.row);
-      counted = true;
-      already = marked.already;
-      if (!marked.already) {
-        await quest.track(marked.row, 'builder_game_completed', { station: 'builders', payload: { ms, realm: game.GAME_REALMS[realm] } }, req);
-        await quest.track(marked.row, 'challenge_complete', { station: 'builders', payload: { type: 'game' } }, req);
-      }
-    }
+  const logged = Boolean(open[realm]) && (!extended || unlocked);
+  if (logged) {
+    await quest.track(null, 'game_realm', {
+      guestId: ctx.guest.id,
+      adventureId: ctx.adventure.id,
+      payload: { realm: game.GAME_REALMS[realm], ms, extended },
+    }, req);
   }
-  res.json({ ok: true, counted, alreadyCompleted: already });
+  res.json({ ok: true, logged });
 }));
+
 
 /** Start Quest: the server notes the time so a finish can be checked against it. */
 router.post('/run', limit(20, 'run'), wrap(async (req, res) => {
