@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Ice slide</title>
+  <desc>A slide of ice.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1fbff"/>
+      <stop offset="0.45" stop-color="#8fcdea"/>
+      <stop offset="1" stop-color="#d2f0fc"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#7fe6b5"/>
+      <stop offset="0.55" stop-color="#22a878"/>
+      <stop offset="1" stop-color="#157a6a"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4f2fb"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#7fe6b5"/>
+    </linearGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="79"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#metal)" stroke="#5f9fc4" stroke-width="3"/>
+  <circle cx="128" cy="128" r="104" fill="url(#ring)" stroke="#0d5347" stroke-width="7"/>
+  <path d="M38 112 A92 92 0 0 1 202 62" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="128" r="82" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+  <g clip-path="url(#in)"><ellipse cx="128" cy="210" rx="82" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
+
+  <g transform="translate(128 128) scale(0.86) translate(-128 -128)">
+  <path d="M84 66 V190 M112 66 V104" stroke="#123056" stroke-width="9" stroke-linecap="round"/>
+  <path d="M84 84 H112 M84 110 H100 M84 136 H96 M84 162 H96" stroke="#123056" stroke-width="7" stroke-linecap="round"/>
+  <path d="M106 70 H122 Q150 72 158 110 Q164 148 186 160 H204 V184 H180 Q144 176 136 124 Q132 96 106 96 Z" fill="#7ec4ee" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M122 80 Q142 86 148 112" fill="none" stroke="#e9f8ff" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

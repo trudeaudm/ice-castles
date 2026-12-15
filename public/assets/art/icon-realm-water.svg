@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Water</title>
+  <desc>A cresting wave: the Guardian of Water.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1fbff"/>
+      <stop offset="0.45" stop-color="#8fcdea"/>
+      <stop offset="1" stop-color="#d2f0fc"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#7fd4ff"/>
+      <stop offset="0.55" stop-color="#1f8fe0"/>
+      <stop offset="1" stop-color="#1c5fc4"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4fcff"/>
+      <stop offset="1" stop-color="#bfe9ff"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#7fd4ff"/>
+    </linearGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="71"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="106" fill="url(#metal)" stroke="#5f9fc4" stroke-width="3"/>
+  <circle cx="128" cy="128" r="92" fill="url(#ring)" stroke="#0f3f8f" stroke-width="7"/>
+  <path d="M50 112 A80 80 0 0 1 190 62" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="128" r="74" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+  <g clip-path="url(#in)"><ellipse cx="128" cy="202" rx="74" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
+<path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(0 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(0 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(90 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(90 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(180 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(270 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(270 128 128)"/>
+  <g transform="translate(128 128) scale(0.88) translate(-128 -128)">
+  <path d="M62 150 Q62 92 118 84 Q160 80 178 108 Q150 100 138 118 Q130 134 150 142 Q172 148 194 138 Q186 186 128 190 Q76 188 62 150 Z" fill="#2f9be8" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M82 152 Q88 116 124 104" fill="none" stroke="#bfe9ff" stroke-width="8" stroke-linecap="round"/>
+  <path d="M118 84 Q160 80 178 108 Q150 100 138 118" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="186" cy="84" r="7" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="166" cy="66" r="5" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Dragon roost</title>
+  <desc>A dragon’s head breathing fire.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1fbff"/>
+      <stop offset="0.45" stop-color="#8fcdea"/>
+      <stop offset="1" stop-color="#d2f0fc"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.55" stop-color="#f29a3a"/>
+      <stop offset="1" stop-color="#d9612f"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4f2fb"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffd27a"/>
+    </linearGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="79"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#metal)" stroke="#5f9fc4" stroke-width="3"/>
+  <circle cx="128" cy="128" r="104" fill="url(#ring)" stroke="#8a3d16" stroke-width="7"/>
+  <path d="M38 112 A92 92 0 0 1 202 62" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="128" r="82" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+  <g clip-path="url(#in)"><ellipse cx="128" cy="210" rx="82" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
+
+  <g transform="translate(128 128) scale(0.86) translate(-128 -128)">
+  <path d="M96 78 L84 50 L112 68 M130 70 L130 44 L148 68" fill="#ffe08a" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M74 150 Q62 96 110 74 Q150 60 176 92 L198 110 Q206 124 192 132 L162 138 Q176 150 168 166 Q120 190 92 172 Z" fill="#3fbf7a" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M162 138 L196 132 L176 146 Z" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="140" cy="100" r="11" fill="#ffe08a" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="141" cy="100" rx="3" ry="8" fill="#123056"/>
+  <circle cx="186" cy="114" r="4" fill="#123056"/>
+  <path d="M84 134 L70 126 M88 154 L72 152" stroke="#123056" stroke-width="6" stroke-linecap="round"/>
+  <path d="M96 172 Q110 150 130 150" fill="none" stroke="#1f8f5a" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

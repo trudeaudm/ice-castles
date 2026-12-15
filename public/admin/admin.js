@@ -5,17 +5,20 @@ const el = (id) => document.getElementById(id);
 
 const CATEGORIES = ['landmark', 'sculpture', 'lantern', 'photo-op', 'ride', 'amenity'];
 const REALM_MARKERS = ['water', 'earth', 'fire', 'air', 'spirit'];
-const AMENITY_MARKERS = ['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit'];
+const AMENITY_MARKERS = ['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info', 'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide'];
 const MARKER_LABELS = {
   park: 'Park pin', water: 'Water', earth: 'Earth', fire: 'Fire', air: 'Air', spirit: 'Spirit',
   tickets: 'Entrance & tickets', restrooms: 'Restrooms', food: 'Food', bar: 'Bar', gift: 'Gift shop',
   warming: 'Warming hut', firstaid: 'First aid', exit: 'Exit',
+  parking: 'Parking', info: 'Information', castle: 'Ice castle', photo: 'Photo spot', lantern: 'Lanterns',
+  aviary: 'Bird aviary', butterfly: 'Butterflies', deer: 'Deer', dragon: 'Dragon', yeti: 'Yeti', fairy: 'Fairy village',
+  tundra: 'Polar bear', sleigh: 'Sleigh rides', tubing: 'Tubing hill', slide: 'Ice slide',
 };
 /** Quest stations show their own pin to guests, whatever marker is chosen. */
 const STATION_ART = {
-  threshold: '/assets/art/icon-threshold.svg?v=1',
-  monument: '/assets/art/icon-builders.svg?v=1',
-  heart: '/assets/art/icon-throne.svg?v=1',
+  threshold: '/assets/art/icon-threshold.svg?v=2',
+  monument: '/assets/art/icon-builders.svg?v=2',
+  heart: '/assets/art/icon-throne.svg?v=2',
 };
 const CATEGORY_LABELS = {
   landmark: 'Landmark', sculpture: 'Ice sculpture', lantern: 'Lantern display',
@@ -341,10 +344,10 @@ function initMap() {
 }
 
 function markerSrc(id) {
-  if (REALM_MARKERS.includes(id)) return `/assets/art/realm-${id}-on.png`;
-  if (AMENITY_MARKERS.includes(id)) return `/assets/art/icon-${id}.svg?v=1`;
-  if (String(id).startsWith('station:')) return STATION_ART[id.slice(8)] || '/assets/art/pin-park.png';
-  return '/assets/art/pin-park.png';
+  if (REALM_MARKERS.includes(id)) return `/assets/art/icon-realm-${id}.svg?v=2`;
+  if (AMENITY_MARKERS.includes(id)) return `/assets/art/icon-${id}.svg?v=2`;
+  if (String(id).startsWith('station:')) return STATION_ART[id.slice(8)] || '/assets/art/pin-park.svg?v=2';
+  return '/assets/art/pin-park.svg?v=2';
 }
 
 /** The pin guests see: a quest station's own pin, a saved choice, otherwise the linked Guardian’s seal. */
@@ -375,7 +378,8 @@ function markerIcon(poi) {
   node.querySelector('.apin__art').src = markerSrc(kind);
   node.querySelector('.apin__name').textContent = poi.name;
   const size = realm ? 44 : 36;
-  return L.divIcon({ html: node.outerHTML, className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+  // The plain park pin points at its spot with its tip, as it does for guests.
+  return L.divIcon({ html: node.outerHTML, className: '', iconSize: [size, size], iconAnchor: realm ? [size / 2, size / 2] : [size / 2, size - 3] });
 }
 
 function renderMarkers() {

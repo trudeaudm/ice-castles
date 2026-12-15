@@ -119,9 +119,9 @@ function realmPad(realm) {
   return `${ART}/pad-${realm}.png`;
 }
 const STATION_ICON = {
-  threshold: `${ART}/icon-threshold.svg?v=1`,
-  monument: `${ART}/icon-builders.svg?v=1`,
-  heart: `${ART}/icon-throne.svg?v=1`,
+  threshold: `${ART}/icon-threshold.svg?v=2`,
+  monument: `${ART}/icon-builders.svg?v=2`,
+  heart: `${ART}/icon-throne.svg?v=2`,
 };
 
 function stationArt(station) {

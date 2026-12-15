@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Lanterns</title>
+  <desc>A glowing lantern.</desc>
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1fbff"/>
+      <stop offset="0.45" stop-color="#8fcdea"/>
+      <stop offset="1" stop-color="#d2f0fc"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.55" stop-color="#f29a3a"/>
+      <stop offset="1" stop-color="#d9612f"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4f2fb"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffd27a"/>
+    </linearGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="79"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#metal)" stroke="#5f9fc4" stroke-width="3"/>
+  <circle cx="128" cy="128" r="104" fill="url(#ring)" stroke="#8a3d16" stroke-width="7"/>
+  <path d="M38 112 A92 92 0 0 1 202 62" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.55"/>
+  <circle cx="128" cy="128" r="82" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
+  <g clip-path="url(#in)"><ellipse cx="128" cy="210" rx="82" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
+
+  <g transform="translate(128 128) scale(0.86) translate(-128 -128)">
+  <path d="M112 66 Q128 46 144 66" fill="none" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="104" y="66" width="48" height="14" rx="5" fill="#8a5a3c" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M96 84 H160 L170 168 H86 Z" fill="#ffd95a" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M128 84 V168 M108 84 L102 168 M148 84 L154 168" stroke="#123056" stroke-width="5" opacity="0.5"/>
+  <path d="M128 104 Q144 124 136 142 Q130 152 122 146 Q114 136 124 124 Q124 134 130 132 Q124 118 128 104 Z" fill="#ff7a2f"/>
+  <rect x="80" y="168" width="96" height="16" rx="6" fill="#8a5a3c" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+</svg>

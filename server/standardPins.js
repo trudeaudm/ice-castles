@@ -18,7 +18,61 @@ const db = require('./db');
 const { uuid, now, slugify, shortCode } = require('./helpers');
 
 /** Facility pin art, beside the park pin and the element seals. */
-const AMENITY_MARKERS = ['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit'];
+const AMENITY_MARKERS = [
+  'tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info',
+  // Sights and rides.
+  'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide',
+];
+
+/**
+ * Pins still wearing the plain park pin get art of their own, by what they are
+ * called, or failing that by their kind. Each pin is looked at once, so the
+ * plain pin, chosen again afterwards, stays.
+ */
+const ART_BY_NAME = [
+  [/castle|ch[aâ]teau/i, 'castle'],
+  [/aviary|bird|voli[eè]re|oiseau/i, 'aviary'],
+  [/butterfl|papillon/i, 'butterfly'],
+  [/deer|reindeer|cerf|renne/i, 'deer'],
+  [/dragon/i, 'dragon'],
+  [/yeti|y[ée]ti/i, 'yeti'],
+  [/fairy|f[ée]e/i, 'fairy'],
+  [/tundra|toundra|polar|bear|ours/i, 'tundra'],
+  [/horse|sleigh|cheva|tra[iî]neau|carriole/i, 'sleigh'],
+  [/tubing|tube|glissade sur/i, 'tubing'],
+  [/slide|glissade|toboggan/i, 'slide'],
+  [/photo|selfie/i, 'photo'],
+  [/parking|stationnement/i, 'parking'],
+  [/info|guest services|service/i, 'info'],
+  [/lantern|lanterne/i, 'lantern'],
+];
+const ART_BY_CATEGORY = { 'photo-op': 'photo', lantern: 'lantern', ride: 'slide' };
+
+async function ensurePinArt(adventureId) {
+  const pois = await db.all(
+    `SELECT id, name, category, marker FROM pois WHERE adventure_id = ? AND (marker IS NULL OR marker = '' OR marker = 'park')`,
+    [adventureId]
+  );
+  if (!pois.length) return 0;
+  const stations = new Set((await db.all('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND poi_id IS NOT NULL', [adventureId])).map((tp) => tp.poi_id));
+  const ts = now();
+  let changed = 0;
+  for (const poi of pois) {
+    // A quest station's pin shows its station's own art whatever its marker.
+    if (stations.has(poi.id)) continue;
+    const flag = `pin_art:${poi.id}`;
+    if (await db.get('SELECT value FROM settings WHERE "key" = ?', [flag])) continue;
+    const named = ART_BY_NAME.find(([pattern]) => pattern.test(poi.name || ''));
+    const art = named ? named[1] : ART_BY_CATEGORY[poi.category];
+    if (art) {
+      await db.run('UPDATE pois SET marker = ?, updated_at = ? WHERE id = ?', [art, ts, poi.id]);
+      changed += 1;
+    }
+    await db.run('INSERT INTO settings ("key", "value") VALUES (?, ?) ON CONFLICT ("key") DO NOTHING', [flag, art || 'park']);
+  }
+  if (changed) console.log(`Map pins: gave ${changed} pin${changed === 1 ? '' : 's'} art of their own in adventure ${adventureId}`);
+  return changed;
+}
 
 const STATION_PINS = [
   { key: 'threshold', station: 'threshold', name: 'The Threshold', category: 'landmark', marker: 'park', blurb: 'Castle Quest begins here.' },
@@ -169,7 +223,10 @@ async function ensureStandardPins(adventureId) {
 async function ensureStandardPinsAll() {
   const rows = await db.all('SELECT id FROM adventures WHERE is_active = 1');
   let total = 0;
-  for (const row of rows) total += await ensureStandardPins(row.id);
+  for (const row of rows) {
+    total += await ensureStandardPins(row.id);
+    await ensurePinArt(row.id);
+  }
   return total;
 }
 
@@ -194,5 +251,6 @@ module.exports = {
   STANDARD_PINS,
   ensureStandardPins,
   ensureStandardPinsAll,
+  ensurePinArt,
   claimStation,
 };

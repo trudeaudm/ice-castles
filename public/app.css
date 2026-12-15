@@ -418,6 +418,8 @@ body.map-moving .aurora__band { animation-play-state: paused !important; }
 }
 .pin.is-realm { width: 44px; height: 44px; }
 .pin.is-realm .pin__art { width: 40px; height: 40px; }
+/* A Guardian's seal has crystals standing out past its ring, so it is drawn a little larger. */
+.pin.is-seal .pin__art { width: 48px; height: 48px; margin: -2px; }
 
 /* Inner sliver reads as a light catch on a carved facet. */
 .pin__gem::after {
