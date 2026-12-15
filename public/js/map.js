@@ -416,18 +416,20 @@ const ParkMap = (() => {
     if (visited) el.classList.add('is-visited');
     if (isTarget) el.classList.add('is-target');
     if (isGlow) el.classList.add('is-glow');
-    if (isDimmed) el.classList.add('is-dimmed');
+    // Met and finished: the seal stays bright and wears a check badge.
+    if (isDimmed) el.classList.add('is-done');
     const shown = pinRealm(poi, realm);
     const stationArt = STATION_PIN[mark] || AMENITY_PIN[poi.marker];
     if (shown || stationArt) el.classList.add('is-realm');
     const art = shown
-      ? `/assets/art/realm-${shown}-${isDimmed ? 'off' : 'on'}.png`
+      ? `/assets/art/realm-${shown}-on.png`
       : stationArt || '/assets/art/pin-park.png';
     el.innerHTML = `
       <span class="pin__halo"></span>
       <span class="pin__shadow"></span>
       <img class="pin__art" src="${art}" alt="">
       <span class="pin__tick"><img src="/assets/art/icon-check.png" alt=""></span>
+      ${isDimmed ? '<span class="pin__done" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.6 8.4l3 3 5.8-6.4"/></svg></span>' : ''}
       <span class="pin__label"></span>`;
     el.querySelector('.pin__label').textContent = label;
     // Every pin bobs, each to its own beat, so they catch the eye without moving as one.
