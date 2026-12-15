@@ -4339,11 +4339,15 @@ button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__gu
 }
 
 @media (hover: hover) and (pointer: fine) {
-  button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):not(.langToggle):hover {
+  button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):not(.langToggle):not(.throneHero__face):not(.journeyHead__pal):hover {
     transform: translateY(-3px) scale(1.045);
     filter: brightness(1.08);
   }
   .landing__realm:hover .landing__face { animation: pfpTalk 480ms var(--ease-spring); }
+  /* Ring faces are placed by their own transform, so hover grows what is
+     inside them; moving the button itself would pull it off the orbit. */
+  button.throneHero__face:hover img,
+  .jRing .journeyHead__pal:hover .journeyHead__face img { transform: scale(1.1); }
   .mapModal__guardian:hover .mapModal__face {
     transform: scale(1.08);
     box-shadow:
@@ -5517,6 +5521,7 @@ body[data-realm="throne"] .realmSky i {
   opacity: 0.7;
 }
 button.throneHero__face { cursor: pointer; }
+.throneHero__face img { transition: transform 200ms var(--ease-spring), filter 200ms ease, opacity 200ms ease; }
 button.throneHero__face:hover img,
 button.throneHero__face:focus-visible img { opacity: 0.95; filter: grayscale(0.4) brightness(0.9); }
 .throneHero__face.is-awake {
@@ -5995,3 +6000,30 @@ body.is-gaming { overflow: hidden; }
 /* Throne reveal: the compass comes apart and rebuilds as the Throne crest. */
 .combine__stage--crest { height: auto; width: min(280px, 72vw); aspect-ratio: 1; }
 .combine__crest { display: block; width: 100%; height: 100%; }
+
+/* The Throne page as the journey hub. */
+.shrine--throne #throneHero { margin-top: 6px; }
+.shrine--throne .jNext,
+.shrine--throne .jTiles,
+.shrine--throne .gameReward { position: relative; z-index: 1; }
+.jTiles--one { grid-template-columns: minmax(0, 1fr); }
+.jTile--wide { flex-direction: row; justify-content: flex-start; gap: 14px; padding: 12px 16px; text-align: left; }
+.jTile--wide img { width: 48px; height: 48px; flex: none; }
+.jTile__text { display: grid; gap: 2px; }
+.jScan {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 16px 0 4px;
+  padding: 18px 16px;
+  border-radius: 22px;
+  text-align: center;
+  background: linear-gradient(180deg, #fffaf0, #fff1cc);
+  border: 2px solid #e2b74a;
+  box-shadow: 0 10px 26px rgba(20, 10, 48, .3);
+}
+.jScan__icon { width: 44px; height: 44px; }
+.jScan__title { margin: 0; font-family: var(--display); font-weight: 600; font-size: 22px; color: #3a2804; }
+.jScan__body { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; color: #5a4520; }

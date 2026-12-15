@@ -1469,7 +1469,9 @@ function heartRemainingRealms(heartResult) {
   if (Array.isArray(heartResult?.remaining) && heartResult.remaining.length) {
     return heartResult.remaining;
   }
-  return (Store.state.session?.realms || []).filter((r) => !r.complete).map((r) => r.realm);
+  // A Guardian with no record yet is still sleeping.
+  const realms = Store.state.session?.realms || [];
+  return REALM_ORDER.filter((r) => !realms.some((x) => x.realm === r && x.complete));
 }
 
 function heartIntroHtml(session, heartResult) {
@@ -1522,7 +1524,7 @@ function throneHeroHtml(heartResult) {
     <div class="throneHero__ring">
       <span class="throneHero__halo" aria-hidden="true"></span>
       <span class="throneHero__orbit" aria-hidden="true"></span>
-      <img class="throneHero__seal" src="${ART}/throne-crest.svg?v=1" alt="">
+      <img class="throneHero__seal" src="${Store.state.session?.winterKeeper ? `${ART}/throne-crest.svg?v=1` : `${ART}/logo-mark-animated.svg?v=1`}" alt="">
       ${faces}
     </div>
     <p class="throneHero__count">${escapeHtml(count === 5
@@ -2168,6 +2170,7 @@ function clearStationView() {
 
 function renderStation(slug) {
   bumpViewGeneration();
+  stopJourneyTalk();
   stopStoryAudio();
   stopHearth();
   stopWind();
@@ -2224,9 +2227,9 @@ function renderStation(slug) {
     dom.stationView.innerHTML = `
       <article class="shrine${heart ? ' shrine--throne' : ''}" data-realm="${escapeHtml(station.element || (heart ? 'throne' : ''))}">
         ${heart ? throneSkyHtml() : ''}
-        <p class="shrine__kicker">${escapeHtml(station.subtitle || station.type)}</p>
-        <h2 class="shrine__title">${escapeHtml(station.title)}</h2>
-        ${heart ? `<div id="throneHero">${throneHeroHtml()}</div>` : artHtml}
+        ${heart ? '' : `<p class="shrine__kicker">${escapeHtml(station.subtitle || station.type)}</p>
+        <h2 class="shrine__title">${escapeHtml(station.title)}</h2>`}
+        ${heart ? `<div id="throneHero">${throneHubTopHtml()}</div><div id="heartSlot"></div><div id="throneHubMore">${throneHubBottomHtml()}</div>` : artHtml}
         <section class="shrine__block">
           <h3>${escapeHtml(shrineMeetTitle(station))}</h3>
           ${intro}
@@ -2235,9 +2238,12 @@ function renderStation(slug) {
           <h3>${escapeHtml(shrineDiscoverTitle(station))}</h3>
           ${storyHtml(station.discoverBody)}
         </section>` : ''}
-        <div id="heartSlot"></div>
+        ${heart ? '' : '<div id="heartSlot"></div>'}
       </article>`;
-    if (station.type === 'heart') renderHeartSlot();
+    if (station.type === 'heart') {
+      renderHeartSlot();
+      startJourneyTalk();
+    }
     armSummons(dom.stationView);
     return;
   }
@@ -2345,37 +2351,29 @@ function renderHeartSlot(heartResult) {
   const slot = el('heartSlot');
   if (!slot) return;
   const hero = el('throneHero');
-  if (hero) hero.innerHTML = throneHeroHtml(heartResult);
+  if (hero) hero.innerHTML = throneHubTopHtml(heartResult);
+  const more = el('throneHubMore');
+  if (more) more.innerHTML = throneHubBottomHtml(heartResult);
   const session = Store.state.session;
   if (!session?.live) return;
 
   if (session.winterKeeper) {
-    slot.innerHTML = `${staffScreenHtml(session)}${gameRewardHtml()}`;
+    slot.innerHTML = staffScreenHtml(session);
     return;
   }
 
   const remaining = heartRemainingRealms(heartResult);
 
-  if (remaining.length) {
-    const guardians = Store.touchByType('guardian');
-    const icons = remaining.map((r) => {
-      const slug = guardians.find((g) => g.element === r)?.slug;
-      const face = `<img src="${realmPfp(r)}" alt=""><span>${escapeHtml(realmLabel(r))}</span>`;
-      return slug
-        ? `<li><button type="button" class="remainList__go" data-realm="${escapeHtml(r)}" data-go-station="${escapeHtml(slug)}">${face}</button></li>`
-        : `<li data-realm="${escapeHtml(r)}">${face}</li>`;
-    }).join('');
-    const list = formatRealmList(remaining);
-    slot.innerHTML = `<div class="challenge throneNeed">
-      <p class="challenge__prompt">${escapeHtml(remaining.length === 1
-        ? t('Still needed: {list}. Finish that Guardian challenge, then return here to scan and confirm.', { list })
-        : t('Still needed: {list}. Finish those Guardian challenges, then return here to scan and confirm.', { list }))}</p>
-      <ul class="remainList">${icons}</ul>
-      <button class="textButton" data-open-journey type="button">${escapeHtml(t('View my journey'))}</button>
-    </div>`;
+  if (!remaining.length && inThroneHub()) {
+    slot.innerHTML = throneScanCardHtml();
     return;
   }
 
+  if (remaining.length) {
+    // The ring and the Next Guardian card show what is left.
+    slot.innerHTML = '';
+    return;
+  }
   if (!throneRevealPlayed) {
     throneRevealPlayed = true;
     openThroneReveal();
@@ -2515,7 +2513,8 @@ function openThroneScanner() {
     closePanels();
     closeGuide();
     pendingHeartMethod = method;
-    goStation('heart');
+    throneHub = false;
+    goStation(heartStationSlug());
   };
   let checking = false;
   Scanner.open(async (payload) => {
@@ -2575,6 +2574,16 @@ function openThroneReveal() {
       <button class="threshold__primary threshold__primary--earned finaleStage__btn" data-close-finale type="button">${escapeHtml(t('Continue'))}</button>
     </div>`;
   openFinaleOverlay();
+  // The sound starts with the picture, so the two stay in step.
+  const crest = dom.finaleCard.querySelector('.combine__crest');
+  let sounded = false;
+  const sound = () => {
+    if (sounded) return;
+    sounded = true;
+    try { window.ThroneSound?.play(); } catch { /* no sound */ }
+  };
+  if (crest?.complete) sound();
+  else crest?.addEventListener('load', sound, { once: true });
 }
 
 function showFinale() {
@@ -2698,7 +2707,6 @@ function closeGame() {
 function repaintAfterGame() {
   if (gameFrame) return;
   if (shrineSlug) renderStation(shrineSlug);
-  if (currentPanel === 'journey') renderJourney();
   if (currentPanel === 'passport') renderPassport();
 }
 
@@ -2713,18 +2721,39 @@ window.addEventListener('message', (event) => {
 /* journey dashboard                                                          */
 /* -------------------------------------------------------------------------- */
 
-function renderJourney() {
+/* -------------------------------------------------------------------------- */
+/* The Winter Keeper Throne page is also the guest's journey hub               */
+/* -------------------------------------------------------------------------- */
+/* The Quest button, the progress ring and "View my journey" open the Throne
+   page in hub mode. In hub mode a party with all five Guardians awake is sent
+   to scan the Throne's code; only arriving at the Throne (its code, or the
+   camera link on its sign) plays the reveal and asks for names. */
+let throneHub = false;
+
+function heartStationSlug() {
+  return Store.touchByType('heart')[0]?.slug || 'heart';
+}
+
+function inThroneHub() {
+  return throneHub || Boolean(history.state?.hub && isHeartSlug(history.state?.station));
+}
+
+function openJourney() {
+  closePanels();
+  closeGuide({ force: true });
+  throneHub = true;
+  const slug = heartStationSlug();
+  goStation(slug);
+  if (history.state?.station === slug) history.replaceState({ ...history.state, hub: true }, '', location.href);
+}
+
+/** The ring of Guardians around the compass (the crest once they are Winter Keepers). */
+function throneHubTopHtml(heartResult) {
   const session = Store.state.session;
-  const realms = session?.realms || [];
-  const awakeSet = new Set(realms.filter((r) => r.complete).map((r) => r.realm));
-  if (session?.winterKeeper) REALM_ORDER.forEach((r) => awakeSet.add(r));
+  const awakeSet = throneAwakeRealms(heartResult);
   const awakened = awakeSet.size;
   const complete = Boolean(session?.winterKeeper);
-  const guardians = Store.touchByType('guardian').map((tp) => (window.Lang ? Lang.present(tp) : tp));
   const nextRealm = complete ? null : REALM_ORDER.find((r) => !awakeSet.has(r)) || null;
-
-  // The five Guardians around the emblem: the Castle Quest compass while
-  // questing, the Throne crest once the party are Winter Keepers.
   const faces = REALM_ORDER.map((realm, i) => {
     const on = awakeSet.has(realm);
     const next = realm === nextRealm;
@@ -2737,7 +2766,35 @@ function renderJourney() {
     </button>`;
   }).join('');
   const emblem = complete ? `${ART}/throne-crest.svg?v=1` : `${ART}/logo-mark-animated.svg?v=1`;
+  const heart = Store.touchBySlug(heartStationSlug());
+  const place = heart ? (window.Lang ? Lang.present(heart) : heart).title : t('Winter Keeper Throne');
+  return `<section class="jHub${complete ? ' is-complete' : ''}">
+      <div class="jHub__sky" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p class="jHub__eyebrow">${escapeHtml(complete ? t('Quest complete') : place)}</p>
+      <h2 class="jHub__title">${escapeHtml(complete ? t('Winter Keeper') : t('Wake the five Guardians'))}</h2>
+      <div class="jRing" style="--awake:${awakened}">
+        <span class="jRing__halo" aria-hidden="true"></span>
+        <span class="jRing__orbit" aria-hidden="true"></span>
+        <img class="jRing__emblem" src="${emblem}" alt="">
+        <div class="journeyHead__crew" role="group" aria-label="${escapeHtml(t('The five Guardians. Tap one for a castle fact.'))}">${faces}</div>
+      </div>
+      <p class="jHub__count">${escapeHtml(awakened === 5 ? t('All five elements awake') : t('{count} of 5 elements awake', { count: awakened }))}</p>
+      <div class="journeyHead__talk" id="journeyTalk" aria-live="polite">
+        <p class="journeyHead__bubble">
+          <span class="journeyHead__who"></span>
+          <span class="journeyHead__say"></span>
+        </p>
+      </div>
+    </section>`;
+}
 
+/** Next Guardian, the Builder's Monument, and the game. */
+function throneHubBottomHtml(heartResult) {
+  const session = Store.state.session;
+  const awakeSet = throneAwakeRealms(heartResult);
+  const complete = Boolean(session?.winterKeeper);
+  const nextRealm = complete ? null : REALM_ORDER.find((r) => !awakeSet.has(r)) || null;
+  const guardians = Store.touchByType('guardian').map((tp) => (window.Lang ? Lang.present(tp) : tp));
   let nextCard = '';
   if (nextRealm) {
     const g = guardians.find((x) => x.element === nextRealm);
@@ -2756,50 +2813,30 @@ function renderJourney() {
         <span>${escapeHtml(t('Map'))}</span></button>` : ''}
     </div>`;
   }
-
-  const stops = (Store.state.touchpoints || []).map((tp) => (window.Lang ? Lang.present(tp) : tp));
-  const tile = (tp) => {
-    if (!tp) return '';
-    let status;
-    if (tp.type === 'heart') {
-      status = complete ? t('Complete') : session?.realmsComplete ? t('Ready to scan')
-        : t('Final · {count} to wake first', { count: 5 - awakened });
-    } else {
-      status = session?.builderQuizAt ? t('Quiz done') : session?.builderGameAt ? t('Played')
-        : session?.buildersVisitedAt ? t('Visited') : t('Optional');
-    }
-    const done = tp.type === 'heart' ? complete : Boolean(session?.builderQuizAt || session?.builderGameAt || session?.buildersVisitedAt);
-    return `<button class="jTile${done ? ' is-done' : ''}" type="button" data-kind="${escapeHtml(tp.type)}" data-go-station="${escapeHtml(tp.slug)}">
-      <img src="${STATION_ICON[tp.type] || `${ART}/ui/icon-journey.svg`}" alt="">
-      <span class="jTile__name">${escapeHtml(tp.title)}</span>
-      <span class="jTile__status">${escapeHtml(status)}</span>
+  const monument = Store.touchByType('monument')[0];
+  let tile = '';
+  if (monument) {
+    const tp = window.Lang ? Lang.present(monument) : monument;
+    const status = session?.builderQuizAt ? t('Quiz done') : session?.builderGameAt ? t('Played')
+      : session?.buildersVisitedAt ? t('Visited') : t('Optional');
+    const done = Boolean(session?.builderQuizAt || session?.builderGameAt || session?.buildersVisitedAt);
+    tile = `<button class="jTile jTile--wide${done ? ' is-done' : ''}" type="button" data-kind="monument" data-go-station="${escapeHtml(tp.slug)}">
+      <img src="${STATION_ICON.monument}" alt="">
+      <span class="jTile__text"><span class="jTile__name">${escapeHtml(tp.title)}</span>
+      <span class="jTile__status">${escapeHtml(status)}</span></span>
     </button>`;
-  };
-  const monument = stops.find((tp) => tp.type === 'monument');
-  const heart = stops.find((tp) => tp.type === 'heart');
+  }
+  return `${nextCard}<div class="jTiles jTiles--one">${tile}</div>${gameRewardHtml()}`;
+}
 
-  dom.journeyBody.innerHTML = `
-    <section class="jHub${complete ? ' is-complete' : ''}">
-      <div class="jHub__sky" aria-hidden="true"><i></i><i></i><i></i></div>
-      <p class="jHub__eyebrow">${escapeHtml(complete ? t('Quest complete') : 'Castle Quest')}</p>
-      <h3 class="jHub__title">${escapeHtml(complete ? t('Winter Keeper') : t('Wake the five Guardians'))}</h3>
-      <div class="jRing" style="--awake:${awakened}">
-        <span class="jRing__halo" aria-hidden="true"></span>
-        <span class="jRing__orbit" aria-hidden="true"></span>
-        <img class="jRing__emblem" src="${emblem}" alt="">
-        <div class="journeyHead__crew" role="group" aria-label="${escapeHtml(t('The five Guardians. Tap one for a castle fact.'))}">${faces}</div>
-      </div>
-      <p class="jHub__count">${escapeHtml(awakened === 5 ? t('All five elements awake') : t('{count} of 5 elements awake', { count: awakened }))}</p>
-      <div class="journeyHead__talk" id="journeyTalk" aria-live="polite">
-        <p class="journeyHead__bubble">
-          <span class="journeyHead__who"></span>
-          <span class="journeyHead__say"></span>
-        </p>
-      </div>
-    </section>
-    ${nextCard}
-    <div class="jTiles">${tile(monument)}${tile(heart)}</div>
-    ${gameRewardHtml()}`;
+/** All five awake, opened from anywhere: the last step is at the Throne itself. */
+function throneScanCardHtml() {
+  return `<div class="jScan">
+    <img class="jScan__icon" src="${ART}/ui/icon-scan.svg" alt="">
+    <p class="jScan__title">${escapeHtml(t('All five elements are awake!'))}</p>
+    <p class="jScan__body">${escapeHtml(t('Go to the Winter Keeper Throne and scan its code to finish your quest.'))}</p>
+    <button class="threshold__primary threshold__primary--earned" type="button" data-throne-scan>${escapeHtml(t('Scan the Throne'))}</button>
+  </div>`;
 }
 
 /** From My Journey: the park map, centred on that Guardian's shrine. */
@@ -2874,8 +2911,7 @@ function openPanel(name) {
     dom[key].hidden = true;
     dom[key].inert = true;
   });
-  if (name === 'journey') { renderJourney(); showPanel(dom.journeyPanel); startJourneyTalk(); }
-  else if (name === 'passport') { renderPassport(); showPanel(dom.passportPanel); }
+  if (name === 'passport') { renderPassport(); showPanel(dom.passportPanel); }
   currentPanel = name;
   document.body.classList.add('panel-open');
   setChromeInert(true);
@@ -3572,13 +3608,19 @@ let journeyTalkPulse = 0;
 let journeyTalkHide = 0;
 let journeyFact = null;
 
+function hubRoot() {
+  return el('throneHero');
+}
+
 function journeyOpen() {
-  return Boolean(dom.journeyPanel && !dom.journeyPanel.hidden && currentPanel === 'journey');
+  const root = hubRoot();
+  return Boolean(root && root.isConnected && !dom.stationView.hidden && !currentPanel
+    && !document.body.classList.contains('guide-open') && !document.hidden);
 }
 
 function hideJourneyTalk() {
-  dom.journeyBody?.querySelectorAll('.journeyHead__pal.is-talking').forEach((n) => n.classList.remove('is-talking'));
-  dom.journeyBody?.querySelector('.journeyHead__talk')?.classList.remove('is-on');
+  hubRoot()?.querySelectorAll('.journeyHead__pal.is-talking').forEach((n) => n.classList.remove('is-talking'));
+  hubRoot()?.querySelector('.journeyHead__talk')?.classList.remove('is-on');
   journeyFact = null;
   haltWaves();
 }
@@ -3587,7 +3629,7 @@ function armJourneyWaves(realm) {
   const gen = waveGen;
   const again = async () => {
     if (gen !== waveGen || !journeyOpen()) return;
-    const btn = dom.journeyBody?.querySelector(`.journeyHead__pal.is-talking[data-realm="${realm}"]`);
+    const btn = hubRoot()?.querySelector(`.journeyHead__pal.is-talking[data-realm="${realm}"]`);
     const face = btn?.querySelector('.journeyHead__face');
     if (!btn || !face) return;
     let played = false;
@@ -3600,13 +3642,13 @@ function armJourneyWaves(realm) {
 
 function journeyTalk(realm, hold = 5200) {
   const facts = LANDING_FACTS[realm];
-  const talk = dom.journeyBody?.querySelector('.journeyHead__talk');
+  const talk = hubRoot()?.querySelector('.journeyHead__talk');
   if (!facts?.length || !talk) return;
   const fact = facts[talkCursor[realm] % facts.length];
   talkCursor[realm] += 1;
   journeyFact = fact;
-  dom.journeyBody.querySelectorAll('.journeyHead__pal.is-talking').forEach((n) => n.classList.remove('is-talking'));
-  const btn = dom.journeyBody.querySelector(`.journeyHead__pal[data-realm="${realm}"]`);
+  hubRoot().querySelectorAll('.journeyHead__pal.is-talking').forEach((n) => n.classList.remove('is-talking'));
+  const btn = hubRoot().querySelector(`.journeyHead__pal[data-realm="${realm}"]`);
   btn?.classList.add('is-talking');
   const bubble = talk.querySelector('.journeyHead__bubble');
   bubble.dataset.realm = realm;
@@ -3647,7 +3689,7 @@ function stopJourneyTalk() {
   window.clearTimeout(journeyTalkDelay);
   window.clearInterval(journeyTalkPulse);
   window.clearTimeout(journeyTalkHide);
-  if (dom.journeyBody?.querySelector('.journeyHead__pal.is-talking')) hideJourneyTalk();
+  if (hubRoot()?.querySelector('.journeyHead__pal.is-talking')) hideJourneyTalk();
 }
 
 /* Landing hero: one shared 941×1672 image-coordinate scene (photo + fx).
@@ -4665,7 +4707,7 @@ function wire() {
   document.addEventListener('focusin', onShrineKeyboardShift);
   document.addEventListener('focusout', onShrineKeyboardShift);
   window.visualViewport?.addEventListener('resize', onShrineKeyboardShift);
-  dom.progressButton.addEventListener('click', () => openPanel('journey'));
+  dom.progressButton.addEventListener('click', openJourney);
   dom.logoHome?.addEventListener('click', goStartHero);
   // Map chip toggles the park map. Quest FAB opens My Journey.
   // Welcome hero is only via the Castle Quest logo or a Threshold QR.
@@ -4679,21 +4721,10 @@ function wire() {
     // Back from a shrine: the whole park in full frame, unless the guest had zoomed in on a spot.
     setTimeout(() => ParkMap.fullFrameUnlessZoomedIn?.(), 90);
   };
-  dom.guideToggle.addEventListener('click', () => openPanel('journey'));
+  dom.guideToggle.addEventListener('click', openJourney);
   if (dom.headerMap) dom.headerMap.addEventListener('click', toggleMap);
 
   dom.landingLeadOk?.addEventListener('click', dismissLandingLead);
-  dom.journeyBody?.addEventListener('click', (event) => {
-    const pal = event.target.closest('[data-journey-talk]');
-    if (!pal) return;
-    // A tap restarts the turn-taking so the chosen Guardian gets the full say.
-    window.clearInterval(journeyTalkPulse);
-    journeyTalk(pal.dataset.realm);
-    journeyTalkPulse = window.setInterval(() => {
-      if (!journeyOpen()) return;
-      journeyTalk(REALM_ORDER[Math.floor(Math.random() * REALM_ORDER.length)]);
-    }, 8000);
-  });
   dom.thresholdStart.addEventListener('click', () => enterFromLanding({ journeyMode: true }));
   dom.landingMap?.addEventListener('click', () => enterFromLanding({ journeyMode: false }));
   dom.landingPartySize?.addEventListener('input', () => {
@@ -4785,7 +4816,7 @@ function wire() {
   dom.awardDone.addEventListener('click', () => {
     const goJourney = !dom.award.classList.contains('is-final');
     dismissAward();
-    if (goJourney) openPanel('journey');
+    if (goJourney) openJourney();
   });
   document.querySelectorAll('[data-close-panel]').forEach((button) => {
     button.addEventListener('click', closePanels);
@@ -4827,7 +4858,18 @@ function wire() {
       goStation(go.dataset.goStation);
       return;
     }
-    if (event.target.closest('[data-open-journey]')) { openPanel('journey'); return; }
+    if (event.target.closest('[data-open-journey]')) { openJourney(); return; }
+    if (event.target.closest('[data-throne-scan]')) { openThroneScanner(); return; }
+    const pal = event.target.closest('[data-journey-talk]');
+    if (pal) {
+      window.clearInterval(journeyTalkPulse);
+      journeyTalk(pal.dataset.realm);
+      journeyTalkPulse = window.setInterval(() => {
+        if (!journeyOpen()) return;
+        journeyTalk(REALM_ORDER[Math.floor(Math.random() * REALM_ORDER.length)]);
+      }, 8000);
+      return;
+    }
     const play = event.target.closest('[data-open-game]');
     if (play) { openGame(play.dataset.openGame); return; }
     if (event.target.closest('[data-show-reward]')) { showReward(); return; }
@@ -5192,7 +5234,7 @@ function applyLanguage() {
   if (dom.landingPlace) dom.landingPlace.textContent = t(park.locationName || park.name || 'Ice Castles');
   document.title = `Castle Quest — ${t(park.name || 'Ice Castles')}`;
   renderProgress();
-  const journeySay = dom.journeyBody?.querySelector('.journeyHead__talk.is-on .journeyHead__say');
+  const journeySay = hubRoot()?.querySelector('.journeyHead__talk.is-on .journeyHead__say');
   if (journeyFact && journeySay) journeySay.textContent = t(journeyFact.text);
   if (landingFact && dom.landingBubbleText && dom.landingTalk && !dom.landingTalk.hidden) {
     dom.landingBubbleText.textContent = t(landingFact.text);
@@ -5207,7 +5249,6 @@ function applyLanguage() {
   syncQuestFab();
   if (shrineSlug) renderStation(shrineSlug);
   if (document.body.classList.contains('guide-open')) renderLegend();
-  if (currentPanel === 'journey') renderJourney();
   if (currentPanel === 'passport') renderPassport();
   if (mapModalMode === 'choice') showChoiceModal();
   else if (mapModalMode === 'begin' && mapModalStation) {
