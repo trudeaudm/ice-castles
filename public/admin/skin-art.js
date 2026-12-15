@@ -910,6 +910,49 @@ const ParkSkinArt = (() => {
     return out;
   }
 
+  // Paths on the ground that a slide can stand over.
+  const UNDER_SLIDES = (style) => !['ground', 'wall', 'river', 'tubing', 'slide', 'parking', 'fence', 'arch', 'bridge'].includes(style);
+
+  /** How high a slide stands where it starts: its platform's height. */
+  const slideHigh = (total, s) => clamp(total * 0.2, 9, 30) * Math.pow(s.castleHeight, 0.6);
+
+  /**
+   * Every place a slide passes over a path that is on the ground there, where
+   * the slide still stands tall enough to walk under: the path goes through a
+   * tunnel in the bank of ice the slide rides on. Shaped like a crossing, with
+   * the slide as the one going over.
+   */
+  function slideOvers(drawing, s) {
+    const lines = (drawing.features || []).filter((f) => f.type === 'path' && Array.isArray(f.points) && f.points.length >= 2);
+    const out = [];
+    lines.filter((f) => f.style === 'slide').forEach((slide) => {
+      let total = 0;
+      for (let j = 1; j < slide.points.length; j += 1) total += Math.hypot(slide.points[j].x - slide.points[j - 1].x, slide.points[j].y - slide.points[j - 1].y);
+      if (total < 16) return;
+      const high = slideHigh(total, s);
+      lines.filter((f) => UNDER_SLIDES(f.style)).forEach((path) => {
+        let walked = 0;
+        for (let j = 1; j < slide.points.length; j += 1) {
+          const c = slide.points[j - 1];
+          const d = slide.points[j];
+          const len = Math.hypot(d.x - c.x, d.y - c.y) || 1;
+          for (let i = 1; i < path.points.length; i += 1) {
+            const hit = segCross(path.points[i - 1], path.points[i], c, d);
+            if (!hit) continue;
+            // Up on the upper level, the path goes over the slide instead.
+            if (levelAlong(path, hit.x, hit.y) >= 0.3) continue;
+            const lift = high * Math.pow(clamp(1 - (walked + len * hit.u) / total, 0, 1), 1.25);
+            if (lift < 6) continue;
+            if (out.some((q) => q.wall === path && q.path === slide && Math.hypot(q.x - hit.x, q.y - hit.y) < 6)) continue;
+            out.push({ wall: path, path: slide, x: hit.x, y: hit.y, dir: { x: (d.x - c.x) / len, y: (d.y - c.y) / len }, mode: 'over', seg: j, lift });
+          }
+          walked += len;
+        }
+      });
+    });
+    return out;
+  }
+
   /** Whether a spot on a line, at `t` along its segment ending at point `i`, is on the upper level. */
   function levelOn(points, i, t) {
     return (t < 0.5 ? points[i - 1] : points[i])?.up ? 1 : 0;
@@ -989,7 +1032,7 @@ const ParkSkinArt = (() => {
   function coverers(env, feature) {
     const { s } = env;
     const out = [];
-    (env.crossings || []).forEach((c) => {
+    [...(env.crossings || []), ...(env.slideOvers || [])].forEach((c) => {
       let other;
       let dir;
       if (c.path === feature && c.mode === 'under') {
@@ -1019,12 +1062,13 @@ const ParkSkinArt = (() => {
         const a = other.points[c.seg - 1];
         walked += Math.hypot(c.x - a.x, c.y - a.y);
         half = Math.max(other.width, 7, 6) / 2;
-        L = Math.max(clamp(total * 0.2, 9, 30) * Math.pow(s.castleHeight, 0.6) * Math.pow(clamp(1 - walked / total, 0, 1), 1.25), upperHeight(env) * 0.6);
+        // Over a path on the ground the slide stands on a bank of ice, solid but for the tunnel through it.
+        L = c.lift ? c.lift + 2 : Math.max(slideHigh(total, s) * Math.pow(clamp(1 - walked / total, 0, 1), 1.25), upperHeight(env) * 0.6);
       } else {
         half = Math.max(3, other.width * s.trailScale) / 2;
         L = Math.max(upperHeight(env) * levelAlong(other, c.x, c.y), 6);
       }
-      out.push({ x: c.x, y: c.y, dx: dir.x, dy: dir.y, half: half + 1, near: (near || half) + 1, L, h0: solid ? 0 : Math.max(0, L - 5) });
+      out.push({ x: c.x, y: c.y, dx: dir.x, dy: dir.y, half: half + 1, near: (near || half) + 1, L, h0: solid || c.lift ? 0 : Math.max(0, L - 5) });
     });
     return out;
   }
@@ -4417,7 +4461,7 @@ const ParkSkinArt = (() => {
     if (total < 16 || samples.length < 4) return;
     const n = samples.length - 1;
     const tint = env.light.index(samples[0].x, samples[0].y);
-    const high = clamp(total * 0.2, 9, 30) * Math.pow(s.castleHeight, 0.6);
+    const high = slideHigh(total, s);
     // The slide starts at the height of its platform and comes down to the snow.
     const lift = (i) => high * Math.pow(1 - i / n, 1.25);
     const rail = (i, side, up = 0) => {
@@ -4441,6 +4485,31 @@ const ParkSkinArt = (() => {
     const roofed = (i) => look.covered && i >= Math.round(n * 0.16) && i <= Math.round(n * 0.8);
     const arch = w * 0.8;
 
+    // Where a path on the ground passes under the slide, a tunnel is cut through the bank it rides
+    // on: an arched mouth in each face of the bank that can be seen.
+    const mouths = [];
+    (env.slideOvers || []).forEach((c) => {
+      if (c.path !== feature) return;
+      let at = 0;
+      for (let i = 1; i <= n; i += 1) {
+        if (Math.hypot(samples[i].x - c.x, samples[i].y - c.y) < Math.hypot(samples[at].x - c.x, samples[at].y - c.y)) at = i;
+      }
+      const p = samples[at];
+      const half = clamp((Math.max(3, c.wall.width * s.trailScale) / 2) * 1.15, 2.6, 16);
+      const tall = Math.min(lift(at) - 2, half * 2.3);
+      if (tall < 3.2) return;
+      const reach = Math.ceil(half / 5) + 1;
+      // A face looks south, or the slide runs so nearly north to south that both of its faces show.
+      [1, -1].filter((side) => p.ny * side > 0.12 || Math.abs(p.ny) <= 0.35).forEach((side) => {
+        const foot = ground(at, side);
+        const a = { x: foot.x - p.tx * half, y: foot.y - p.ty * half };
+        const b = { x: foot.x + p.tx * half, y: foot.y + p.ty * half };
+        const d = `M${P(a.x, a.y)}L${P(a.x, a.y - tall * 0.5)}Q${P(a.x, a.y - tall)} ${P(foot.x, foot.y - tall)}Q${P(b.x, b.y - tall)} ${P(b.x, b.y - tall * 0.5)}L${P(b.x, b.y)}Z`;
+        mouths.push({ from: at - reach, to: at + reach, body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(half * 0.3, 1.4, 3))}" stroke-linejoin="round" opacity="0.8"/>
+          <path d="${d}" fill="url(#skMouth${tint})" stroke="${env.iceEdge}" stroke-width="0.8" stroke-linejoin="round"/>` });
+      });
+    });
+
     const step = 3;
     for (let from = 0; from < n; from += step) {
       const to = Math.min(n, from + step);
@@ -4454,6 +4523,8 @@ const ParkSkinArt = (() => {
         ink.push(face);
         parts.push(`<path d="${face}" fill="url(#skIce${tint})" stroke="${deep}" stroke-width="0.5" stroke-linejoin="round"/>`);
       });
+      // Each length the mouth reaches draws it whole, so whichever is laid down last leaves it whole.
+      mouths.forEach((m) => { if (m.to >= from && m.from <= to) parts.push(m.body); });
       const bed = band(L, R);
       ink.push(bed);
       // Icicles under the lip, where the bank stands tall enough to hang them.
@@ -5307,6 +5378,7 @@ const ParkSkinArt = (() => {
   function paint(drawing, s, ctx, kit) {
     const env = environment(s, ctx, kit);
     env.crossings = crossings(drawing);
+    env.slideOvers = slideOvers(drawing, s);
     env.wallTops = [];
     drawing.features.forEach((f) => {
       if (f.type !== 'path' || f.style !== 'wall' || !f.points || f.points.length < 2) return;
