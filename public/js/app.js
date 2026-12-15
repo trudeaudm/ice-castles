@@ -1522,7 +1522,7 @@ function throneHeroHtml(heartResult) {
     <div class="throneHero__ring">
       <span class="throneHero__halo" aria-hidden="true"></span>
       <span class="throneHero__orbit" aria-hidden="true"></span>
-      <img class="throneHero__seal" src="${ART}/throne-crest.svg?v=1" alt="">
+      <img class="throneHero__seal" src="${Store.state.session?.winterKeeper ? `${ART}/throne-crest.svg?v=1` : `${ART}/logo-mark-animated.svg?v=1`}" alt="">
       ${faces}
     </div>
     <p class="throneHero__count">${escapeHtml(count === 5
@@ -2575,6 +2575,16 @@ function openThroneReveal() {
       <button class="threshold__primary threshold__primary--earned finaleStage__btn" data-close-finale type="button">${escapeHtml(t('Continue'))}</button>
     </div>`;
   openFinaleOverlay();
+  // The sound starts with the picture, so the two stay in step.
+  const crest = dom.finaleCard.querySelector('.combine__crest');
+  let sounded = false;
+  const sound = () => {
+    if (sounded) return;
+    sounded = true;
+    try { window.ThroneSound?.play(); } catch { /* no sound */ }
+  };
+  if (crest?.complete) sound();
+  else crest?.addEventListener('load', sound, { once: true });
 }
 
 function showFinale() {

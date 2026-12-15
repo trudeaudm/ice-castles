@@ -4339,11 +4339,15 @@ button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__gu
 }
 
 @media (hover: hover) and (pointer: fine) {
-  button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):not(.langToggle):hover {
+  button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):not(.langToggle):not(.throneHero__face):not(.journeyHead__pal):hover {
     transform: translateY(-3px) scale(1.045);
     filter: brightness(1.08);
   }
   .landing__realm:hover .landing__face { animation: pfpTalk 480ms var(--ease-spring); }
+  /* Ring faces are placed by their own transform, so hover grows what is
+     inside them; moving the button itself would pull it off the orbit. */
+  button.throneHero__face:hover img,
+  .jRing .journeyHead__pal:hover .journeyHead__face img { transform: scale(1.1); }
   .mapModal__guardian:hover .mapModal__face {
     transform: scale(1.08);
     box-shadow:
@@ -5517,6 +5521,7 @@ body[data-realm="throne"] .realmSky i {
   opacity: 0.7;
 }
 button.throneHero__face { cursor: pointer; }
+.throneHero__face img { transition: transform 200ms var(--ease-spring), filter 200ms ease, opacity 200ms ease; }
 button.throneHero__face:hover img,
 button.throneHero__face:focus-visible img { opacity: 0.95; filter: grayscale(0.4) brightness(0.9); }
 .throneHero__face.is-awake {
