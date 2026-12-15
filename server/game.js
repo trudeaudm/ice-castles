@@ -6,9 +6,11 @@
  *   Freeing the first guardian is enough; it is recorded on its own
  *   (builder_game_at) so reports can tell game from quiz. The monument stays
  *   optional either way.
- * - Realms two to five, the secret realm and the leaderboards open once the
- *   guest is a Winter Keeper (quest finished at the Throne), and stay open for
- *   that guest at that park on later days.
+ * - Each guardian a guest awakens in the park opens that guardian's realm in the
+ *   game, and it stays open for that guest at that park on later days. The first
+ *   realm (Spirit) is open to everyone so the Monument option always works.
+ * - The timed five-realm quest, the leaderboards and the secret realm open once
+ *   the guest is a Winter Keeper (quest finished at the Throne).
  * - Leaderboard names are generated here, never typed by the guest.
  * - Each park has its own boards. Scores hang off the adventure, so a new
  *   season starts with empty boards as well.
@@ -97,6 +99,28 @@ async function isUnlocked(guestId, adventure) {
     [guestId, adventure.location_id]
   );
   return Boolean(row);
+}
+
+/** The game's realms in order, by the element of the guardian who lives there. */
+const GAME_REALMS = ['spirit', 'water', 'earth', 'air', 'fire'];
+
+/**
+ * Which realms this guest may play, in game order. A realm opens when the guest
+ * has awakened its guardian at this park (any visit; quests wiped by the admin
+ * reset don't count). Spirit is always open. A Winter Keeper has all five.
+ */
+async function openRealms(guestId, adventure, unlocked) {
+  if (unlocked) return GAME_REALMS.map(() => true);
+  if (!guestId || !adventure) return GAME_REALMS.map((_, i) => i === 0);
+  const rows = await db.all(
+    `SELECT DISTINCT r.realm AS realm FROM session_realms r
+       JOIN quest_sessions s ON s.id = r.session_id
+       JOIN adventures a ON a.id = s.adventure_id
+      WHERE s.guest_id = ? AND a.location_id = ? AND s.reset_at IS NULL`,
+    [guestId, adventure.location_id]
+  );
+  const done = new Set(rows.map((row) => row.realm));
+  return GAME_REALMS.map((realm, i) => i === 0 || done.has(realm));
 }
 
 async function startRun(guestId, adventureId) {
@@ -202,6 +226,8 @@ module.exports = {
   ensurePlayer,
   rerollName,
   isUnlocked,
+  GAME_REALMS,
+  openRealms,
   startRun,
   validateScore,
   saveScore,

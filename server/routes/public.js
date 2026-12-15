@@ -17,6 +17,13 @@ const game = require('../game');
 const { liveExtrasFor } = require('../mapMotion');
 const router = express.Router();
 
+/** Winter Guardians Rescue: offered here, fully open, and which realms are open (game order). */
+async function gameFlags(guest, adventure) {
+  if (!game.enabledFor(adventure)) return { enabled: false, unlocked: false, realms: [] };
+  const unlocked = await game.isUnlocked(guest.id, adventure);
+  return { enabled: true, unlocked, realms: await game.openRealms(guest.id, adventure, unlocked) };
+}
+
 /* ------------------------------------------------------------------ *
  * Anonymous guests
  * ------------------------------------------------------------------ */
@@ -219,10 +226,7 @@ router.get('/bootstrap', async (req, res) => {
     touchpoints: await loadTouchpoints(adventure.id, pubAdv.venueCode, pack.public),
     progress: await progressFor(guest.id, adventure.id),
     // Winter Guardians Rescue: offered at this park, and open in full to this guest?
-    game: {
-      enabled: game.enabledFor(adventure),
-      unlocked: game.enabledFor(adventure) && await game.isUnlocked(guest.id, adventure),
-    },
+    game: await gameFlags(guest, adventure),
   });
 });
 

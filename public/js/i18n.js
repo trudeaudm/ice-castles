@@ -178,6 +178,7 @@ const Lang = (() => {
     'A reward for Winter Keepers: race through all five realms and climb the leaderboard.': 'Une récompense pour les Gardiens de l’hiver : traverse les cinq royaumes et grimpe au classement.',
     'Play Winter Guardians Rescue': 'Jouer à Winter Guardians Rescue',
     'Close the game': 'Fermer le jeu',
+    'Each guardian you awaken opens their realm in the game. The full quest and the leaderboards open at the Throne.': 'Chaque gardien que tu éveilles ouvre son royaume dans le jeu. La quête complète et les classements s’ouvrent au Trône.',
     'You freed a guardian! The Builder’s Monument is marked as played.': 'Tu as libéré un gardien! Le Monument des bâtisseurs est marqué comme joué.',
     'This challenge could not load. Refresh the page and try again.': 'Ce défi n’a pas pu se charger. Actualisez la page et réessayez.',
     Refresh: 'Actualiser',

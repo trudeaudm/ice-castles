@@ -2638,9 +2638,19 @@ function gameOfferHtml() {
   </div>`;
 }
 
-/** Winter Keepers get the whole game. Empty until then. */
+/**
+ * Winter Keepers get the whole game. Before that, each guardian awakened in the park opens
+ * that guardian's realm, so the card appears once the first one is earned.
+ */
 function gameRewardHtml() {
-  if (!Store.gameUnlocked()) return '';
+  if (!Store.gameUnlocked()) {
+    if (!Store.gameRealmsEarned()) return '';
+    return `<div class="gameReward">
+    <h3 class="gameReward__title">${escapeHtml(t('Winter Guardians Rescue'))}</h3>
+    <p class="gameReward__body">${escapeHtml(t('Each guardian you awaken opens their realm in the game. The full quest and the leaderboards open at the Throne.'))}</p>
+    <button class="textButton textButton--play" data-open-game type="button">${escapeHtml(t('Play the game'))}</button>
+  </div>`;
+  }
   return `<div class="gameReward">
     <h3 class="gameReward__title">${escapeHtml(t('Winter Guardians Rescue'))}</h3>
     <p class="gameReward__body">${escapeHtml(t('A reward for Winter Keepers: race through all five realms and climb the leaderboard.'))}</p>
