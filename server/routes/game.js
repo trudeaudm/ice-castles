@@ -80,6 +80,8 @@ router.get('/state', wrap(async (req, res) => {
     venue: ctx.adventure.venue_code || 'nh',
     name: player.name,
     unlocked,
+    // realms open to this guest, in game order: spirit, water, earth, air, fire
+    realms: await game.openRealms(ctx.guest.id, ctx.adventure, unlocked),
     monumentDone: Boolean(pack.row?.builder_game_at),
   });
 }));
@@ -92,8 +94,8 @@ router.post('/name', limit(20, 'name'), wrap(async (req, res) => {
 }));
 
 /**
- * A realm was freed. Only the first one matters to Castle Quest: with a live
- * quest it marks the Builder's Monument as played. Realm times are not scores.
+ * A realm was freed. With a live quest, freeing any realm that is open to this
+ * guest marks the Builder's Monument as played. Realm times are not scores.
  */
 router.post('/realm', limit(30, 'realm'), wrap(async (req, res) => {
   const ctx = await context(req, res);
@@ -105,14 +107,16 @@ router.post('/realm', limit(30, 'realm'), wrap(async (req, res) => {
 
   let counted = false;
   let already = false;
-  if (realm === 0) {
+  const unlocked = await game.isUnlocked(ctx.guest.id, ctx.adventure);
+  const open = await game.openRealms(ctx.guest.id, ctx.adventure, unlocked);
+  if (open[realm]) {
     const pack = await quest.requireLiveSession(ctx.guest.id, ctx.adventure.id);
     if (!pack.error) {
       const marked = await quest.markBuilderGame(pack.row);
       counted = true;
       already = marked.already;
       if (!marked.already) {
-        await quest.track(marked.row, 'builder_game_completed', { station: 'builders', payload: { ms } }, req);
+        await quest.track(marked.row, 'builder_game_completed', { station: 'builders', payload: { ms, realm: game.GAME_REALMS[realm] } }, req);
         await quest.track(marked.row, 'challenge_complete', { station: 'builders', payload: { type: 'game' } }, req);
       }
     }

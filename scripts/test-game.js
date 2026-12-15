@@ -79,6 +79,7 @@ process.env.GAME_VENUES = 'nh';
   assert.strictEqual(state.status, 200);
   assert.strictEqual(state.body.unlocked, false);
   assert.strictEqual(state.body.monumentDone, false);
+  assert.deepStrictEqual(state.body.realms, [true, false, false, false, false], 'only the starter realm is open');
   const NAME = new RegExp(`^(${game.NAME_FIRST.join('|')}) (${game.NAME_SECOND.join('|')}) [1-9][0-9]?$`);
   assert.match(state.body.name, NAME, 'name comes from the word lists');
   assert.strictEqual((await call(guest, 'GET', '/api/game/state?venue=nh')).body.name, state.body.name, 'name is kept');
@@ -96,7 +97,35 @@ process.env.GAME_VENUES = 'nh';
   assert.strictEqual((await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 500 })).status, 400, 'too quick to be a realm');
   assert.strictEqual((await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 9, ms: 90000 })).status, 400);
   const second = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 1, ms: 90000 });
-  assert.strictEqual(second.body.counted, false, 'only the first realm counts at the Monument');
+  assert.strictEqual(second.body.counted, false, 'a realm that is not open to the guest does not count');
+
+  /* ---------------- awakening a guardian in the park opens their realm ---------------- */
+  {
+    const walker = await newGuest();
+    const started = await quest.startSession(walker, nh.id, 'threshold', null, 2);
+    const awaken = (realm) => db.run(
+      'INSERT INTO session_realms (id, session_id, realm, station_id, completed_at) VALUES (?,?,?,?,?)',
+      [uuid(), started.row.id, realm, null, now()]
+    );
+    await awaken('water');
+    await awaken('fire');
+    const st = await call(walker, 'GET', '/api/game/state?venue=nh');
+    // game order: spirit, water, earth, air, fire
+    assert.deepStrictEqual(st.body.realms, [true, true, false, false, true]);
+    assert.strictEqual(st.body.unlocked, false, 'the timed quest and leaderboards still wait for the Throne');
+    const bootW = await call(walker, 'GET', '/api/bootstrap?venue=nh');
+    assert.deepStrictEqual(bootW.body.game.realms, [true, true, false, false, true]);
+    const earth = await call(walker, 'POST', '/api/game/realm?venue=nh', { realm: 2, ms: 90000 });
+    assert.strictEqual(earth.body.counted, false, 'Earth is still locked for this guest');
+    const fire = await call(walker, 'POST', '/api/game/realm?venue=nh', { realm: 4, ms: 90000 });
+    assert.strictEqual(fire.body.counted, true, 'freeing an opened realm counts at the Monument');
+    assert.strictEqual((await call(walker, 'POST', '/api/game/run?venue=nh')).status, 403, 'no timed quest before the Throne');
+    // It stays open on a later day, and a wiped quest takes it away again.
+    await db.run(`UPDATE quest_sessions SET operating_date = '2020-01-01' WHERE id = ?`, [started.row.id]);
+    assert.deepStrictEqual((await call(walker, 'GET', '/api/game/state?venue=nh')).body.realms, [true, true, false, false, true]);
+    await db.run('UPDATE quest_sessions SET reset_at = ? WHERE id = ?', [now(), started.row.id]);
+    assert.deepStrictEqual((await call(walker, 'GET', '/api/game/state?venue=nh')).body.realms, [true, false, false, false, false]);
+  }
 
   const freed = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 90000 });
   assert.strictEqual(freed.body.counted, true);
@@ -121,12 +150,12 @@ process.env.GAME_VENUES = 'nh';
   });
   assert.strictEqual(lockedSubmit.status, 403);
   let boot = await call(guest, 'GET', '/api/bootstrap?venue=nh');
-  assert.deepStrictEqual(boot.body.game, { enabled: true, unlocked: false });
+  assert.deepStrictEqual(boot.body.game, { enabled: true, unlocked: false, realms: [true, false, false, false, false] });
 
   await db.run('UPDATE quest_sessions SET quest_complete_at = ? WHERE id = ?', [now(), session.id]);
   assert.strictEqual((await call(guest, 'GET', '/api/game/state?venue=nh')).body.unlocked, true);
   boot = await call(guest, 'GET', '/api/bootstrap?venue=nh');
-  assert.deepStrictEqual(boot.body.game, { enabled: true, unlocked: true });
+  assert.deepStrictEqual(boot.body.game, { enabled: true, unlocked: true, realms: [true, true, true, true, true] });
 
   // Still open on a later day: an old finished quest is enough.
   await db.run(`UPDATE quest_sessions SET operating_date = '2020-01-01' WHERE id = ?`, [session.id]);
@@ -262,6 +291,12 @@ process.env.GAME_VENUES = 'nh';
   assert.ok(!code.includes("'pointerleave'") && !code.includes('bindT('), 'old per-button touch handling is gone');
   assert.ok(code.includes('function clearInput()') && code.includes("addEventListener('pointermove'"), 'pad tracks fingers');
   assert.ok(!code.includes('backdrop-filter'), 'no live blur over the moving picture');
+  // Feel, music and fair mechanics.
+  assert.ok(code.includes('const MUS=') && ['title', 'aurora', 'cascade', 'granite', 'summit', 'ember'].every((k) => code.includes(`${k}:{bpm:`)), 'a piece of music for the title and each realm');
+  assert.ok(code.includes('function gustStrength()') && !code.includes('windF'), 'wind is a steady headwind, not a growing force');
+  assert.ok(!code.includes('startLevel(lvlIdx,true);return;}'), 'running out of hearts does not restart the realm');
+  assert.ok(!/e\.vx=[^;]*Math\.random/.test(code), 'critters start the same way every run');
+  assert.ok(code.includes('const MEDAL_S=') && code.includes('function realmOpen('), 'medals and per-realm unlocks');
   assert.ok(/'use strict';\n\(\(\)=>\{/.test(code) && /\}\)\(\);\n<\/script>/.test(code), 'script is wrapped');
 
   await new Promise((resolve) => server.close(resolve));

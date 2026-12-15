@@ -58,7 +58,7 @@ const Store = (() => {
     touchpoints: [],
     session: null,
     operatingDate: null,
-    game: { enabled: false, unlocked: false },
+    game: { enabled: false, unlocked: false, realms: [] },
     progress: { scans: [], tokens: [], completions: [] },
     hiddenCategories: new Set(read(KEY_SEEN, {}).hidden || []),
     journeyMode: Boolean(read(KEY_JOURNEY, false)),
@@ -175,7 +175,11 @@ const Store = (() => {
     state.touchpoints = data.touchpoints || [];
     state.session = data.session || null;
     state.operatingDate = data.operatingDate || null;
-    state.game = { enabled: Boolean(data.game?.enabled), unlocked: Boolean(data.game?.unlocked) };
+    state.game = {
+      enabled: Boolean(data.game?.enabled),
+      unlocked: Boolean(data.game?.unlocked),
+      realms: Array.isArray(data.game?.realms) ? data.game.realms.map(Boolean) : [],
+    };
     state.progress = data.progress || { scans: [], tokens: [], completions: [] };
     if (data.guest?.token) setGuestToken(data.guest.token);
     persistSnapshot();
@@ -238,6 +242,15 @@ const Store = (() => {
   const gameEnabled = () => Boolean(state.game?.enabled);
   /** The whole game is open: this guest is a Winter Keeper here, today or on an earlier visit. */
   const gameUnlocked = () => gameEnabled() && Boolean(state.game?.unlocked || state.session?.winterKeeper);
+
+  /**
+   * A guardian awakened in the park opens that guardian's realm in the game. True once the guest
+   * has opened at least one beyond the starter realm, today or on an earlier visit.
+   */
+  const gameRealmsEarned = () => gameEnabled() && (
+    (state.game?.realms || []).slice(1).some(Boolean)
+    || (state.session?.realms || []).some((r) => r.complete)
+  );
 
   const scannedIds = () => new Set(state.progress.scans.map((s) => s.poiId));
   const tokenIds = () => new Set(state.progress.tokens.map((t) => t.stopId));
@@ -582,7 +595,7 @@ const Store = (() => {
     toggleCategory, showAllCategories, setJourneyMode, toggleJourneyMode, queue, pathContext,
     hasLiveSession, realmsAwakened, intendedStation, setIntendedStation, stationPath,
     startSession, visitStation, completeStation, assignSpiritChallenge, scanHeart, finishQuest,
-    persistSnapshot, readGuestSnapshot, cacheKey, gameEnabled, gameUnlocked,
+    persistSnapshot, readGuestSnapshot, cacheKey, gameEnabled, gameUnlocked, gameRealmsEarned,
   };
 })();
 
