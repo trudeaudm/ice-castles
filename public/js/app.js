@@ -751,6 +751,8 @@ function rememberedShrineFocus(slug) {
 function markHistoryView(slug, view, focus = null) {
   const path = Store.stationPath(slug);
   const state = { station: slug, view, focus: focus || null };
+  // A reload of the Throne page opened as the hub stays the hub.
+  if (history.state?.hub && history.state?.station === slug && `${location.pathname}` === path && throneHub !== false) state.hub = true;
   if (`${location.pathname}` !== path) history.pushState(state, '', path);
   else history.replaceState(state, '', `${path}${location.search || ''}`);
   if (view === 'shrine') rememberShrineView(slug, focus);
@@ -761,7 +763,7 @@ function syncShrineHistoryFocus() {
   rememberShrineView(shrineSlug, shrineFocus);
   if (history.state?.view === 'shrine' && history.state?.station === shrineSlug) {
     history.replaceState(
-      { station: shrineSlug, view: 'shrine', focus: shrineFocus || null },
+      { station: shrineSlug, view: 'shrine', focus: shrineFocus || null, ...(history.state?.hub ? { hub: true } : {}) },
       '',
       `${location.pathname}${location.search || ''}`
     );
@@ -825,13 +827,24 @@ function fitShrineLayout() {
   const gate = shrine?.querySelector('.shrineGate');
   if (!shrine || !gate || dom.stationView.hidden) return;
   const art = shrine.querySelector(':scope > .summon');
+  const ring = shrine.querySelector('.jRing');
   shrine.classList.add('shrine--gated');
   art?.style.removeProperty('--art-max-h');
+  ring?.style.removeProperty('--size');
   const view = window.visualViewport?.height || window.innerHeight;
   const top = shrine.getBoundingClientRect().top + window.scrollY;
   const pad = parseFloat(getComputedStyle(dom.stationView).paddingBottom) || 0;
   const room = Math.max(0, Math.floor(view - top - pad));
   shrine.style.setProperty('--shrine-room', `${room}px`);
+  if (ring) {
+    const panelsOpen = [...shrine.querySelectorAll('.shrinePanel.is-open')].reduce((sum, p) => sum + p.getBoundingClientRect().height, 0);
+    const extra = shrine.getBoundingClientRect().height - panelsOpen - room;
+    if (extra > 1) {
+      const size = ring.getBoundingClientRect().width;
+      ring.style.setProperty('--size', `${Math.max(190, Math.floor(size - extra))}px`);
+    }
+    return;
+  }
   if (!art) return;
   // Only the closed shrine has to fit; open panels may run on below.
   const panels = [...shrine.querySelectorAll('.shrinePanel.is-open')];
@@ -1551,7 +1564,7 @@ function throneSkyHtml() {
     `<i style="--x:${x};--y:${y};--s:${sz};--c:${c};--t:${tm};--d:${d}"></i>`
   ).join('');
   const veils = '<span></span>'.repeat(5);
-  return `<div class="realmSky" aria-hidden="true"><div class="borealis borealis--throne">${veils}</div>${marks}</div>`;
+  return `<div class="realmSky" aria-hidden="true"><img class="realmSky__castle" src="${ART}/winterkeeper-background-lit-base.webp" alt=""><div class="borealis borealis--throne">${veils}</div>${marks}</div>`;
 }
 
 function shrineDiscoverTitle(station) {
@@ -2218,6 +2231,44 @@ function renderStation(slug) {
   const waveRealm = station.type === 'guardian' && REALM_META[station.element]?.wave ? station.element : '';
   const artHtml = art ? summonHtml(art, 'shrine__art', station.element, { hero: Boolean(waveRealm) }) : '';
 
+  if (station.type === 'heart') {
+    setShrineScrollLock(true);
+    lastHeartResult = null;
+    const session = Store.state.session;
+    const allAwake = heartRemainingRealms().length === 0;
+    // Something to act on at the Throne opens its panel; otherwise keep what was open.
+    if (session?.winterKeeper || allAwake) shrineFocus = 'throne';
+    const gateBtn = (key, gem, label) => `<button class="shrineIcon" data-shrine-focus="${key}" type="button" aria-expanded="false">
+        <span class="shrineIcon__orbit" aria-hidden="true"></span>
+        <span class="shrineIcon__gem">${gem}</span>
+        <span class="shrineIcon__label">${escapeHtml(label)}</span>
+      </button>`;
+    dom.stationView.innerHTML = `
+      <article class="shrine shrine--throne shrine--hub" data-realm="throne">
+        ${throneSkyHtml()}
+        <div id="throneHero">${throneHubTopHtml()}</div>
+        <div class="shrineGate shrineGate--hub" data-focus="">
+          ${gateBtn('guardian', hubGuardianGem(), t('Guardian'))}
+          ${gateBtn('throne', `<img src="${STATION_ICON.heart}" alt="">`, t('Throne'))}
+          ${gateBtn('monument', `<img src="${STATION_ICON.monument}" alt="">`, t('Builders'))}
+          ${gateBtn('play', ICON_PLAY, t('Play'))}
+        </div>
+        <section class="shrinePanel" data-panel="guardian"><div id="hubGuardian">${hubGuardianHtml()}</div></section>
+        <section class="shrinePanel" data-panel="throne">
+          <h3>${escapeHtml(shrineMeetTitle(station))}</h3>
+          ${heartIntroHtml(session)}
+          <div id="heartSlot"></div>
+        </section>
+        <section class="shrinePanel" data-panel="monument">${hubMonumentHtml()}</section>
+        <section class="shrinePanel" data-panel="play">${gameRewardHtml() || `<p class="hubHint">${escapeHtml(t('Wake a Guardian to open their realm in the game.'))}</p>`}</section>
+      </article>`;
+    renderHeartSlot();
+    fitShrineLayout();
+    if (shrineFocus) setShrineFocus(shrineFocus, { spin: false, scroll: true, restore: true });
+    else scrollShrineHome({ smooth: false });
+    return;
+  }
+
   if (!gated) {
     setShrineScrollLock(false);
     const intro = station.type === 'heart'
@@ -2240,10 +2291,7 @@ function renderStation(slug) {
         </section>` : ''}
         ${heart ? '' : '<div id="heartSlot"></div>'}
       </article>`;
-    if (station.type === 'heart') {
-      renderHeartSlot();
-      startJourneyTalk();
-    }
+    if (station.type === 'heart') renderHeartSlot();
     armSummons(dom.stationView);
     return;
   }
@@ -2350,15 +2398,20 @@ async function openStation(slug, { recordVisit = true } = {}) {
 function renderHeartSlot(heartResult) {
   const slot = el('heartSlot');
   if (!slot) return;
+  if (heartResult) lastHeartResult = heartResult;
   const hero = el('throneHero');
-  if (hero) hero.innerHTML = throneHubTopHtml(heartResult);
-  const more = el('throneHubMore');
-  if (more) more.innerHTML = throneHubBottomHtml(heartResult);
+  if (hero) hero.innerHTML = throneHubTopHtml(heartResult || lastHeartResult);
+  const pickPanel = el('hubGuardian');
+  if (pickPanel) pickPanel.innerHTML = hubGuardianHtml(heartResult || lastHeartResult);
+  const openThrone = () => {
+    if (document.querySelector('.shrineGate--hub') && shrineFocus !== 'throne') setShrineFocus('throne', { spin: false, restore: true });
+  };
   const session = Store.state.session;
   if (!session?.live) return;
 
   if (session.winterKeeper) {
     slot.innerHTML = staffScreenHtml(session);
+    openThrone();
     return;
   }
 
@@ -2366,6 +2419,7 @@ function renderHeartSlot(heartResult) {
 
   if (!remaining.length && inThroneHub()) {
     slot.innerHTML = throneScanCardHtml();
+    openThrone();
     return;
   }
 
@@ -2379,6 +2433,7 @@ function renderHeartSlot(heartResult) {
     openThroneReveal();
   }
   slot.innerHTML = keepersFormHtml();
+  openThrone();
 }
 
 function keepersFormHtml(values = {}) {
@@ -2728,14 +2783,16 @@ window.addEventListener('message', (event) => {
    page in hub mode. In hub mode a party with all five Guardians awake is sent
    to scan the Throne's code; only arriving at the Throne (its code, or the
    camera link on its sign) plays the reveal and asks for names. */
-let throneHub = false;
+let throneHub = null; // null: not set in this page load
+let lastHeartResult = null;
 
 function heartStationSlug() {
   return Store.touchByType('heart')[0]?.slug || 'heart';
 }
 
 function inThroneHub() {
-  return throneHub || Boolean(history.state?.hub && isHeartSlug(history.state?.station));
+  if (throneHub !== null) return throneHub;
+  return Boolean(history.state?.hub && isHeartSlug(history.state?.station));
 }
 
 function openJourney() {
@@ -2747,86 +2804,106 @@ function openJourney() {
   if (history.state?.station === slug) history.replaceState({ ...history.state, hub: true }, '', location.href);
 }
 
+/** The Guardian the guest last tapped on the wheel. No order is implied. */
+let hubPick = null;
+
 /** The ring of Guardians around the compass (the crest once they are Winter Keepers). */
 function throneHubTopHtml(heartResult) {
   const session = Store.state.session;
   const awakeSet = throneAwakeRealms(heartResult);
   const awakened = awakeSet.size;
   const complete = Boolean(session?.winterKeeper);
-  const nextRealm = complete ? null : REALM_ORDER.find((r) => !awakeSet.has(r)) || null;
   const faces = REALM_ORDER.map((realm, i) => {
     const on = awakeSet.has(realm);
-    const next = realm === nextRealm;
+    const picked = realm === hubPick;
     const name = LANDING_FACTS[realm]?.[0]?.who || realmLabel(realm);
-    const state = on ? t('awake') : next ? t('next to find') : t('sleeping');
-    return `<button class="journeyHead__pal jRing__pal${on ? ' is-on' : ''}${next ? ' is-next' : ''}" data-realm="${escapeHtml(realm)}" data-journey-talk type="button" style="--i:${i}"
-        aria-label="${escapeHtml(`${name}, ${realmLabel(realm)}, ${state}`)}">
+    const state = on ? t('awake') : t('sleeping');
+    return `<button class="journeyHead__pal jRing__pal${on ? ' is-on' : ''}${picked ? ' is-picked' : ''}" data-realm="${escapeHtml(realm)}" data-hub-pick type="button" style="--i:${i}"
+        aria-pressed="${picked ? 'true' : 'false'}" aria-label="${escapeHtml(`${name}, ${realmLabel(realm)}, ${state}`)}">
       <span class="journeyHead__face${on ? ' is-on' : ''}" data-realm="${escapeHtml(realm)}"><img src="${realmPfp(realm)}" alt=""></span>
-      ${next ? `<span class="jRing__next">${escapeHtml(t('Next'))}</span>` : ''}
     </button>`;
   }).join('');
   const emblem = complete ? `${ART}/throne-crest.svg?v=1` : `${ART}/logo-mark-animated.svg?v=1`;
   const heart = Store.touchBySlug(heartStationSlug());
   const place = heart ? (window.Lang ? Lang.present(heart) : heart).title : t('Winter Keeper Throne');
   return `<section class="jHub${complete ? ' is-complete' : ''}">
-      <div class="jHub__sky" aria-hidden="true"><i></i><i></i><i></i></div>
       <p class="jHub__eyebrow">${escapeHtml(complete ? t('Quest complete') : place)}</p>
       <h2 class="jHub__title">${escapeHtml(complete ? t('Winter Keeper') : t('Wake the five Guardians'))}</h2>
       <div class="jRing" style="--awake:${awakened}">
         <span class="jRing__halo" aria-hidden="true"></span>
         <span class="jRing__orbit" aria-hidden="true"></span>
         <img class="jRing__emblem" src="${emblem}" alt="">
-        <div class="journeyHead__crew" role="group" aria-label="${escapeHtml(t('The five Guardians. Tap one for a castle fact.'))}">${faces}</div>
+        <div class="journeyHead__crew" role="group" aria-label="${escapeHtml(t('The five Guardians. Tap one to see where to find them.'))}">${faces}</div>
       </div>
       <p class="jHub__count">${escapeHtml(awakened === 5 ? t('All five elements awake') : t('{count} of 5 elements awake', { count: awakened }))}</p>
-      <div class="journeyHead__talk" id="journeyTalk" aria-live="polite">
-        <p class="journeyHead__bubble">
-          <span class="journeyHead__who"></span>
-          <span class="journeyHead__say"></span>
-        </p>
-      </div>
     </section>`;
 }
 
-/** Next Guardian, the Builder's Monument, and the game. */
-function throneHubBottomHtml(heartResult) {
-  const session = Store.state.session;
-  const awakeSet = throneAwakeRealms(heartResult);
-  const complete = Boolean(session?.winterKeeper);
-  const nextRealm = complete ? null : REALM_ORDER.find((r) => !awakeSet.has(r)) || null;
-  const guardians = Store.touchByType('guardian').map((tp) => (window.Lang ? Lang.present(tp) : tp));
-  let nextCard = '';
-  if (nextRealm) {
-    const g = guardians.find((x) => x.element === nextRealm);
-    const name = LANDING_FACTS[nextRealm]?.[0]?.who || g?.title || realmLabel(nextRealm);
-    nextCard = `<div class="jNext" data-realm="${escapeHtml(nextRealm)}">
+/** The Guardian panel: whoever is picked on the wheel. */
+function hubGuardianHtml(heartResult) {
+  if (!hubPick) {
+    return `<p class="hubHint">${escapeHtml(t('Tap a Guardian on the wheel to see where to find them.'))}</p>`;
+  }
+  const realm = hubPick;
+  const awake = throneAwakeRealms(heartResult).has(realm);
+  const g = Store.touchByType('guardian').map((tp) => (window.Lang ? Lang.present(tp) : tp)).find((x) => x.element === realm);
+  const name = LANDING_FACTS[realm]?.[0]?.who || g?.title || realmLabel(realm);
+  return `<div class="jNext${awake ? ' is-awake' : ''}" data-realm="${escapeHtml(realm)}">
       <button class="jNext__open" type="button" ${g?.slug ? `data-go-station="${escapeHtml(g.slug)}"` : 'disabled'} aria-label="${escapeHtml(t('Open {name}', { name }))}">
-        <img class="jNext__face" src="${realmPfp(nextRealm)}" alt="">
+        <img class="jNext__face" src="${realmPfp(realm)}" alt="">
         <span class="jNext__copy">
-          <span class="jNext__kicker">${escapeHtml(t('Next Guardian'))}</span>
+          <span class="jNext__kicker">${escapeHtml(awake ? t('Awake') : t('Still sleeping'))}</span>
           <span class="jNext__name">${escapeHtml(name)}</span>
-          <span class="jNext__realm">${escapeHtml(realmLabel(nextRealm))}</span>
+          <span class="jNext__realm">${escapeHtml(realmLabel(realm))}</span>
         </span>
       </button>
       ${g?.poiId ? `<button class="jNext__map" type="button" data-journey-map="${escapeHtml(g.slug)}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
         <span>${escapeHtml(t('Map'))}</span></button>` : ''}
     </div>`;
-  }
+}
+
+/** The Monument panel. */
+function hubMonumentHtml() {
   const monument = Store.touchByType('monument')[0];
-  let tile = '';
-  if (monument) {
-    const tp = window.Lang ? Lang.present(monument) : monument;
-    const status = session?.builderQuizAt ? t('Quiz done') : session?.builderGameAt ? t('Played')
-      : session?.buildersVisitedAt ? t('Visited') : t('Optional');
-    const done = Boolean(session?.builderQuizAt || session?.builderGameAt || session?.buildersVisitedAt);
-    tile = `<button class="jTile jTile--wide${done ? ' is-done' : ''}" type="button" data-kind="monument" data-go-station="${escapeHtml(tp.slug)}">
+  if (!monument) return '';
+  const session = Store.state.session;
+  const tp = window.Lang ? Lang.present(monument) : monument;
+  const status = session?.builderQuizAt ? t('Quiz done') : session?.builderGameAt ? t('Played')
+    : session?.buildersVisitedAt ? t('Visited') : t('Optional');
+  const done = Boolean(session?.builderQuizAt || session?.builderGameAt || session?.buildersVisitedAt);
+  return `<button class="jTile jTile--wide${done ? ' is-done' : ''}" type="button" data-kind="monument" data-go-station="${escapeHtml(tp.slug)}">
       <img src="${STATION_ICON.monument}" alt="">
       <span class="jTile__text"><span class="jTile__name">${escapeHtml(tp.title)}</span>
       <span class="jTile__status">${escapeHtml(status)}</span></span>
     </button>`;
-  }
-  return `${nextCard}<div class="jTiles jTiles--one">${tile}</div>${gameRewardHtml()}`;
+}
+
+/** The gem on the Guardian button: the picked Guardian's face, else the five. */
+function hubGuardianGem() {
+  return hubPick
+    ? `<img class="hubGem__face" src="${realmPfp(hubPick)}" alt="">`
+    : `<img src="${ART}/ui/icon-guardians.svg" alt="">`;
+}
+
+/** Tap on the wheel: pick that Guardian, open its panel, and let it wave. */
+function hubSelect(realm) {
+  hubPick = realm;
+  const root = hubRoot();
+  root?.querySelectorAll('.jRing__pal').forEach((btn) => {
+    const on = btn.dataset.realm === realm;
+    btn.classList.toggle('is-picked', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const panel = el('hubGuardian');
+  if (panel) panel.innerHTML = hubGuardianHtml(lastHeartResult);
+  const gem = document.querySelector('[data-shrine-focus="guardian"] .shrineIcon__gem');
+  if (gem) gem.innerHTML = hubGuardianGem();
+  if (shrineFocus !== 'guardian') setShrineFocus('guardian');
+  haltWaves();
+  const btn = root?.querySelector(`.jRing__pal[data-realm="${realm}"]`);
+  const face = btn?.querySelector('.journeyHead__face');
+  if (btn && face) runWave(realm, 'face', face, btn, waveGen).catch(() => {});
 }
 
 /** All five awake, opened from anywhere: the last step is at the Throne itself. */
@@ -4860,14 +4937,9 @@ function wire() {
     }
     if (event.target.closest('[data-open-journey]')) { openJourney(); return; }
     if (event.target.closest('[data-throne-scan]')) { openThroneScanner(); return; }
-    const pal = event.target.closest('[data-journey-talk]');
-    if (pal) {
-      window.clearInterval(journeyTalkPulse);
-      journeyTalk(pal.dataset.realm);
-      journeyTalkPulse = window.setInterval(() => {
-        if (!journeyOpen()) return;
-        journeyTalk(REALM_ORDER[Math.floor(Math.random() * REALM_ORDER.length)]);
-      }, 8000);
+    const pick = event.target.closest('[data-hub-pick]');
+    if (pick) {
+      hubSelect(pick.dataset.realm);
       return;
     }
     const play = event.target.closest('[data-open-game]');
