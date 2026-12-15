@@ -911,7 +911,7 @@ const ParkSkinArt = (() => {
   }
 
   // Paths on the ground that a slide can stand over.
-  const UNDER_SLIDES = (style) => !['ground', 'wall', 'river', 'tubing', 'slide', 'parking', 'fence', 'arch', 'bridge'].includes(style);
+  const UNDER_SLIDES = (style) => !['ground', 'wall', 'river', 'tubing', 'slide', 'parking', 'mound', 'fence', 'arch', 'bridge'].includes(style);
 
   /** How high a slide stands where it starts: its platform's height. */
   const slideHigh = (total, s) => clamp(total * 0.2, 9, 30) * Math.pow(s.castleHeight, 0.6);
@@ -1149,7 +1149,7 @@ const ParkSkinArt = (() => {
   }
 
   // Paths painted by trail(), which can be raised to the upper level.
-  const TRAILS = (style) => !['ground', 'wall', 'river', 'tubing', 'slide', 'parking', 'fence', 'arch', 'boardwalk', 'bridge'].includes(style);
+  const TRAILS = (style) => !['ground', 'wall', 'river', 'tubing', 'slide', 'parking', 'mound', 'fence', 'arch', 'boardwalk', 'bridge'].includes(style);
 
   /**
    * Where a path is up on the upper level, it is built up on two ice walls,
@@ -1580,7 +1580,7 @@ const ParkSkinArt = (() => {
         if (STAMP_SPECIES[f.kind] || !size) return;
         const [sw, sh] = size.map((v) => v * f.scale);
         dots.push({ x: f.x, y: f.y + sh * 0.15, r: Math.max(sw, sh) * 0.62 });
-      } else if (f.type === 'path' && f.style === 'parking') {
+      } else if (f.type === 'path' && (f.style === 'parking' || f.style === 'mound')) {
         const xs = f.points.map((q) => q.x);
         const ys = f.points.map((q) => q.y);
         areas.push({ pts: f.points, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
@@ -2543,7 +2543,9 @@ const ParkSkinArt = (() => {
     let hide = hideZones(env, feature, samples.map((q, i) => ({ sx: q.x, sy: q.y + 1 - upAt(i), gx: q.x, gy: q.y })));
     // Stretches in a snow tunnel, from one tunnel point to the next: a mound of snow lies over the
     // path there, with a mouth at each end, and whoever is on the path is out of sight inside it.
-    const covered = samples.map((q) => inTunnel(feature, q.x, q.y));
+    // Under a snow mound it is in a tunnel too, as high as the mound stands.
+    const under = samples.map((q) => (env.moundAt ? env.moundAt(q.x, q.y) : 0));
+    const covered = samples.map((q, i) => under[i] > 0 || inTunnel(feature, q.x, q.y));
     const tunnelRuns = [];
     for (let i = 0; i < samples.length; i += 1) {
       if (!covered[i]) continue;
@@ -2562,6 +2564,7 @@ const ParkSkinArt = (() => {
         <path d="${d}" fill="none" stroke="${traceInk}" stroke-width="${r1(clamp(w * 0.2, 1.8, 2.8))}" stroke-linecap="round" stroke-dasharray="0.1 ${gap}" opacity="0.8"/>`;
     };
     if (tunnelRuns.length) {
+      const BAND = 14;
       const hw = w / 2 + 4;
       const H = clamp(w * 0.9, 9, 20);
       const ry = hw * 0.6 + H * 0.5;
@@ -2575,6 +2578,11 @@ const ParkSkinArt = (() => {
         let rims = '';
         for (let i = from; i <= to; i += 1) {
           const q = samples[i];
+          // Under a mound there is snow overhead already.
+          if (under[i] > 0) {
+            front = Math.max(front, q.y + BAND + 1);
+            continue;
+          }
           // A little bigger and smaller as it goes, the way shovelled snow lies.
           const k = 1 + 0.1 * Math.sin(i * 0.8 + (id % 7)) + (rand() - 0.5) * 0.08;
           const key = q.y + hw * 0.6;
@@ -2591,9 +2599,9 @@ const ParkSkinArt = (() => {
           });
         }
         // One outline round the whole mound, laid down behind it.
-        out.posts.push({ type: 'prop', x: samples[from].x, y: back - 0.2, w: hw * 2, h: H, lift: 0, body: `<g fill="${rim}">${rims}</g>` });
-        if (s.shadows > 0) {
-          const d = samples.slice(from, to + 1).map((q, n) => `${n ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
+        if (rims) out.posts.push({ type: 'prop', x: samples[from].x, y: back - 0.2, w: hw * 2, h: H, lift: 0, body: `<g fill="${rim}">${rims}</g>` });
+        if (s.shadows > 0 && rims) {
+          const d = samples.slice(from, to + 1).filter((q, n) => !under[from + n]).map((q, n) => `${n ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
           out.shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(hw * 2)}" opacity="${r2(0.22 + s.shadows * 0.25)}" transform="translate(${r1(2 + H * 0.3)} ${r1(3 + H * 0.2)})"/>`);
         }
         // A mouth at each end the path carries on from, where it can be seen from the south.
@@ -2602,25 +2610,28 @@ const ParkSkinArt = (() => {
           const q = samples[i];
           const ox = q.tx * way;
           const oy = q.ty * way;
-          if (oy < -0.35) return;
+          const heap = under[i] > 0;
+          // In the side of a mound a mouth shows only where that side faces the viewer.
+          if (oy < (heap ? 0.05 : -0.35)) return;
           const m = w / 2 + 1.5;
           let bx = q.nx * m;
           const by = q.ny * m * 0.55;
           if (Math.abs(bx) < m * 0.5) bx = m * 0.5 * (bx < 0 ? -1 : 1);
-          const cx = q.x + ox * hw * 0.55;
-          const cy = q.y + oy * hw * 0.35;
-          const tall = H * 0.82;
+          const cx = q.x + ox * (heap ? 3 : hw * 0.55);
+          const cy = q.y + oy * (heap ? 3 : hw * 0.35);
+          const tall = heap ? Math.min(under[i] * 0.85, w * 1.5 + 5) : H * 0.82;
+          const key = heap ? q.y + BAND + 3 : q.y + hw * 0.6 + 0.5 + Math.max(0, oy) * hw;
           const a = { x: cx - bx, y: cy - by };
           const b = { x: cx + bx, y: cy + by };
           const d = `M${P(a.x, a.y)}L${P(a.x, a.y - tall * 0.5)}Q${P(a.x, a.y - tall)} ${P(cx, cy - tall)}Q${P(b.x, b.y - tall)} ${P(b.x, b.y - tall * 0.5)}L${P(b.x, b.y)}Z`;
           out.posts.push({
-            type: 'prop', x: cx, y: q.y + hw * 0.6 + 0.5 + Math.max(0, oy) * hw, w: m * 2, h: tall, lift: 0,
+            type: 'prop', x: cx, y: key, w: m * 2, h: tall, lift: 0,
             body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(m * 0.3, 1.4, 3))}" stroke-linejoin="round" opacity="0.85"/>
               <path d="${d}" fill="url(#skMouth${env.light.index(q.x, q.y)})" stroke="${rim}" stroke-width="0.8" stroke-linejoin="round"/>`,
           });
-          front = Math.max(front, q.y + hw * 0.6 + 0.5 + Math.max(0, oy) * hw);
+          front = Math.max(front, key);
         });
-        out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.3, w, h: 1, lift: 0, body: trace(samples.slice(from, to + 1).map((q) => ({ x: q.x, y: q.y - H * 0.5 - ry * 0.55 }))) });
+        out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.3, w, h: 1, lift: 0, body: trace(samples.slice(from, to + 1).map((q, n) => ({ x: q.x, y: q.y - (under[from + n] > 0 ? under[from + n] : H * 0.5 + ry * 0.55) }))) });
         // Inside, out of sight: a string of circles along the way through.
         const span = samples[to].d - samples[from].d;
         const r = Math.max(7, span / 16);
@@ -5198,6 +5209,63 @@ const ParkSkinArt = (() => {
    * instead: a yard of parked sleighs, a frozen pond with skaters, or a garden
    * of glowing crystals.
    */
+  /**
+   * A snow mound: a great heap of packed snow with a flat, drifted top, as tall
+   * as a tunnel needs. It is laid down in bands from the back to the front, so
+   * what stands in front of it stays in front. Paths drawn across it run
+   * through it as tunnels: trail() cuts their mouths and traces their way over the top.
+   */
+  function snowMound(feature, env, out) {
+    const mound = (env.mounds || []).find((m) => m.feature === feature);
+    if (!mound) return;
+    const { s } = env;
+    const { shape, tall } = mound;
+    const rand = rng(hashStr(feature.id) ^ Math.imul(s.seed, 40503));
+    const tag = `skMound${out.defs.length}`;
+    out.defs.push(`<path id="${tag}" d="${shape.d}"/>`);
+    const snow = env.capSnow;
+    const deep = mix(s.shade, s.cliffDeep, 0.3);
+    const rim = mix(s.shade, s.cliffDeep, 0.5);
+    const BAND = 14;
+    const lifts = [0, 0.25, 0.5, 0.75, 1];
+    for (let y0 = shape.box.y0 - 1, n = 0; y0 < shape.box.y1 + 1; y0 += BAND, n += 1) {
+      const y1 = Math.min(shape.box.y1 + 1, y0 + BAND);
+      out.defs.push(`<clipPath id="${tag}b${n}"><rect x="${r1(shape.box.x0 - 6)}" y="${r1(y0)}" width="${r1(shape.box.x1 - shape.box.x0 + 12)}" height="${r1(y1 - y0 + 0.8)}"/></clipPath>`);
+      const body = lifts.map((k) => {
+        const top = k === 1;
+        const fill = top ? snow : mix(deep, snow, 0.25 + k * 0.5);
+        const edge = top ? ` stroke="#ffffff" stroke-width="1.2"` : k === 0 ? ` stroke="${rim}" stroke-width="1.6"` : '';
+        return `<g transform="translate(0 ${r1(-tall * k)})"><use href="#${tag}" clip-path="url(#${tag}b${n})" fill="${fill}"${edge} stroke-linejoin="round"/></g>`;
+      }).join('');
+      out.posts.push({ type: 'prop', x: (shape.box.x0 + shape.box.x1) / 2, y: y1, w: shape.box.x1 - shape.box.x0, h: tall, lift: 0, body });
+    }
+    if (s.shadows > 0) out.shade.push(`<path d="${shape.d}" opacity="${r2(0.25 + s.shadows * 0.25)}" transform="translate(${r1(3 + tall * 0.35)} ${r1(4 + tall * 0.2)})"/>`);
+    // The top rounds off toward its edge: shaded round the rim, brightest in the middle.
+    out.defs.push(`<clipPath id="${tag}t"><use href="#${tag}" transform="translate(0 ${r1(-tall)})"/></clipPath>`);
+    out.posts.push({
+      type: 'prop', x: (shape.box.x0 + shape.box.x1) / 2, y: shape.box.y1 + 1.05, w: 1, h: 1, lift: 0,
+      body: `<g clip-path="url(#${tag}t)"><use href="#${tag}" transform="translate(0 ${r1(-tall)})" fill="none" stroke="${mix(s.shade, s.cliffDeep, 0.25)}" stroke-width="${r1(clamp(Math.sqrt(shape.area) * 0.16, 14, 44))}" stroke-linejoin="round" opacity="0.4" filter="url(#skArtGlowSoft)"/>
+        <use href="#${tag}" transform="translate(${r1(-tall * 0.2)} ${r1(-tall - tall * 0.25)})" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" opacity="0.55" filter="url(#skArtSoft)"/></g>`,
+    });
+    // Drifts and hollows across the top, so it reads as heaped snow and not a slab.
+    const count = clamp(Math.round(shape.area / 1400), 3, 60);
+    for (let i = 0, tries = 0; i < count && tries < count * 8; tries += 1) {
+      const x = lerp(shape.box.x0, shape.box.x1, rand());
+      const y = lerp(shape.box.y0, shape.box.y1, rand());
+      if (!shape.inside(x, y) || shape.fromEdge(x, y) < 9) continue;
+      i += 1;
+      const wide = 7 + rand() * 13;
+      const sag = 1.5 + rand() * 2.5;
+      const ty = y - tall;
+      const d = `M${P(x - wide, ty)}Q${P(x, ty - sag * 2)} ${P(x + wide, ty)}`;
+      out.posts.push({
+        type: 'prop', x, y: Math.ceil((y - shape.box.y0 + 1) / BAND) * BAND + shape.box.y0 - 1 + 0.1, w: wide * 2, h: 1, lift: 0,
+        body: `<path d="${d}" fill="none" stroke="${mix(s.shade, s.cliffDeep, 0.2)}" stroke-width="1.3" stroke-linecap="round" opacity="0.45" transform="translate(0 1.4)"/>
+          <path d="${d}" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>`,
+      });
+    }
+  }
+
   function parkingLot(feature, env, out) {
     if (!feature.points || feature.points.length < 3) return;
     const shape = areaShape(feature, env);
@@ -5501,6 +5569,19 @@ const ParkSkinArt = (() => {
     const env = environment(s, ctx, kit);
     env.crossings = crossings(drawing);
     env.slideOvers = slideOvers(drawing, s);
+    // Snow mounds: how high each stands, and whether a spot is under one.
+    env.mounds = drawing.features
+      .filter((f) => f.type === 'path' && f.style === 'mound' && Array.isArray(f.points) && f.points.length >= 3)
+      .map((f) => {
+        const shape = areaShape(f, env);
+        return { feature: f, shape, tall: clamp(Math.sqrt(shape.area) * 0.11, 16, 28) };
+      })
+      .filter((m) => m.shape.area >= 400);
+    env.moundAt = (x, y) => {
+      let tall = 0;
+      env.mounds.forEach((m) => { if (m.tall > tall && m.shape.inside(x, y)) tall = m.tall; });
+      return tall;
+    };
     env.wallTops = [];
     drawing.features.forEach((f) => {
       if (f.type !== 'path' || f.style !== 'wall' || !f.points || f.points.length < 2) return;
@@ -5523,6 +5604,7 @@ const ParkSkinArt = (() => {
       if (f.style === 'tubing') tubingHill(f, env, out);
       else if (f.style === 'slide') iceSlide(f, env, out);
       else if (f.style === 'parking') parkingLot(f, env, out);
+      else if (f.style === 'mound') snowMound(f, env, out);
       else if (f.style === 'fence') fence(f, env, out);
       else if (f.style === 'arch') grandArch(f, env, out);
       else if (f.style === 'boardwalk' || f.style === 'bridge') boardwalk(f, env, out);

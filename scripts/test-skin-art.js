@@ -676,6 +676,19 @@ LOOKS.forEach((look) => {
   assert.ok(dotted(sceneOf(tallSlide, underPath)) >= 2 && dotted(sceneOf(raisedWall, crossPath)) >= 2, 'a path under a slide or a wall is traced across the top of it');
   const keptTunnel = normalizeDocument({ width: 800, height: 600, features: [{ ...tunnelWalk, points: [{ x: 1, y: 1, tunnel: true }, { x: 50, y: 1, tunnel: 'yes' }, { x: 90, y: 1, up: true, tunnel: true }] }] }).features[0].points;
   assert.deepStrictEqual(keptTunnel.map((q) => [Boolean(q.tunnel), Boolean(q.up)]), [[true, false], [false, false], [false, true]], 'the server keeps a point in a tunnel, or up, never both');
+  // A snow mound is an area; a path drawn across it runs through it as a tunnel: a mouth in the
+  // side that faces the viewer, its way traced over the top, and walkers out of sight inside.
+  const heap = { id: 'hm', type: 'path', style: 'mound', width: 6, points: [{ x: 250, y: 140 }, { x: 520, y: 120 }, { x: 640, y: 260 }, { x: 600, y: 470 }, { x: 380, y: 520 }, { x: 220, y: 400 }] };
+  const acrossHeap = { id: 'ht', type: 'path', style: 'snow', width: 10, points: [{ x: 440, y: 40 }, { x: 450, y: 300 }, { x: 470, y: 640 }] };
+  const besideHeap = { id: 'hb', type: 'path', style: 'snow', width: 10, points: [{ x: 700, y: 40 }, { x: 720, y: 640 }] };
+  assert.ok(sceneOf(heap).length > sceneOf().length + 3000, 'a mound is painted');
+  assert.strictEqual(dotted(sceneOf(heap, besideHeap)), 0, 'a path beside it is left alone');
+  assert.ok(dotted(sceneOf(heap, acrossHeap)) >= 2, 'a path across it is traced over its top');
+  assert.strictEqual((sceneOf(heap, acrossHeap).match(/fill="url\(#skMouth\d+\)"/g) || []).length, 1, 'with a mouth on the side facing the viewer');
+  const heapWalks = paintFor(sheet(heap, { ...acrossHeap, style: 'walkway' }), SKIN, moving).motion.items.filter((q) => q.k === 'walk');
+  assert.ok(heapWalks.some((q) => q.hide && q.hide.some(([, y]) => y > 160 && y < 480)), 'walkers are out of sight under it');
+  const keptHeap = normalizeDocument({ width: 800, height: 600, features: [{ ...heap, oneway: true }, { ...heap, id: 'h2', points: heap.points.slice(0, 2) }] }).features;
+  assert.ok(keptHeap.length === 1 && keptHeap[0].style === 'mound' && !keptHeap[0].oneway, 'the server keeps a mound as an area of three points or more');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.
