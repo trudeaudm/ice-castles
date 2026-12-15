@@ -169,9 +169,9 @@ label.lb{font-size:15px;color:#bcd8ff;font-weight:600;letter-spacing:.5px}
 #vTime{font-size:15px;font-weight:700;color:#ffd36a;margin:-4px 0 10px;padding:0 10px;text-shadow:0 1px 6px rgba(0,0,0,.6)}
 #lb{z-index:30}
 #lb .card{max-width:620px;width:94%;text-align:center}
-#lb .tabs{display:flex;gap:8px;justify-content:center;margin:12px 0 6px}
-#lb .tab{font-family:inherit;font-weight:700;font-size:15px;color:#fff;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.3);border-radius:30px;padding:7px 16px;cursor:pointer}
-#lb .tab.on{background:rgba(255,211,106,.25);border-color:#ffd36a;box-shadow:0 0 12px rgba(255,211,106,.6)}
+#lb .tabs,#rTabs{display:flex;gap:8px;justify-content:center;margin:12px 0 6px}
+#lb .tab,#rTabs .tab{font-family:inherit;font-weight:700;font-size:15px;color:#fff;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.3);border-radius:30px;padding:7px 16px;cursor:pointer}
+#lb .tab.on,#rTabs .tab.on{background:rgba(255,211,106,.25);border-color:#ffd36a;box-shadow:0 0 12px rgba(255,211,106,.6)}
 #lbList{max-height:300px;overflow-y:auto;margin:10px 0 14px;text-align:left}
 #lbList.lbmsg{text-align:center;color:#bcd8ff;padding:24px 10px;font-size:15px}
 .lbrow{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:5px;font-size:16px}
@@ -225,7 +225,9 @@ label.lb{font-size:15px;color:#bcd8ff;font-weight:600;letter-spacing:.5px}
 
  <!-- Realm select -->
  <div class="screen dim hidden" id="realms">
-  <div class="card"><div class="rtitle">Choose a Realm</div><div class="rsub">Find every snowflake in all five realms to unlock a secret realm.</div>
+  <div class="card"><div class="rtitle">Choose a Realm</div>
+   <div class="tabs" id="rTabs"><button class="tab on" data-x="0">Realms</button><button class="tab" data-x="1">Extended</button></div>
+   <div class="rsub" id="rSubT">Find every snowflake in all five realms to unlock a secret realm.</div>
    <div id="rgrid"></div><button class="btn ghost" id="bRBack">Back</button></div>
  </div>
 
@@ -283,19 +285,22 @@ const FR={
  // title screen and menus
  'Sound':'Son','Back to Castle Quest':'Retour à Castle Quest','The Quest of the Winter Keeper':'La quête du Gardien de l’hiver',
  'CHOOSE YOUR EXPLORER':'CHOISISSEZ VOTRE EXPLORATEUR','YOUR EXPLORER NAME':'VOTRE NOM D’EXPLORATEUR','Brave Explorer':'Explorateur courageux','Explorer':'Explorateur','explorer':'explorateur',
- 'Pick a new name':'Choisir un nouveau nom','Start Quest':'Commencer la quête','Continue':'Continuer','Play Again':'Rejouer','Choose a Realm':'Choisissez un royaume',
+ 'Pick a new name':'Choisir un nouveau nom','Start Quest':'Commencer la quête','Continue':'Continuer','Play Again':'Rejouer','Choose a Realm':'Choisissez un royaume','Realms':'Royaumes','Extended':'Prolongés','EXTENDED REALM':'ROYAUME PROLONGÉ','🔒 Opens at the Throne':'🔒 S’ouvre au Trône',
+ 'Each guardian you awaken in the park opens their realm here. Finish the quest at the Throne to open the extended realms.':'Chaque gardien que vous éveillez dans le parc ouvre son royaume ici. Terminez la quête au Trône pour ouvrir les royaumes prolongés.',
+ 'Longer, tougher versions of every realm. A reward for finishing the quest at the Throne.':'Des versions plus longues et plus corsées de chaque royaume. Une récompense pour avoir terminé la quête au Trône.',
+ 
  'Realms':'Royaumes','Leaderboard':'Classement','Leaderboards':'Classements','100% Completion':'Quête à 100 %','Back':'Retour',
  '← → to run':'← → pour courir','Space or ↑ to jump':'Espace ou ↑ pour sauter','Space or ↑':'Espace ou ↑','Jump on frost critters':'Sautez sur les bestioles de givre',
  'Reach the ice block to free each guardian':'Atteignez le bloc de glace pour libérer chaque gardien','Hold ◀ ▶ to run':'Maintenez ◀ ▶ pour courir','Hold ◀ ▶ to move':'Maintenez ◀ ▶ pour bouger',
  'tap JUMP':'touchez SAUT','Tap JUMP':'Touchez SAUT','Bounce on frost critters':'Rebondissez sur les bestioles de givre','JUMP':'SAUT',
- 'Each guardian you awaken in the park opens their realm here. The full quest and the leaderboards open at the Throne.':'Chaque gardien que vous éveillez dans le parc ouvre son royaume ici. La quête complète et les classements s’ouvrent au Trône.',
- 'Each guardian you awaken in the park opens their realm here. The full quest opens at the Throne.':'Chaque gardien que vous éveillez dans le parc ouvre son royaume ici. La quête complète s’ouvre au Trône.',
+ 
+ 
  // story card
  'The Guardians Are Frozen!':'Les Gardiens sont gelés!',
  'A wild winter storm swept through the Ice Castles and trapped the five Winter Guardians inside magic ice blocks.':'Une violente tempête d’hiver a balayé les châteaux de glace et a emprisonné les cinq Gardiens dans des blocs de glace magiques.',
  'Bundle up,':'Habillez-vous chaudement,',
  'Race through all five realms and free every guardian.':'Traversez les cinq royaumes et libérez tous les gardiens.',
- 'Free the first guardian, Aurora. Each guardian you awaken in the park opens their realm here.':'Libérez la première gardienne, Aurora. Chaque gardien que vous éveillez dans le parc ouvre son royaume ici.',
+ 
  "Let's Go!":'C’est parti!',
  // realms
  'Find every snowflake in all five realms to unlock a secret realm.':'Trouvez tous les flocons des cinq royaumes pour ouvrir un royaume secret.',
@@ -465,8 +470,8 @@ const KIDS=[
 ];
 
 // ---------- Level builder ----------
-function buildLevel(i,sec){
- const th=THEMES[i];if(i===1)return buildSlide(th,sec);
+function buildLevel(i,sec,ext){
+ const th=THEMES[i];if(i===1)return buildSlide(th,sec,ext);
  const grid=[],ents=[];let x=0,h=11;
  const L={grid,ents,goal:null,signs:[]};
  const tc=('ontouchstart' in window)||navigator.maxTouchPoints>0;
@@ -498,6 +503,8 @@ function buildLevel(i,sec){
   fly(back,up){ents.push({t:'fly',x:(x-back)*T,y:(h-up)*T});return b;},
   goal(){b.flat(12);L.goal={x:(x-6)*T,y:h*T};for(let k=0;k<3;k++){const cc=col();cc.fill('#');x++;}return b;}
  };
+ // An extended realm is the realm itself followed by a longer, tougher stretch, with the guardian at the far end.
+ const goal=b.goal;if(ext&&!sec)b.goal=()=>b;
  (sec?SECRET_SCRIPTS(b):[
   ()=>b.flat(14,4).sign(9,tc?'Hold ◀ ▶ to run':'← → to run',tc?'Tap JUMP to hop':'Space or ↑ to jump').pit(2).flat(8,3,1).sign(7,'Bounce on frost critters!','Land on their heads').up(1).flat(5,2).up(1).flat(6,0,1).pit(3).down(2).flat(8,3).sign(4,'Danger crystals!','Jump over the red ones').spikes(1).flat(6,2,1).sign(5,'Lanterns save your spot','Touch one to light it').check()
      .plats(8).flat(6,2).mover(7).flat(6,0,1).up(1).flat(4).spikes(2).flat(5,2).cocoa().pit(2).flat(4).up(2).flat(5,2).down(1).flat(6,0,1).check()
@@ -515,6 +522,7 @@ function buildLevel(i,sec){
      .up(1).flat(5,2,1).crumble(5).flat(4).cocoa().fly(2,3).plats(8).flat(6,2,1).check().down(1).fire(3).flat(4).mover(5,true).up(3)
      .flat(6,3,1).spikes(2).flat(3).down(2).fire(3).flat(4).spikes(1).flat(5,0,1).fly(3,3).goal()
  ])[i]();
+ if(ext&&!sec){b.goal=goal;EXT_SCRIPTS(b)[i]();b.goal();}
  // extract markers
  L.cols=grid.length;L.coins=0;
  for(let c=0;c<grid.length;c++)for(let r=0;r<ROWS;r++){const t=grid[c][r];
@@ -528,9 +536,26 @@ function buildLevel(i,sec){
  return L;
 }
 
+// The second half of each extended realm (Winter Keepers only). Built from the same pieces as the realms themselves;
+// each was played through to the guardian by a test bot, without losing a heart, when it was written.
+function EXT_SCRIPTS(b){return [
+ ()=>b.flat(6,2).check().ice(8,3,1).pit(2).ice(5,2).mover(5,true).up(3).flat(6,2,1).spikes(1).flat(4).plats(8).flat(5,0,1).check()
+     .down(2).ice(10,4,2).pit(3).flat(4,2).crumble(4).flat(5,2).cocoa().mover(7).flat(4).fly(2,3).spikes(2).flat(5,2,1).check()
+     .plats(12).flat(4).up(1).flat(4,2).pit(2).flat(3).spikes(1).flat(5,0,1).fly(3,3).pit(2).flat(4),
+ null,
+ ()=>b.flat(6,2).check().crumble(6).flat(4).pit(2).flat(18,5,1).boulder().up(1).flat(5,2).plats(8).flat(4,0,1).crumble(4).flat(3).crumble(4).flat(5,2).check()
+     .spikes(2).flat(4).mover(7).flat(16,4).boulder().up(2).flat(5,2,1).cocoa().down(1).crumble(5).flat(4).fly(2,3).pit(3).flat(5,2).check()
+     .plats(12).flat(18,5).boulder().up(1).flat(4).spikes(1).flat(4,2).crumble(6).flat(5,0,1),
+ ()=>b.flat(6,2).check().wind(26).pit(2).flat(4,2).pit(2).flat(5,0,1).mover(7).flat(6).updraft().flat(6,2).fly(2,3).down(3).flat(5).plats(8).flat(4,2).check()
+     .wind(20).flat(5,2,1).spikes(1).flat(4).pit(2).flat(4).pit(2).flat(2).flat(4).cocoa().updraft().flat(6,3).down(4).flat(5,0,1).pit(3).flat(5).check()
+     .plats(12).flat(4).wind(24).mover(7).flat(4,2).pit(2).flat(5,2,1).pit(2).flat(4).updraft().flat(5,2).fly(3,3).down(2).flat(4),
+ ()=>b.flat(6,2).check().fire(3).flat(4,2).fire(3).flat(5,0,1).crumble(5).flat(4).up(1).flat(5,2).spikes(2).flat(4).mover(5,true).up(3).flat(6,3,1).check()
+     .down(2).fire(3).flat(4).fire(3).flat(4).fire(3).flat(5,2).plats(8).flat(5,0,1).cocoa().fly(2,3).crumble(6).flat(4).spikes(1).flat(4,2).check()
+     .mover(7).flat(4).fire(3).flat(4,0,1).up(1).flat(4).plats(12).flat(5,2,1).down(1).fire(3).flat(4).spikes(2).flat(5,0,1).fly(3,3)
+];}
 
 // ---------- Slide level (Stage 2) ----------
-function buildSlide(th,sec){
+function buildSlide(th,sec,ext){
  const segs=[],ents=[];let x=0,y=330;const L={slide:true,segs,ents,goal:null,signs:[],startY:330};
  const gyS=(xx)=>{for(const sg of segs)if(xx>=sg.x0&&xx<sg.x1)return sg.y0+(sg.y1-sg.y0)*(xx-sg.x0)/(sg.x1-sg.x0);return y;};
  const b={
@@ -543,7 +568,11 @@ function buildSlide(th,sec){
  if(sec){b.s(320,0,false).s(400,150).gap(120).s(380,120).s(160,-45,false).gap(140,70).s(420,160).gap(130).s(400,110).gap(130).s(420,150).s(560,0,false);}
  else b.s(420,0,false).s(500,170).s(320,110).gap(120).s(420,150).check().s(300,40).s(160,-45,false).gap(140,70).s(520,210).gap(130)
   .s(400,120).s(180,-50,false).gap(150,80).s(420,160).check().s(260,40).gap(120).s(380,90).gap(130).s(380,120).cocoa().s(600,230)
-  .s(160,-50,false).gap(150,60).s(420,130).check().s(300,70).gap(125).s(380,90).gap(130).s(380,90).gap(140).s(520,190).s(720,0,false);
+  .s(160,-50,false).gap(150,60).s(420,130).check().s(300,70).gap(125).s(380,90).gap(130).s(380,90).gap(140).s(520,190);
+ // extended: the slide carries on past where the guardian usually waits
+ if(ext&&!sec)b.s(300,60).check().gap(130).s(400,130).s(180,-50,false).gap(150,80).s(460,180).gap(120).s(380,100).gap(140).s(420,150).cocoa().check()
+  .s(160,-45,false).gap(140,70).s(520,210).gap(130).s(380,110).gap(125).s(380,90).check().gap(130).s(400,120).s(160,-50,false).gap(150,60).s(500,180).gap(140).s(560,200);
+ if(!sec)b.s(720,0,false);
  L.endX=x;L.goal={x:x-300,y};
  const tc=('ontouchstart' in window)||navigator.maxTouchPoints>0;if(!sec)L.signs.push({x:150,y:330,a:tc?'Hold ▶ to slide faster':'Hold → to slide faster',b:tc?'◀ to slow down':'← to slow down'},{x:820,y:gyS(820),a:'Jump the gaps!',b:tc?'Tap JUMP':'Space or ↑'});
  L.cols=Math.ceil(x/T)+1;L.grid=Array.from({length:L.cols},()=>new Array(ROWS).fill(' '));L.coins=ents.filter(e=>e.t==='coin').length;
@@ -1054,20 +1083,22 @@ for(let i=0;i<120;i++)snow.push({x:Math.random()*W,y:Math.random()*H,r:Math.rand
 function load(){try{return JSON.parse(localStorage.getItem('wgr_save')||'null');}catch(e){return null;}}
 function save(o){try{localStorage.setItem('wgr_save',JSON.stringify(o));}catch(e){}}
 
-function startLevel(i,skipIntro){
- if(i===5){startSecret(skipIntro);return;}
+// x: play the extended version of the realm (Winter Keepers, from the realm list)
+let ext=false;const slot=()=>lvlIdx+(ext?5:0);
+function startLevel(i,skipIntro,x){
+ ext=false;if(i===5){startSecret(skipIntro);return;}ext=!!x;
  if(!skipIntro)lvlFrames=0;$('tmr').textContent='';
- secret=false;lvlIdx=i;th=THEMES[i];if(!SPR[i])prerender(i);L=buildLevel(i);
+ secret=false;lvlIdx=i;th=THEMES[i];if(!SPR[i])prerender(i);L=buildLevel(i,false,ext);
  const sy=L.slide?L.startY:11*T;P={x:2*T,y:sy-38,w:22,h:38,vx:0,vy:0,face:1,ground:false,inv:0,jumping:false,onPlat:null,t:0,gt:' ',slope:0,lastGY:sy,sx:1,sy:1};
  checkpoint={x:2*T,y:sy};camY=L.slide?sy-300:0;crumbles.clear();gustT=0;hearts=3;levelCoins=0;cam=0;parts=[];floats=[];streak=0;combo=0;shakeT=0;freezeT=0;flashT=0;deadT=0;rescueT=0;bannerT=skipIntro?0:0;
  updHUD();$('realm').textContent=th.realm;show('hud');show('btns');
  if(skipIntro){state='play';if(isTouch)show('touch');}else showIntro();
 }
 function showIntro(){state='intro';hide('touch');const d=th.lore;$('iPre').textContent='Realm of the';$('intro').style.setProperty('--c',th.col);
- $('iNum').textContent=`REALM ${lvlIdx+1} OF 5`;$('iTitle').textContent=`${th.el} Guardian`;$('iPre').style.color=th.col;
+ $('iNum').textContent=ext?'EXTENDED REALM':`REALM ${lvlIdx+1} OF 5`;$('iTitle').textContent=`${th.el} Guardian`;$('iPre').style.color=th.col;
  $('iIcon').innerHTML=`<svg viewBox="0 0 24 24">${ICONS[th.icon]}</svg><span>?</span>`;
  $('iText').innerHTML=d.tease.map(t=>`<p>${t}</p>`).join('');$('iPrin').innerHTML=`Guardian's wisdom: <b>${d.prin}</b>`;
- $('iMedal').innerHTML=secret?'':medalLine(lvlIdx)+((prog.rbest&&prog.rbest[lvlIdx])?`<br>Your best: <b>${fmtT(prog.rbest[lvlIdx])}</b> ${MEDAL_ICON[(prog.medal||[])[lvlIdx]||0]}`:'');show('intro');}
+ $('iMedal').innerHTML=secret?'':medalLine(slot())+((prog.rbest&&prog.rbest[slot()])?`<br>Your best: <b>${fmtT(prog.rbest[slot()])}</b> ${MEDAL_ICON[(prog.medal||[])[slot()]||0]}`:'');show('intro');}
 function beginRealm(){if(state!=='intro')return;hide('intro');state='play';if(secret)bannerT=200;if(isTouch)show('touch');}
 function respawn(){jumpBuf=0;P.x=checkpoint.x-P.w/2;P.y=checkpoint.y-P.h-2;P.vx=0;P.vy=0;P.inv=90;P.onPlat=null;}
 
@@ -1114,7 +1145,7 @@ function update(){
  if(state!=='play')return;
  // a few frozen frames on a bounce or a bump make the hit land; they don't count on the clock
  if(freezeT>0){freezeT--;return;}
- if(secret)secFrames++;else lvlFrames++;if(tick%6===0){const te=$('tmr');if(te){const cur=secret?0:medalFor(lvlIdx,lvlFrames*F2MS);te.textContent='⏱ '+fmtT(curRunMs())+(cur?' '+MEDAL_ICON[cur]:'');}}
+ if(secret)secFrames++;else lvlFrames++;if(tick%6===0){const te=$('tmr');if(te){const cur=secret?0:medalFor(slot(),lvlFrames*F2MS);te.textContent='⏱ '+fmtT(curRunMs())+(cur?' '+MEDAL_ICON[cur]:'');}}
  updCrumbles();
  gustT=(gustT+1)%330;const gust=gustT>200&&gustT<320;if(gustT===195)sfxIfWind();
  // platforms
@@ -1381,7 +1412,7 @@ function drawSnow(){const g=ctx;const em=th&&th.key==='ember';for(const s of sno
 function drawBanner(){
  if(bannerT<=0)return;const g=ctx;const a=Math.min(1,bannerT/30,(200-bannerT)/20);g.save();g.globalAlpha=a;
  const y=170;g.fillStyle='rgba(8,14,50,.78)';rr(g,W/2-220,y-62,440,124,22);g.fill();g.strokeStyle=th.col;g.lineWidth=3;g.stroke();
- g.textAlign='center';g.fillStyle='#bcd8ff';g.font='600 16px Fredoka';g.fillText(secret?`SECRET REALM · PART ${sec+1} OF 5`:`REALM ${lvlIdx+1} OF 5`,W/2,y-30);
+ g.textAlign='center';g.fillStyle='#bcd8ff';g.font='600 16px Fredoka';g.fillText(secret?`SECRET REALM · PART ${sec+1} OF 5`:ext?'EXTENDED REALM':`REALM ${lvlIdx+1} OF 5`,W/2,y-30);
  g.fontKerning='none';g.fillStyle=th.col;g.font='700 20px "Cinzel Decorative"';g.fillText('Realm of the',W/2,y-2);
  g.fillStyle='#fff';g.font='900 34px "Cinzel Decorative"';g.fillText(`${th.el} Guardian`,W/2,y+36);
  g.restore();}
@@ -1587,26 +1618,31 @@ function saveProg(){try{localStorage.setItem('wgr_prog',JSON.stringify(prog));}c
 function isPerfect(i){return prog.total[i]>0&&prog.best[i]>=prog.total[i];}
 function perfectCount(){return [0,1,2,3,4].filter(isPerfect).length;}
 function secretUnlocked(){return SRV.unlocked&&perfectCount()===5;}
-function recordRealm(i,got,tot){const was=secretUnlocked();prog.reached=Math.max(prog.reached,i+1);prog.best[i]=Math.max(prog.best[i]||0,got);prog.total[i]=tot;saveProg();
+function recordRealm(i,got,tot){const was=secretUnlocked();if(i<5)prog.reached=Math.max(prog.reached,i+1);prog.best[i]=Math.max(prog.best[i]||0,got);prog.total[i]=tot;saveProg();
  let msg=`Snowflakes found in this realm: ${got} / ${tot}`+(got>=tot?'  ✓ All found!':'');
  if(!was&&secretUnlocked())$('rStat').innerHTML=msg+'<br><b style="color:#7fe6ff">✦ A secret realm has been unlocked! Find it under Realms on the title screen.</b>';
  else $('rStat').textContent=msg;}
-function showRealms(){
- const r=$('rgrid');r.innerHTML='';
- THEMES.forEach((t,i)=>{const gate=!realmOpen(i);const open=!gate,done=prog.total[i]>0;const md=(prog.medal||[])[i]||0,rb=(prog.rbest||[])[i]||0;const b=document.createElement('button');b.className='rc'+(open?'':' lock');b.style.setProperty('--c',t.col);
-  const st=gate?`🔒 Awaken ${t.name} in the park`:(isPerfect(i)?'❄ All found! ✓':prog.total[i]?`❄ ${prog.best[i]} / ${prog.total[i]}`:'❄ Not played yet')+(rb?` · <span class="md">${MEDAL_ICON[md]||'⏱'}</span> ${fmtT(rb)}`:'');
+let rExt=false;
+function showRealms(x){
+ if(x!==undefined)rExt=!!x;const r=$('rgrid');r.innerHTML='';const off=rExt?5:0;
+ document.querySelectorAll('#rTabs .tab').forEach(b=>b.classList.toggle('on',(b.dataset.x==='1')===rExt));
+ $('rSubT').textContent=rExt?'Longer, tougher versions of every realm. A reward for finishing the quest at the Throne.':'Find every snowflake in all five realms to unlock a secret realm.';
+ THEMES.forEach((t,i)=>{const k=i+off;const open=rExt?SRV.unlocked:realmOpen(i);const done=prog.total[k]>0;const md=(prog.medal||[])[k]||0,rb=(prog.rbest||[])[k]||0;const b=document.createElement('button');b.className='rc'+(open?'':' lock');b.style.setProperty('--c',t.col);
+  const st=!open?(rExt?'🔒 Opens at the Throne':`🔒 Awaken ${t.name} in the park`):(isPerfect(k)?'❄ All found! ✓':prog.total[k]?`❄ ${prog.best[k]} / ${prog.total[k]}`:'❄ Not played yet')+(rb?` · <span class="md">${MEDAL_ICON[md]||'⏱'}</span> ${fmtT(rb)}`:'');
   b.innerHTML=`<div class="rp" style="${done?`background-image:url(${DATA[t.key]}),${PBG(t.col)}`:''}">${done?'':`<svg viewBox="0 0 24 24">${ICONS[t.icon]}</svg>`}</div><div class="rn">Realm of the ${t.el} Guardian</div><div class="rs">${st}</div>`;
-  if(open)b.onclick=()=>{audioInit();runOn=false;runTimes=[];playerName=SRV.name;totalCoins=0;hide('realms');hide('title');startLevel(i);};r.appendChild(b);});
- const un=secretUnlocked();const b=document.createElement('button');b.className='rc secret'+(un?'':' lock');b.style.setProperty('--c','#7fe6ff');
- b.innerHTML=`<div class="rp" style="background-image:url(${DATA.medFront})"></div><div class="rn">${un?'Secret Realm: The Badge Relay':'Secret Realm'}</div><div class="rs">${un?(prog.secretDone?'✦ Completed':'✦ Unlocked!'):!SRV.unlocked?'🔒 Opens after the Throne':`🔒 All snowflakes found in ${perfectCount()} / 5 realms`}</div>`;
- if(un)b.onclick=()=>{audioInit();playerName=SRV.name;totalCoins=0;hide('realms');hide('title');startLevel(5);};r.appendChild(b);
+  if(open)b.onclick=()=>{audioInit();runOn=false;runTimes=[];playerName=SRV.name;totalCoins=0;hide('realms');hide('title');startLevel(i,false,rExt);};r.appendChild(b);});
+ if(!rExt){const un=secretUnlocked();const b=document.createElement('button');b.className='rc secret'+(un?'':' lock');b.style.setProperty('--c','#7fe6ff');
+  b.innerHTML=`<div class="rp" style="background-image:url(${DATA.medFront})"></div><div class="rn">${un?'Secret Realm: The Badge Relay':'Secret Realm'}</div><div class="rs">${un?(prog.secretDone?'✦ Completed':'✦ Unlocked!'):!SRV.unlocked?'🔒 Opens after the Throne':`🔒 All snowflakes found in ${perfectCount()} / 5 realms`}</div>`;
+  if(un)b.onclick=()=>{audioInit();playerName=SRV.name;totalCoins=0;hide('realms');hide('title');startLevel(5);};r.appendChild(b);}
  show('realms');}
 
 
 // ---------- Medals ----------
 // Time targets for each realm in seconds: gold, silver, bronze. First guesses from each realm's length;
 // tune them once real times come in (the server logs every realm time).
-const MEDAL_S=[[45,70,110],[32,44,62],[45,70,110],[50,78,120],[50,78,120]];
+const MEDAL_S=[[45,70,110],[32,44,62],[45,70,110],[50,78,120],[50,78,120],
+ // the extended realms (slots 5-9), also first guesses
+ [100,150,230],[62,84,118],[105,160,240],[115,170,255],[115,170,255]];
 const MEDAL_ICON=['','🥉','🥈','🥇'],MEDAL_NAME=['','Bronze','Silver','Gold'];
 function medalFor(i,ms){const m=MEDAL_S[i];if(!m||!(ms>0))return 0;const sec=ms/1000;return sec<=m[0]?3:sec<=m[1]?2:sec<=m[2]?1:0;}
 function medalLine(i){const m=MEDAL_S[i];return m?`🥇 <b>${fmtS(m[0])}</b> · 🥈 <b>${fmtS(m[1])}</b> · 🥉 <b>${fmtS(m[2])}</b>`:'';}
@@ -1640,24 +1676,25 @@ function tellParent(type,extra){if(!FRAMED)return;try{window.parent.postMessage(
 // the server checks again before any time is saved.
 const SRV_KEY='wgr_srv_'+VENUE;
 // realms: which of the five are open, in order (Spirit, Water, Earth, Air, Fire). A realm opens when its guardian is
-// awakened in the park; Spirit is open to everyone; a Winter Keeper (unlocked) has all five plus the timed quest,
-// the leaderboards and the secret realm.
-let SRV={ok:false,unlocked:false,name:'Brave Explorer',monumentDone:false,realms:[true,false,false,false,false]};
-{const c=lsGet(SRV_KEY);if(c&&c.tok===guestToken()){SRV.unlocked=!!c.unlocked;SRV.name=c.name||SRV.name;SRV.monumentDone=!!c.monumentDone;if(Array.isArray(c.realms)&&c.realms.length===5)SRV.realms=c.realms.map(Boolean);}}
-function srvKeep(){lsSet(SRV_KEY,{tok:guestToken(),unlocked:SRV.unlocked,name:SRV.name,monumentDone:SRV.monumentDone,realms:SRV.realms});}
+// awakened in the park, and none is open before that. A Winter Keeper (unlocked) has all five, their extended
+// versions, the timed quest, the leaderboards and the secret realm.
+let SRV={ok:false,unlocked:false,name:'Brave Explorer',realms:[false,false,false,false,false]};
+{const c=lsGet(SRV_KEY);if(c&&c.tok===guestToken()){SRV.unlocked=!!c.unlocked;SRV.name=c.name||SRV.name;if(Array.isArray(c.realms)&&c.realms.length===5)SRV.realms=c.realms.map(Boolean);}}
+function srvKeep(){lsSet(SRV_KEY,{tok:guestToken(),unlocked:SRV.unlocked,name:SRV.name,realms:SRV.realms});}
 function realmOpen(i){return SRV.unlocked||!!SRV.realms[i];}
 function openCount(){return [0,1,2,3,4].filter(realmOpen).length;}
+const NOTE_LOCK='Each guardian you awaken in the park opens their realm here. Finish the quest at the Throne to open the extended realms.';
 function applySrv(){$('nameOut').textContent=SRV.name;const n=$('lockNote');
  if(SRV.unlocked){n.classList.add('hidden');$('bStart').textContent='Start Quest';const s2=load();if(s2&&s2.level>0&&!s2.done){$('bCont').classList.remove('hidden');$('bCont').textContent=`Continue · Realm ${s2.level+1}`;}}
- else{n.classList.remove('hidden');n.textContent='Each guardian you awaken in the park opens their realm here. The full quest and the leaderboards open at the Throne.';
-  $('bStart').textContent=openCount()>1?'Choose a Realm':SRV.monumentDone?'Play Again':'Start Quest';$('bCont').classList.add('hidden');}}
+ else{n.classList.remove('hidden');n.textContent=NOTE_LOCK;
+  $('bStart').textContent='Choose a Realm';$('bCont').classList.add('hidden');}}
 let srvReady=null;
-function srvLoad(){srvReady=api('/state').then(j=>{SRV.ok=true;SRV.unlocked=!!j.unlocked;SRV.name=j.name||SRV.name;SRV.monumentDone=!!j.monumentDone;if(Array.isArray(j.realms)&&j.realms.length===5)SRV.realms=j.realms.map(Boolean);SRV.realms[0]=true;srvKeep();applySrv();flushRealm();return true;}).catch(()=>{applySrv();return false;});return srvReady;}
-// Freeing a guardian in any open realm is what counts at the Builder's Monument. If the signal drops, try again next time.
+function srvLoad(){srvReady=api('/state').then(j=>{SRV.ok=true;SRV.unlocked=!!j.unlocked;SRV.name=j.name||SRV.name;if(Array.isArray(j.realms)&&j.realms.length===5)SRV.realms=j.realms.map(Boolean);srvKeep();applySrv();flushRealm();return true;}).catch(()=>{applySrv();return false;});return srvReady;}
+// Realm times go to the server so the medal times can be tuned. If the signal drops, try again next time.
 const PEND_KEY='wgr_pending_realm_'+VENUE;
 function flushRealm(){const p=lsGet(PEND_KEY);if(!p||p.tok!==guestToken())return Promise.resolve(false);
- return api('/realm',{method:'POST',body:{realm:p.realm,ms:p.ms}}).then(j=>{lsSet(PEND_KEY,null);if(j.counted){SRV.monumentDone=true;srvKeep();}tellParent('realm',{realm:p.realm,counted:!!j.counted});return true;}).catch(e=>{if(e.status&&e.status<500&&e.status!==429)lsSet(PEND_KEY,null);return false;});}
-function reportRealm(i,ms){if(!realmOpen(i))return;lsSet(PEND_KEY,{tok:guestToken(),realm:i,ms:Math.round(ms)});flushRealm();}
+ return api('/realm',{method:'POST',body:{realm:p.realm,ms:p.ms,extended:!!p.ext}}).then(()=>{lsSet(PEND_KEY,null);return true;}).catch(e=>{if(e.status&&e.status<500&&e.status!==429)lsSet(PEND_KEY,null);return false;});}
+function reportRealm(i,ms,x){if(!realmOpen(i))return;lsSet(PEND_KEY,{tok:guestToken(),realm:i,ms:Math.round(ms),ext:!!x});flushRealm();}
 // A full quest is timed against the server's clock from Start Quest.
 let runId=null;
 function newRun(){runId=null;if(!SRV.unlocked)return;api('/run',{method:'POST'}).then(j=>{runId=j.runId||null;}).catch(()=>{});}
@@ -1703,15 +1740,15 @@ function showRescue(){
  save({level:Math.min(lvlIdx+1,4),rescued,coins:totalCoins,name:playerName,kid:kidSel,done:lvlIdx===4});
  $('rescue').style.setProperty('--c',th.col);$('rPor').style.backgroundImage=`url(${DATA[th.key]}),${PBG(th.col)}`;
  $('rTitle').textContent=`${th.name} is free!`;$('rSub').textContent=`Guardian of ${th.el}`;$('rSub').style.color=th.col;$('rMsg').textContent=th.lore.meet;$('rFact').innerHTML=`<b>Did you know?</b> ${th.lore.fact}`;$('rescue').querySelector('.card').scrollTop=0;
- const got=L.ents.filter(e=>e.t==='coin'&&e.got).length;recordRealm(lvlIdx,got,L.coins);
- const lms=lvlFrames*F2MS;if(runOn){if(runTimes.length===lvlIdx)runTimes.push(lms);else runOn=false;}reportRealm(lvlIdx,lms);
- if(got>=L.coins){prog.ptime=prog.ptime||[];if(!prog.ptime[lvlIdx]||lms<prog.ptime[lvlIdx])prog.ptime[lvlIdx]=lms;saveProg();}
+ const got=L.ents.filter(e=>e.t==='coin'&&e.got).length;recordRealm(slot(),got,L.coins);
+ const lms=lvlFrames*F2MS;if(runOn){if(runTimes.length===lvlIdx)runTimes.push(lms);else runOn=false;}reportRealm(lvlIdx,lms,ext);
+ if(got>=L.coins&&!ext){prog.ptime=prog.ptime||[];if(!prog.ptime[lvlIdx]||lms<prog.ptime[lvlIdx])prog.ptime[lvlIdx]=lms;saveProg();}
  $('rStat').insertAdjacentText('afterbegin',`⏱ ${fmtT(lms)}   ·   `);
- {const md=recordMedal(lvlIdx,lms),m=MEDAL_S[lvlIdx],d=document.createElement('div');d.style.cssText='margin-bottom:6px;font-weight:700;color:#fff';
+ {const md=recordMedal(slot(),lms),m=MEDAL_S[slot()],d=document.createElement('div');d.style.cssText='margin-bottom:6px;font-weight:700;color:#fff';
   d.textContent=md.got?`${MEDAL_ICON[md.got]} ${MEDAL_NAME[md.got]} medal!`+(md.got<3?`  ${MEDAL_NAME[md.got+1]} is under ${fmtS(m[2-md.got])}.`:''):`Bronze medal is under ${fmtS(m[2])}.`;
   $('rStat').insertAdjacentElement('afterbegin',d);if(md.got>md.was)setTimeout(()=>sfx('medal'),900);}save({level:Math.min(lvlIdx+1,4),rescued,coins:totalCoins,name:playerName,kid:kidSel,done:lvlIdx===4||!SRV.unlocked,runOn,runTimes,runId});
- const stop=!runOn;if(!SRV.unlocked){const d=document.createElement('div');d.style.cssText='margin-top:6px;color:#ffd36a';d.textContent='Each guardian you awaken in the park opens their realm here. The full quest opens at the Throne.';$('rStat').appendChild(d);}
- $('bNext').textContent=stop?(SRV.unlocked||openCount()>1?'More Realms ➜':FRAMED?'Back to Castle Quest ➜':'Done ➜'):lvlIdx<4?'Next Realm ➜':'Finish the Quest ➜';show('rescue');hide('touch');
+ const stop=!runOn;if(!SRV.unlocked){const d=document.createElement('div');d.style.cssText='margin-top:6px;color:#ffd36a';d.textContent=NOTE_LOCK;$('rStat').appendChild(d);}
+ $('bNext').textContent=stop?'More Realms ➜':lvlIdx<4?'Next Realm ➜':'Finish the Quest ➜';show('rescue');hide('touch');
 }
 function showVictory(sm){
  const wasSecret=secret||sm;state='victory';secret=false;$('vTime').textContent='';
@@ -1737,26 +1774,26 @@ function buildKids(){$('kids').innerHTML='';KIDS.forEach((K,i)=>{const b=documen
  b.onclick=()=>{kidSel=i;audioInit();sfx('coin');buildKids();};$('kids').appendChild(b);});}
 const sv=load();if(sv&&sv.rescued)prog.reached=Math.max(prog.reached,Math.min(4,sv.rescued));if(sv){kidSel=sv.kid||0;if(sv.level>0&&!sv.done&&SRV.unlocked){$('bCont').classList.remove('hidden');$('bCont').textContent=`Continue · Realm ${sv.level+1}`;}}
 buildKids();
-$('bStart').onclick=()=>{audioInit();if(!SRV.unlocked&&openCount()>1){showRealms();return;}runOn=SRV.unlocked;runTimes=[];newRun();playerName=SRV.name;rescued=0;totalCoins=0;hide('title');$('stName').textContent=playerName||'explorer';
- $('stGoal').textContent=SRV.unlocked?'Race through all five realms and free every guardian.':'Free the first guardian, Aurora. Each guardian you awaken in the park opens their realm here.';show('story');state='story';};
+$('bStart').onclick=()=>{audioInit();if(!SRV.unlocked){showRealms(false);return;}runOn=SRV.unlocked;runTimes=[];newRun();playerName=SRV.name;rescued=0;totalCoins=0;hide('title');$('stName').textContent=playerName||'explorer';
+ show('story');state='story';};
 $('bCont').onclick=()=>{const sv=load();if(!sv)return;audioInit();runTimes=Array.isArray(sv.runTimes)?sv.runTimes.slice():[];runOn=!!sv.runOn&&runTimes.length===sv.level;runId=sv.runId||null;playerName=SRV.name;rescued=sv.rescued||sv.level;totalCoins=sv.coins||0;hide('title');startLevel(sv.level);};
 $('bGo').onclick=()=>{hide('story');startLevel(0);};
 function toTitle(){secret=false;hide('pause');hide('rescue');hide('hud');hide('btns');hide('touch');L=null;state='title';th=THEMES[0];applySrv();show('title');}
-// A timed quest carries on to the next realm. A single realm played from the list goes back to the list
-// (or back to Castle Quest when it is the only one open).
-$('bNext').onclick=()=>{if(!runOn){const more=SRV.unlocked||openCount()>1;toTitle();if(more)showRealms();else tellParent('close');return;}hide('rescue');if(lvlIdx<4)startLevel(lvlIdx+1);else showVictory();};
+// A timed quest carries on to the next realm. A single realm played from the list goes back to the list.
+$('bNext').onclick=()=>{if(!runOn){toTitle();showRealms();return;}hide('rescue');if(lvlIdx<4)startLevel(lvlIdx+1);else showVictory();};
 $('bExit').onclick=()=>tellParent('close');$('bPExit').onclick=()=>{toTitle();tellParent('close');};
 $('bName').onclick=()=>{audioInit();sfx('coin');api('/name',{method:'POST'}).then(j=>{if(j.name){SRV.name=j.name;srvKeep();applySrv();}}).catch(()=>{});};
 $('bLB').onclick=()=>{audioInit();showLB('lb_full');};$('bVLB').onclick=()=>showLB('lb_full');$('bLBBack').onclick=()=>hide('lb');
 document.querySelectorAll('#lb .tab').forEach(b=>b.onclick=()=>showLB(b.dataset.b));
-srvLoad();
-$('bRealms').onclick=()=>{audioInit();showRealms();};$('bRBack').onclick=()=>hide('realms');
+const WANT=['spirit','water','earth','air','fire'].indexOf((new URLSearchParams(location.search).get('realm')||'').toLowerCase());
+srvLoad().then(()=>{if(WANT<0||state!=='title'||!realmOpen(WANT))return;runOn=false;runTimes=[];playerName=SRV.name;totalCoins=0;hide('realms');hide('title');startLevel(WANT);});
+$('bRealms').onclick=()=>{audioInit();showRealms();};document.querySelectorAll('#rTabs .tab').forEach(b=>b.onclick=()=>showRealms(b.dataset.x==='1'));$('bRBack').onclick=()=>hide('realms');
 $('bSecret').onclick=()=>{hide('victory');parts=[];startLevel(5);};
 $('bAgain').onclick=()=>{hide('victory');parts=[];state='title';$('bCont').classList.add('hidden');applySrv();show('title');};
 function pause(){if(state!=='play')return;clearInput();state='paused';show('pause');}
 function resume(){hide('pause');state='play';}
 $('bPause').onclick=()=>{state==='paused'?resume():pause();};
-$('bResume').onclick=resume;$('bRestart').onclick=()=>{hide('pause');if(secret)startSection(sec,false,true);else startLevel(lvlIdx,true);};$('bBegin').onclick=()=>{audioInit();beginRealm();};
+$('bResume').onclick=resume;$('bRestart').onclick=()=>{hide('pause');if(secret)startSection(sec,false,true);else startLevel(lvlIdx,true,ext);};$('bBegin').onclick=()=>{audioInit();beginRealm();};
 $('bMenu').onclick=()=>{secret=false;hide('pause');hide('hud');hide('btns');hide('touch');L=null;state='title';th=THEMES[0];
  applySrv();show('title');};
 function setMute(m){muted=m;$('bMute').textContent=muted?'✕':'♪';try{localStorage.setItem('wgr_mute',muted?'1':'0');}catch(e){}MUS.mute(muted);}

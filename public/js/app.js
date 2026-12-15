@@ -1438,7 +1438,6 @@ function challengeHtml(station) {
       <p class="challenge__prompt">${escapeHtml(challenge.prompt)}</p>
       <div data-quiz-card>${quizCardHtml(station, 0, null)}</div>
       <button class="textButton" data-quiz-skip type="button">${escapeHtml(t('Skip the quiz'))}</button>
-      ${station.type === 'monument' ? gameOfferHtml() : ''}
     </div>`;
   }
 
@@ -2210,9 +2209,7 @@ function renderStation(slug) {
   const monumentSession = station.type === 'monument' ? Store.state.session : null;
   const extra = monumentSession?.builderQuizAt
     ? `<p class="fineprint">${escapeHtml(t('You finished the builder quiz. This stop is optional.'))}</p>`
-    : monumentSession?.builderGameAt
-      ? `<p class="fineprint">${escapeHtml(t('You freed a guardian in the game. This stop is optional.'))}</p>`
-      : '';
+    : station.type === 'guardian' ? gameRealmHtml(station.element) : '';
   const art = stationArt(station);
   const sky = station.type === 'guardian' ? realmSkyHtml(station.element) : '';
   const waveRealm = station.type === 'guardian' && REALM_META[station.element]?.wave ? station.element : '';
@@ -2630,35 +2627,41 @@ let gameFrame = null;
 let gameTrigger = null;
 
 /** Monument Play step: the game as the other way through. Empty when the park has no game. */
-function gameOfferHtml() {
-  if (!Store.gameEnabled()) return '';
+/**
+ * On a guardian's page, once that guardian is awakened: their realm in the game is open.
+ * The game is a reward only. It is not offered at the Builder's Monument.
+ */
+function gameRealmHtml(realm) {
+  if (!Store.gameEnabled() || !realm) return '';
+  const done = (Store.state.session?.realms || []).some((r) => r.realm === realm && r.complete);
+  if (!done) return '';
   return `<div class="gameOffer">
-    <p class="gameOffer__ask">${escapeHtml(t('Prefer to play? Free the first guardian in Winter Guardians Rescue. It counts here in place of the quiz.'))}</p>
-    <button class="textButton textButton--play" data-open-game type="button">${escapeHtml(t('Play the game'))}</button>
+    <p class="gameOffer__ask">${escapeHtml(t('You awakened this guardian. Their realm is now open in Winter Guardians Rescue.'))}</p>
+    <button class="textButton textButton--play" data-open-game="${escapeHtml(realm)}" type="button">${escapeHtml(t('Play their realm'))}</button>
   </div>`;
 }
 
 /**
- * Winter Keepers get the whole game. Before that, each guardian awakened in the park opens
- * that guardian's realm, so the card appears once the first one is earned.
+ * Each guardian awakened in the park opens that guardian's realm, so the card appears once
+ * the first one is earned. Winter Keepers also get the extended version of every realm.
  */
 function gameRewardHtml() {
   if (!Store.gameUnlocked()) {
     if (!Store.gameRealmsEarned()) return '';
     return `<div class="gameReward">
     <h3 class="gameReward__title">${escapeHtml(t('Winter Guardians Rescue'))}</h3>
-    <p class="gameReward__body">${escapeHtml(t('Each guardian you awaken opens their realm in the game. The full quest and the leaderboards open at the Throne.'))}</p>
+    <p class="gameReward__body">${escapeHtml(t('Each guardian you awaken opens their realm in the game. Finish the quest at the Throne to open the extended realms.'))}</p>
     <button class="textButton textButton--play" data-open-game type="button">${escapeHtml(t('Play the game'))}</button>
   </div>`;
   }
   return `<div class="gameReward">
     <h3 class="gameReward__title">${escapeHtml(t('Winter Guardians Rescue'))}</h3>
-    <p class="gameReward__body">${escapeHtml(t('A reward for Winter Keepers: race through all five realms and climb the leaderboard.'))}</p>
+    <p class="gameReward__body">${escapeHtml(t('A reward for Winter Keepers: the extended realms are open, along with the timed quest and the leaderboards.'))}</p>
     <button class="textButton textButton--play" data-open-game type="button">${escapeHtml(t('Play Winter Guardians Rescue'))}</button>
   </div>`;
 }
 
-function openGame() {
+function openGame(realm) {
   if (gameFrame || !Store.gameEnabled()) return;
   const venue = Store.state.adventure?.venueCode || Store.state.path.venueCode || 'nh';
   gameTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -2673,7 +2676,9 @@ function openGame() {
   frame.setAttribute('allow', 'autoplay; fullscreen');
   // The game follows the language the guest is reading the site in.
   const lang = window.Lang?.french() ? 'fr' : 'en';
-  frame.src = `/play/?venue=${encodeURIComponent(venue)}&lang=${lang}&v=${encodeURIComponent(window.__CQ_BUILD__ || '')}`;
+  // Opened from a guardian's page, the game goes straight to that guardian's realm.
+  const at = REALM_META[realm] ? `&realm=${encodeURIComponent(realm)}` : '';
+  frame.src = `/play/?venue=${encodeURIComponent(venue)}&lang=${lang}${at}&v=${encodeURIComponent(window.__CQ_BUILD__ || '')}`;
   wrap.appendChild(frame);
   document.body.appendChild(wrap);
   document.body.classList.add('is-gaming');
@@ -2689,7 +2694,6 @@ function closeGame() {
   const trigger = gameTrigger;
   gameTrigger = null;
   if (trigger && document.contains(trigger)) requestAnimationFrame(() => trigger.focus());
-  // The game may have marked the Monument as played meanwhile.
   Store.reconcile().then(repaintAfterGame);
 }
 
@@ -2705,15 +2709,7 @@ window.addEventListener('message', (event) => {
   if (event.origin !== location.origin) return;
   const data = event.data;
   if (!data || data.source !== 'wgr' || !gameFrame) return;
-  if (data.type === 'close') { closeGame(); return; }
-  if (data.type === 'realm' && data.counted) {
-    const before = Boolean(Store.state.session?.builderGameAt);
-    Store.reconcile().then(() => {
-      if (!before && Store.state.session?.builderGameAt) {
-        toast(t('You freed a guardian! The Builder’s Monument is marked as played.'), { warm: true });
-      }
-    });
-  }
+  if (data.type === 'close') closeGame();
 });
 
 /* -------------------------------------------------------------------------- */
@@ -4792,7 +4788,8 @@ function wire() {
       return;
     }
     if (event.target.closest('[data-open-journey]')) { openPanel('journey'); return; }
-    if (event.target.closest('[data-open-game]')) { openGame(); return; }
+    const play = event.target.closest('[data-open-game]');
+    if (play) { openGame(play.dataset.openGame); return; }
     if (event.target.closest('[data-show-reward]')) { showReward(); return; }
     if (event.target.closest('[data-close-finale]')) { hideFinale(); return; }
 

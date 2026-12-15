@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Winter Guardians Rescue: the game API against a temporary SQLite database.
- * Covers the Monument rule, the Throne unlock, generated names, score checks,
+ * Covers realm unlocks, the Throne unlock, generated names, score checks,
  * per-park boards and the shipped game page.
  * Run: node scripts/test-game.js
  */
@@ -78,8 +78,8 @@ process.env.GAME_VENUES = 'nh';
   const state = await call(guest, 'GET', '/api/game/state?venue=nh');
   assert.strictEqual(state.status, 200);
   assert.strictEqual(state.body.unlocked, false);
-  assert.strictEqual(state.body.monumentDone, false);
-  assert.deepStrictEqual(state.body.realms, [true, false, false, false, false], 'only the starter realm is open');
+  assert.strictEqual('monumentDone' in state.body, false, 'the game is no longer part of the Monument');
+  assert.deepStrictEqual(state.body.realms, [false, false, false, false, false], 'no realm is open before a guardian is awakened');
   const NAME = new RegExp(`^(${game.NAME_FIRST.join('|')}) (${game.NAME_SECOND.join('|')}) [1-9][0-9]?$`);
   assert.match(state.body.name, NAME, 'name comes from the word lists');
   assert.strictEqual((await call(guest, 'GET', '/api/game/state?venue=nh')).body.name, state.body.name, 'name is kept');
@@ -87,17 +87,15 @@ process.env.GAME_VENUES = 'nh';
   assert.match(rerolled.body.name, NAME, 'a typed name is ignored');
   assert.notStrictEqual(rerolled.body.name, 'something rude');
 
-  /* ---------------- Builder's Monument: one realm counts ---------------- */
-  // No quest today: the realm is accepted but nothing is marked.
-  const early = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 90000 });
-  assert.strictEqual(early.status, 200);
-  assert.strictEqual(early.body.counted, false);
-
+  /* ---------------- the game is not a way through the Monument ---------------- */
   await quest.startSession(guest, nh.id, 'builders', null, 3);
   assert.strictEqual((await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 500 })).status, 400, 'too quick to be a realm');
   assert.strictEqual((await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 9, ms: 90000 })).status, 400);
-  const second = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 1, ms: 90000 });
-  assert.strictEqual(second.body.counted, false, 'a realm that is not open to the guest does not count');
+  const early = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 90000 });
+  assert.strictEqual(early.status, 200);
+  assert.strictEqual(early.body.logged, false, 'a realm that is not open to the guest is not logged');
+  assert.strictEqual('counted' in early.body, false);
+  assert.strictEqual(typeof quest.markBuilderGame, 'undefined', 'nothing marks the Monument from the game');
 
   /* ---------------- awakening a guardian in the park opens their realm ---------------- */
   {
@@ -111,37 +109,32 @@ process.env.GAME_VENUES = 'nh';
     await awaken('fire');
     const st = await call(walker, 'GET', '/api/game/state?venue=nh');
     // game order: spirit, water, earth, air, fire
-    assert.deepStrictEqual(st.body.realms, [true, true, false, false, true]);
+    assert.deepStrictEqual(st.body.realms, [false, true, false, false, true]);
     assert.strictEqual(st.body.unlocked, false, 'the timed quest and leaderboards still wait for the Throne');
     const bootW = await call(walker, 'GET', '/api/bootstrap?venue=nh');
-    assert.deepStrictEqual(bootW.body.game.realms, [true, true, false, false, true]);
+    assert.deepStrictEqual(bootW.body.game.realms, [false, true, false, false, true]);
     const earth = await call(walker, 'POST', '/api/game/realm?venue=nh', { realm: 2, ms: 90000 });
-    assert.strictEqual(earth.body.counted, false, 'Earth is still locked for this guest');
+    assert.strictEqual(earth.body.logged, false, 'Earth is still locked for this guest');
+    const spirit = await call(walker, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 90000 });
+    assert.strictEqual(spirit.body.logged, false, 'Spirit is locked too until Aurora is awakened');
     const fire = await call(walker, 'POST', '/api/game/realm?venue=nh', { realm: 4, ms: 90000 });
-    assert.strictEqual(fire.body.counted, true, 'freeing an opened realm counts at the Monument');
+    assert.strictEqual(fire.body.logged, true, 'an opened realm is logged');
+    const fireX = await call(walker, 'POST', '/api/game/realm?venue=nh', { realm: 4, ms: 90000, extended: true });
+    assert.strictEqual(fireX.body.logged, false, 'extended realms wait for the Throne');
+    const after = await quest.loadSession(walker, nh.id);
+    assert.strictEqual(after.builder_game_at, null, 'playing never touches the Monument');
+    const ev = await db.all('SELECT type FROM quest_events WHERE guest_id = ?', [walker]);
+    assert.strictEqual(ev.filter((e) => e.type === 'game_realm').length, 1, 'logged once');
     assert.strictEqual((await call(walker, 'POST', '/api/game/run?venue=nh')).status, 403, 'no timed quest before the Throne');
     // It stays open on a later day, and a wiped quest takes it away again.
     await db.run(`UPDATE quest_sessions SET operating_date = '2020-01-01' WHERE id = ?`, [started.row.id]);
-    assert.deepStrictEqual((await call(walker, 'GET', '/api/game/state?venue=nh')).body.realms, [true, true, false, false, true]);
+    assert.deepStrictEqual((await call(walker, 'GET', '/api/game/state?venue=nh')).body.realms, [false, true, false, false, true]);
     await db.run('UPDATE quest_sessions SET reset_at = ? WHERE id = ?', [now(), started.row.id]);
-    assert.deepStrictEqual((await call(walker, 'GET', '/api/game/state?venue=nh')).body.realms, [true, false, false, false, false]);
+    assert.deepStrictEqual((await call(walker, 'GET', '/api/game/state?venue=nh')).body.realms, [false, false, false, false, false]);
   }
 
-  const freed = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 90000 });
-  assert.strictEqual(freed.body.counted, true);
-  assert.strictEqual(freed.body.alreadyCompleted, false);
-  const again = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 0, ms: 80000 });
-  assert.strictEqual(again.body.alreadyCompleted, true);
-
   const session = await quest.loadSession(guest, nh.id);
-  assert.ok(session.builder_game_at, 'builder_game_at is set');
-  assert.strictEqual(session.builder_quiz_at, null, 'the quiz stays separate');
-  const pub = quest.publicSession(session, []);
-  assert.ok(pub.builderGameAt);
-  assert.strictEqual(pub.winterKeeper, false, 'the game never makes a Winter Keeper');
-  const events = await db.all('SELECT type FROM quest_events WHERE session_id = ?', [session.id]);
-  assert.strictEqual(events.filter((e) => e.type === 'builder_game_completed').length, 1, 'tracked once');
-  assert.strictEqual((await call(guest, 'GET', '/api/game/state?venue=nh')).body.monumentDone, true);
+  assert.strictEqual(quest.publicSession(session, []).winterKeeper, false, 'the game never makes a Winter Keeper');
 
   /* ---------------- locked until the Throne ---------------- */
   assert.strictEqual((await call(guest, 'POST', '/api/game/run?venue=nh')).status, 403);
@@ -150,12 +143,14 @@ process.env.GAME_VENUES = 'nh';
   });
   assert.strictEqual(lockedSubmit.status, 403);
   let boot = await call(guest, 'GET', '/api/bootstrap?venue=nh');
-  assert.deepStrictEqual(boot.body.game, { enabled: true, unlocked: false, realms: [true, false, false, false, false] });
+  assert.deepStrictEqual(boot.body.game, { enabled: true, unlocked: false, realms: [false, false, false, false, false] });
 
   await db.run('UPDATE quest_sessions SET quest_complete_at = ? WHERE id = ?', [now(), session.id]);
   assert.strictEqual((await call(guest, 'GET', '/api/game/state?venue=nh')).body.unlocked, true);
   boot = await call(guest, 'GET', '/api/bootstrap?venue=nh');
   assert.deepStrictEqual(boot.body.game, { enabled: true, unlocked: true, realms: [true, true, true, true, true] });
+  const keeperX = await call(guest, 'POST', '/api/game/realm?venue=nh', { realm: 2, ms: 150000, extended: true });
+  assert.strictEqual(keeperX.body.logged, true, 'a Winter Keeper plays the extended realms');
 
   // Still open on a later day: an old finished quest is enough.
   await db.run(`UPDATE quest_sessions SET operating_date = '2020-01-01' WHERE id = ?`, [session.id]);
@@ -321,6 +316,26 @@ process.env.GAME_VENUES = 'nh';
     for (const word of game.NAME_SECOND) assert.ok(table.includes(`${word}:[`) || table.includes(`'${word}':[`), `French for name animal: ${word}`);
     // the site's convention: guests are addressed as "vous"
     assert.ok(!/\b(tu|ton|ta|tes|toi)\b/i.test(table.replace(/[A-Za-z ]+':/g, '')), 'French uses vous, not tu');
+  }
+  // the game is a reward only, and the extended realms are there for Winter Keepers
+  {
+    const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
+    assert.ok(!/gameOfferHtml|It counts here in place of the quiz|marked as played/.test(app), 'no game offer at the Monument');
+    assert.ok(/data-open-game="\$\{escapeHtml\(realm\)\}"/.test(app), "an awakened guardian's page opens their realm");
+    assert.ok(!/SRV\.realms\[0\]=true/.test(code) && /realms:\[false,false,false,false,false\]/.test(code), 'no starter realm in the game');
+    assert.ok(!/monumentDone/.test(code), 'the game knows nothing of the Monument');
+    const extBlock = (code.match(/function EXT_SCRIPTS\(b\)\{return \[([\s\S]*?)\n\];\}/) || [])[1] || '';
+    assert.strictEqual((extBlock.match(/\(\)=>b\./g) || []).length, 4, 'four extended platform realms');
+    assert.ok(/\n null,\n/.test(extBlock), 'the slide has its own extension');
+    assert.ok(/if\(ext&&!sec\)b\.s\(/.test(code), 'extended slide');
+    assert.ok(/const open=rExt\?SRV\.unlocked:realmOpen\(i\)/.test(code), 'extended realms need the Throne');
+    const medals = JSON.parse('[' + (code.match(/const MEDAL_S=\[([\s\S]*?)\];/) || [])[1].replace(/\/\/[^\n]*/g, '') + ']');
+    assert.strictEqual(medals.length, 10, 'medal times for five realms and five extended realms');
+    for (const text of ['Extended', 'EXTENDED REALM', '🔒 Opens at the Throne',
+      'Each guardian you awaken in the park opens their realm here. Finish the quest at the Throne to open the extended realms.',
+      'Longer, tougher versions of every realm. A reward for finishing the quest at the Throne.']) {
+      assert.ok(code.includes(`'${text}':'`), `French for: ${text}`);
+    }
   }
   // the heading font kerns "oo" and "he" into an overlap; every element that uses it must switch kerning off
   {

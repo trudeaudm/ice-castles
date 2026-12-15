@@ -245,10 +245,10 @@ const Store = (() => {
 
   /**
    * A guardian awakened in the park opens that guardian's realm in the game. True once the guest
-   * has opened at least one beyond the starter realm, today or on an earlier visit.
+   * has opened at least one, today or on an earlier visit.
    */
   const gameRealmsEarned = () => gameEnabled() && (
-    (state.game?.realms || []).slice(1).some(Boolean)
+    (state.game?.realms || []).some(Boolean)
     || (state.session?.realms || []).some((r) => r.complete)
   );
 

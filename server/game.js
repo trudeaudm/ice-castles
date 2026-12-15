@@ -2,15 +2,15 @@
  * Winter Guardians Rescue — the 2D game served from /play.
  *
  * Rulings (chat, Dec 2026):
- * - At the Builder's Monument a guest may play the game in place of the quiz.
- *   Freeing the first guardian is enough; it is recorded on its own
- *   (builder_game_at) so reports can tell game from quiz. The monument stays
- *   optional either way.
+ * - The game is a reward, not a way through any stop. It is not offered at the
+ *   Builder's Monument (it was until mid-Dec 2026; builder_game_at holds those
+ *   older plays and is no longer written).
  * - Each guardian a guest awakens in the park opens that guardian's realm in the
- *   game, and it stays open for that guest at that park on later days. The first
- *   realm (Spirit) is open to everyone so the Monument option always works.
- * - The timed five-realm quest, the leaderboards and the secret realm open once
- *   the guest is a Winter Keeper (quest finished at the Throne).
+ *   game, and it stays open for that guest at that park on later days. No realm
+ *   is open before its guardian's challenge is done.
+ * - Finishing the whole quest at the Throne (Winter Keeper) opens the extended
+ *   version of every realm, along with the timed five-realm quest, the
+ *   leaderboards and the secret realm.
  * - Leaderboard names are generated here, never typed by the guest.
  * - Each park has its own boards. Scores hang off the adventure, so a new
  *   season starts with empty boards as well.
@@ -111,7 +111,7 @@ const GAME_REALMS = ['spirit', 'water', 'earth', 'air', 'fire'];
  */
 async function openRealms(guestId, adventure, unlocked) {
   if (unlocked) return GAME_REALMS.map(() => true);
-  if (!guestId || !adventure) return GAME_REALMS.map((_, i) => i === 0);
+  if (!guestId || !adventure) return GAME_REALMS.map(() => false);
   const rows = await db.all(
     `SELECT DISTINCT r.realm AS realm FROM session_realms r
        JOIN quest_sessions s ON s.id = r.session_id
@@ -120,7 +120,7 @@ async function openRealms(guestId, adventure, unlocked) {
     [guestId, adventure.location_id]
   );
   const done = new Set(rows.map((row) => row.realm));
-  return GAME_REALMS.map((realm, i) => i === 0 || done.has(realm));
+  return GAME_REALMS.map((realm) => done.has(realm));
 }
 
 async function startRun(guestId, adventureId) {

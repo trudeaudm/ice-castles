@@ -184,19 +184,19 @@ moment signal returns.
 A 2D platformer served from `/play`, opened full screen over the guest app. It is one
 self-contained page (`public/play/index.html`) for phones and computers.
 
-- **Builder's Monument.** The Play step offers the quiz or the game. Freeing a guardian in
-  any realm open to the guest counts, and is recorded on its own (`builder_game_at`, event
-  `builder_game_completed`) so reports can tell game from quiz. The monument stays optional.
+- **A reward, not a way through.** The game is not offered at the Builder's Monument (it was
+  until mid-December 2026; `builder_game_at` holds those older plays and is no longer written).
 - **Realms open with the park quest.** Each guardian a guest awakens in the park opens that
-  guardian's realm in the game (Spirit is open to everyone, so the Monument option always
-  works). Opened realms stay open for that guest at that park on later visits, and My Journey
-  shows a game card once the first one is earned.
-- **After the Throne.** The timed five-realm quest, the leaderboards and the secret realm open
-  once the guest is a Winter Keeper. Winter Keepers get a button in My Journey, on the Throne
-  page and on the medallion screen.
+  guardian's realm in the game. No realm is open before that. An awakened guardian's page has
+  a button straight into their realm, and My Journey shows a game card once the first one is
+  earned. Opened realms stay open for that guest at that park on later visits.
+- **After the Throne.** A Winter Keeper gets the extended version of every realm (the realm
+  itself followed by a longer, tougher stretch; `EXT_SCRIPTS` in the game page), along with
+  the timed five-realm quest, the leaderboards and the secret realm. The timed quest and the
+  boards use the standard realms.
 - **Medals.** Each realm has gold, silver and bronze time targets (`MEDAL_S` in the game page).
-  They are first guesses; tune them from the realm times in the `builder_game_completed` and
-  `game_score` events.
+  They are first guesses; tune them from the realm times in the `game_realm` and `game_score`
+  events. Extended realms have their own targets and their own snowflake counts.
 - **Music.** One looping piece per realm plus a title piece, written as notes in the game page
   and played by the browser's synthesiser. There are no sound files.
 - **Who the player is.** The Castle Quest guest. The game sends the same `x-guest-token`
