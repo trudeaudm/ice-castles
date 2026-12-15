@@ -4690,7 +4690,8 @@ async function route() {
 
 function bindFunButtons() {
   const skip = (btn) =>
-    !btn || btn.disabled || btn.closest('.leaflet-container') || btn.classList.contains('landing__realm');
+    !btn || btn.disabled || btn.closest('.leaflet-container') || btn.classList.contains('landing__realm')
+    || btn.classList.contains('jRing__pal') || btn.classList.contains('throneHero__face');
 
   const spark = (btn, event) => {
     if (btn.classList.contains('sheet__grip')) return;

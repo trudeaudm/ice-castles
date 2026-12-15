@@ -4367,14 +4367,14 @@ button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__gu
   }
 }
 
-button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):active,
-button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian).is-pressed {
+button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):not(.jRing__pal):not(.throneHero__face):active,
+button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):not(.jRing__pal):not(.throneHero__face).is-pressed {
   transform: scale(0.985);
   filter: brightness(0.94);
   transition-duration: 70ms;
 }
 
-button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian).is-pop {
+button:not(.shrineIcon):not(.sheet__grip):not(.landing__realm):not(.mapModal__guardian):not(.jRing__pal):not(.throneHero__face).is-pop {
   animation: btnPop 480ms var(--ease-spring);
 }
 
@@ -6081,3 +6081,8 @@ body[data-realm="throne"]:not(.guide-open) .progressRing { display: none; }
 }
 body.sheet-open .guideFab { visibility: hidden; }
 body .shrine .shrinePanel .staffCard h3 { color: #fff; text-transform: none; letter-spacing: 0; font-size: 28px; line-height: 1.1; }
+
+/* Ring faces are placed on the orbit by their own transform. Press feedback
+   squeezes the picture inside instead, so a tapped face never leaves its spot. */
+.jRing .journeyHead__pal:active .journeyHead__face img,
+button.throneHero__face:active img { transform: scale(.9); transition: transform 70ms ease; }
