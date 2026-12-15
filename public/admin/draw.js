@@ -806,7 +806,7 @@ const ParkDraw = (() => {
     const handles = feature.points.map((point, index) => {
       const hot = index === vertexIndex;
       // A point on the upper level has a gold handle.
-      return `<circle cx="${r1(point.x)}" cy="${r1(point.y)}" r="${r1(handleR)}" fill="${hot ? '#5df0cf' : point.up ? '#ffd24a' : '#f7fbff'}" stroke="#16324c" stroke-width="${r1(handleStroke)}"/>`;
+      return `<circle cx="${r1(point.x)}" cy="${r1(point.y)}" r="${r1(handleR)}" fill="${hot ? '#5df0cf' : point.up ? '#ffd24a' : point.tunnel ? '#7d8cff' : '#f7fbff'}" stroke="#16324c" stroke-width="${r1(handleStroke)}"/>`;
     }).join('');
     return `<path d="${d}" fill="none" stroke="#5df0cf" stroke-width="${r1(halo)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"/>${body}${handles}`;
   }
@@ -906,6 +906,9 @@ const ParkDraw = (() => {
       <path d="${marks}" fill="none" stroke="#7ff0c6" stroke-width="${r1(2.6 / z)}" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
 
+  // Lines that cannot run through a snow tunnel.
+  const NO_TUNNEL = new Set(['wall', 'slide', 'tubing', 'fence', 'arch', 'bridge', 'river']);
+
   function levelMarks(drawing) {
     const z = Math.max(view.z, 0.05);
     let solid = '';
@@ -921,8 +924,20 @@ const ParkDraw = (() => {
         else ramps += seg;
       }
     });
-    if (!solid && !ramps) return '';
-    return `<path d="${solid}" fill="none" stroke="#ffd24a" stroke-width="${r1(3 / z)}" stroke-linecap="round" opacity="0.85"/>
+    // Stretches in a snow tunnel: a violet dashed line, from each tunnel point to the next.
+    let under = '';
+    drawing.features.forEach((f) => {
+      if (f.type !== 'path' || !Array.isArray(f.points) || !f.points.some((q) => q.tunnel)) return;
+      for (let i = 1; i < f.points.length; i += 1) {
+        const a = f.points[i - 1];
+        const b = f.points[i];
+        if (a.tunnel && b.tunnel) under += `M${r1(a.x)} ${r1(a.y)}L${r1(b.x)} ${r1(b.y)}`;
+      }
+    });
+    const tunnels = under ? `<path d="${under}" fill="none" stroke="#0c1f3d" stroke-width="${r1(6 / z)}" stroke-linecap="round" opacity="0.5"/>
+      <path d="${under}" fill="none" stroke="#9aa6ff" stroke-width="${r1(3.4 / z)}" stroke-dasharray="${r1(2 / z)} ${r1(6 / z)}" stroke-linecap="round"/>` : '';
+    if (!solid && !ramps) return tunnels;
+    return `${tunnels}<path d="${solid}" fill="none" stroke="#ffd24a" stroke-width="${r1(3 / z)}" stroke-linecap="round" opacity="0.85"/>
       <path d="${ramps}" fill="none" stroke="#ffd24a" stroke-width="${r1(3 / z)}" stroke-dasharray="${r1(6 / z)} ${r1(5 / z)}" opacity="0.85"/>`;
   }
 
@@ -947,7 +962,7 @@ const ParkDraw = (() => {
     const near = pts.map((q, i) => [i, Math.hypot(q.x - x, q.y - y)]).filter(([, d]) => d <= reach + 2);
     if (near.length) {
       near.forEach(([i]) => {
-        if (up) pts[i].up = true;
+        if (up) { pts[i].up = true; delete pts[i].tunnel; }
         else delete pts[i].up;
       });
       return;
@@ -1312,10 +1327,16 @@ const ParkDraw = (() => {
     $('drawLevelRow').hidden = !levelled;
     if (levelled) {
       const point = vertexIndex !== null && selected.points[vertexIndex] ? selected.points[vertexIndex] : null;
-      const up = point ? Boolean(point.up) : selected.points.every((q) => q.up);
-      const mixed = !point && !up && selected.points.some((q) => q.up);
+      const levelOf = (q) => (q.up ? 'up' : q.tunnel ? 'tunnel' : 'down');
+      const first = levelOf(point || selected.points[0]);
+      const mixed = !point && selected.points.some((q) => levelOf(q) !== first);
       $('drawLevelWhat').textContent = point ? 'Point level' : mixed ? 'Level (mixed)' : 'Level';
-      document.querySelectorAll('#drawLevelRow [data-level]').forEach((btn) => btn.classList.toggle('is-active', !mixed && (btn.dataset.level === 'up') === up));
+      // A snow tunnel is for paths people use; walls, slides and the like have no tunnel level.
+      const canTunnel = !NO_TUNNEL.has(selected.style);
+      document.querySelectorAll('#drawLevelRow [data-level]').forEach((btn) => {
+        if (btn.dataset.level === 'tunnel') btn.hidden = !canTunnel;
+        btn.classList.toggle('is-active', !mixed && btn.dataset.level === first);
+      });
     }
     // Which way traffic goes on a line: both ways, or one way along it. Slides and tubing only ever run downhill.
     const flowing = selected?.type === 'path' && !isArea(selected);
@@ -2549,15 +2570,24 @@ const ParkDraw = (() => {
     document.querySelectorAll('#drawLevelRow [data-level]').forEach((btn) => btn.addEventListener('click', () => {
       const selected = selectedFeature();
       if (selected?.type !== 'path') return;
-      const up = btn.dataset.level === 'up';
+      const level = btn.dataset.level;
+      if (level === 'tunnel' && NO_TUNNEL.has(selected.style)) return;
       const set = (q) => {
-        if (up) q.up = true;
-        else delete q.up;
+        delete q.up;
+        delete q.tunnel;
+        if (level === 'up') q.up = true;
+        else if (level === 'tunnel') q.tunnel = true;
       };
+      const one = vertexIndex !== null && selected.points[vertexIndex];
       edit(() => {
-        if (vertexIndex !== null && selected.points[vertexIndex]) set(selected.points[vertexIndex]);
+        if (one) set(selected.points[vertexIndex]);
         else selected.points.forEach(set);
       });
+      if (level === 'tunnel' && one) {
+        const i = vertexIndex;
+        const joined = selected.points[i - 1]?.tunnel || selected.points[i + 1]?.tunnel;
+        if (!joined) deps?.toast('Tunnel start set. Set the next point to Tunnel too: the snow tunnel runs between tunnel points.');
+      }
     }));
     document.querySelectorAll('#drawFlowRow [data-flow]').forEach((btn) => btn.addEventListener('click', () => {
       const selected = selectedFeature();

@@ -982,6 +982,27 @@ const ParkSkinArt = (() => {
     return level;
   }
 
+  /** Whether a spot on a path is in a snow tunnel: on a stretch that runs from one tunnel point to the next. */
+  function inTunnel(feature, x, y) {
+    const pts = feature.points;
+    if (!pts.some((q) => q.tunnel)) return false;
+    let best = Infinity;
+    let inside = false;
+    for (let i = 1; i < pts.length; i += 1) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+      if (d < best) {
+        best = d;
+        inside = Boolean(a.tunnel && b.tunnel);
+      }
+    }
+    return inside;
+  }
+
   /** How high the castle wall stands under a spot on a walkway that runs along it, or 0. */
   function wallTop(env, at) {
     let top = { tall: 0, half: 0 };
@@ -1068,7 +1089,7 @@ const ParkSkinArt = (() => {
         half = Math.max(3, other.width * s.trailScale) / 2;
         L = Math.max(upperHeight(env) * levelAlong(other, c.x, c.y), 6);
       }
-      out.push({ x: c.x, y: c.y, dx: dir.x, dy: dir.y, half: half + 1, near: (near || half) + 1, L, h0: solid || c.lift ? 0 : Math.max(0, L - 5) });
+      out.push({ x: c.x, y: c.y, dx: dir.x, dy: dir.y, half: half + 1, near: (near || half) + 1, L, h0: solid || c.lift ? 0 : Math.max(0, L - 5), top: solid ? wallHeight(Math.max(4, other.width), s) : c.lift || L, wide: half });
     });
     return out;
   }
@@ -2519,7 +2540,108 @@ const ParkSkinArt = (() => {
     const upAt = (i) => (lifts ? lifts[i].tall : 0);
     const onGround = (i) => upAt(i) < 0.5;
     // Where those on it pass under something, they are out of sight.
-    const hide = hideZones(env, feature, samples.map((q, i) => ({ sx: q.x, sy: q.y + 1 - upAt(i), gx: q.x, gy: q.y })));
+    let hide = hideZones(env, feature, samples.map((q, i) => ({ sx: q.x, sy: q.y + 1 - upAt(i), gx: q.x, gy: q.y })));
+    // Stretches in a snow tunnel, from one tunnel point to the next: a mound of snow lies over the
+    // path there, with a mouth at each end, and whoever is on the path is out of sight inside it.
+    const covered = samples.map((q) => inTunnel(feature, q.x, q.y));
+    const tunnelRuns = [];
+    for (let i = 0; i < samples.length; i += 1) {
+      if (!covered[i]) continue;
+      let j = i;
+      while (j + 1 < samples.length && covered[j + 1]) j += 1;
+      if (j - i >= 2) tunnelRuns.push([i, j]);
+      i = j;
+    }
+    // The way a hidden path runs is shown on top of what hides it: a soft glow with a dotted line down it.
+    const traceInk = mix(s.cliffDeep, s.ink, 0.25);
+    const trace = (pts) => {
+      const d = pts.map((q, n) => `${n ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
+      const gap = r1(clamp(w * 0.55, 5, 8));
+      return `<path d="${d}" fill="none" stroke="${s.glow}" stroke-width="${r1(clamp(w * 0.95, 6, 14))}" stroke-linecap="round" stroke-linejoin="round" opacity="0.6" filter="url(#skArtSoft)"/>
+        <path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.34, 3, 4.4))}" stroke-linecap="round" stroke-dasharray="0.1 ${gap}" opacity="0.95"/>
+        <path d="${d}" fill="none" stroke="${traceInk}" stroke-width="${r1(clamp(w * 0.2, 1.8, 2.8))}" stroke-linecap="round" stroke-dasharray="0.1 ${gap}" opacity="0.8"/>`;
+    };
+    if (tunnelRuns.length) {
+      const hw = w / 2 + 4;
+      const H = clamp(w * 0.9, 9, 20);
+      const ry = hw * 0.6 + H * 0.5;
+      const snow = env.capSnow;
+      const dusk = mix(snow, mix(s.shade, s.cliffDeep, 0.25), 0.5);
+      const rim = mix(s.shade, s.cliffDeep, 0.4);
+      const zones = [];
+      tunnelRuns.forEach(([from, to]) => {
+        let front = -Infinity;
+        let back = Infinity;
+        let rims = '';
+        for (let i = from; i <= to; i += 1) {
+          const q = samples[i];
+          // A little bigger and smaller as it goes, the way shovelled snow lies.
+          const k = 1 + 0.1 * Math.sin(i * 0.8 + (id % 7)) + (rand() - 0.5) * 0.08;
+          const key = q.y + hw * 0.6;
+          front = Math.max(front, key);
+          back = Math.min(back, key);
+          const cy = q.y - H * 0.5;
+          rims += `<ellipse cx="${r1(q.x)}" cy="${r1(cy)}" rx="${r1(hw * k + 0.9)}" ry="${r1(ry * k + 0.9)}"/>`;
+          // No line round each heap: only a shadow under its near side, so the heaps run together as one mound.
+          out.posts.push({
+            type: 'prop', x: q.x, y: key, w: hw * 2, h: H, lift: 0,
+            body: `<ellipse cx="${r1(q.x)}" cy="${r1(cy)}" rx="${r1(hw * k)}" ry="${r1(ry * k)}" fill="${dusk}"/>
+              <ellipse cx="${r1(q.x)}" cy="${r1(cy - ry * 0.16)}" rx="${r1(hw * k)}" ry="${r1(ry * k * 0.86)}" fill="${snow}"/>
+              ${rand() < 0.4 ? `<ellipse cx="${r1(q.x - hw * 0.25)}" cy="${r1(cy - ry * 0.45)}" rx="${r1(hw * 0.42)}" ry="${r1(ry * 0.22)}" fill="#ffffff" opacity="0.6"/>` : ''}`,
+          });
+        }
+        // One outline round the whole mound, laid down behind it.
+        out.posts.push({ type: 'prop', x: samples[from].x, y: back - 0.2, w: hw * 2, h: H, lift: 0, body: `<g fill="${rim}">${rims}</g>` });
+        if (s.shadows > 0) {
+          const d = samples.slice(from, to + 1).map((q, n) => `${n ? 'L' : 'M'}${P(q.x, q.y)}`).join('');
+          out.shade.push(`<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${r1(hw * 2)}" opacity="${r2(0.22 + s.shadows * 0.25)}" transform="translate(${r1(2 + H * 0.3)} ${r1(3 + H * 0.2)})"/>`);
+        }
+        // A mouth at each end the path carries on from, where it can be seen from the south.
+        [[from, -1], [to, 1]].forEach(([i, way]) => {
+          if ((way < 0 && i === 0) || (way > 0 && i === samples.length - 1)) return;
+          const q = samples[i];
+          const ox = q.tx * way;
+          const oy = q.ty * way;
+          if (oy < -0.35) return;
+          const m = w / 2 + 1.5;
+          let bx = q.nx * m;
+          const by = q.ny * m * 0.55;
+          if (Math.abs(bx) < m * 0.5) bx = m * 0.5 * (bx < 0 ? -1 : 1);
+          const cx = q.x + ox * hw * 0.55;
+          const cy = q.y + oy * hw * 0.35;
+          const tall = H * 0.82;
+          const a = { x: cx - bx, y: cy - by };
+          const b = { x: cx + bx, y: cy + by };
+          const d = `M${P(a.x, a.y)}L${P(a.x, a.y - tall * 0.5)}Q${P(a.x, a.y - tall)} ${P(cx, cy - tall)}Q${P(b.x, b.y - tall)} ${P(b.x, b.y - tall * 0.5)}L${P(b.x, b.y)}Z`;
+          out.posts.push({
+            type: 'prop', x: cx, y: q.y + hw * 0.6 + 0.5 + Math.max(0, oy) * hw, w: m * 2, h: tall, lift: 0,
+            body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(m * 0.3, 1.4, 3))}" stroke-linejoin="round" opacity="0.85"/>
+              <path d="${d}" fill="url(#skMouth${env.light.index(q.x, q.y)})" stroke="${rim}" stroke-width="0.8" stroke-linejoin="round"/>`,
+          });
+          front = Math.max(front, q.y + hw * 0.6 + 0.5 + Math.max(0, oy) * hw);
+        });
+        out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.3, w, h: 1, lift: 0, body: trace(samples.slice(from, to + 1).map((q) => ({ x: q.x, y: q.y - H * 0.5 - ry * 0.55 }))) });
+        // Inside, out of sight: a string of circles along the way through.
+        const span = samples[to].d - samples[from].d;
+        const r = Math.max(7, span / 16);
+        for (let d0 = samples[from].d + r * 0.6; d0 <= samples[to].d - r * 0.6 + 0.01; d0 += r) {
+          const k = samples.findIndex((q, n) => n >= from && q.d >= d0);
+          if (k >= 0) zones.push([round1(samples[k].x), round1(samples[k].y + 1), round1(r)]);
+        }
+      });
+      if (zones.length) hide = [...(hide || []), ...zones].slice(0, 24);
+    }
+    // Where it goes under a wall, a slide or a path up above, its way is traced across the top of that.
+    coverers(env, feature).forEach((c) => {
+      let at = 0;
+      samples.forEach((q, i) => { if (Math.hypot(q.x - c.x, q.y - c.y) < Math.hypot(samples[at].x - c.x, samples[at].y - c.y)) at = i; });
+      const q = samples[at];
+      const reach = c.wide + 1;
+      out.posts.push({
+        type: 'prop', x: c.x, y: c.y + c.near * 1.5 + 4, w, h: 1, lift: 0,
+        body: trace([-1, -0.5, 0, 0.5, 1].map((k) => ({ x: c.x + q.tx * reach * k, y: c.y + q.ty * reach * k - c.top }))),
+      });
+    });
     const hidden = hide ? { hide } : {};
     if (kind === 'sleigh' && total > 60) {
       // Horse-drawn sleighs out on the trail, there and back, each a little to its own side.

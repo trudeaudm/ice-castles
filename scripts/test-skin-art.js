@@ -660,6 +660,22 @@ LOOKS.forEach((look) => {
   assert.strictEqual(mouthsIn(tallSlide, { ...underPath, points: underPath.points.map((q) => ({ ...q, up: true })) }), 0, 'and not for a path that is up, going over it');
   const underWalks = paintFor(sheet(tallSlide, underPath), SKIN, moving).motion.items.filter((q) => q.k === 'walk');
   assert.ok(underWalks.length && underWalks.every((q) => q.hide && q.hide.length === 1 && Math.abs(q.hide[0][0] - 245) < 8), 'walkers are out of sight under the slide');
+  // A snow tunnel runs from one tunnel point to the next: a mound over the path, a mouth where it
+  // can be seen, its way traced over the top, and whoever is on the path out of sight inside.
+  const openWalk = { id: 'tw', type: 'path', style: 'walkway', width: 12, points: [{ x: 80, y: 120 }, { x: 180, y: 130 }, { x: 300, y: 170 }, { x: 380, y: 260 }, { x: 400, y: 360 }] };
+  const tunnelWalk = { ...openWalk, points: openWalk.points.map((q, i) => (i >= 1 && i <= 3 ? { ...q, tunnel: true } : q)) };
+  const sceneOf = (...features) => paintFor(sheet(...features), SKIN, kit).scene;
+  const dotted = (scene) => (scene.match(/stroke-dasharray="0\.1 /g) || []).length;
+  assert.strictEqual(dotted(sceneOf(openWalk)), 0, 'an open path has nothing traced over it');
+  assert.ok(dotted(sceneOf(tunnelWalk)) >= 2, 'a tunnel has its way traced over the mound');
+  assert.ok((sceneOf(tunnelWalk).match(/fill="url\(#skMouth\d+\)"/g) || []).length >= 1, 'and a mouth');
+  assert.ok(sceneOf(tunnelWalk).length > sceneOf(openWalk).length + 2000, 'under a mound of snow');
+  assert.strictEqual(dotted(sceneOf({ ...openWalk, points: openWalk.points.map((q, i) => (i === 2 ? { ...q, tunnel: true } : q)) })), 0, 'one tunnel point alone makes no tunnel');
+  const insideWalks = paintFor(sheet(tunnelWalk), SKIN, moving).motion.items.filter((q) => q.k === 'walk');
+  assert.ok(insideWalks.length && insideWalks.every((q) => q.hide && q.hide.length >= 3 && q.hide.length <= 24), 'walkers are out of sight inside it');
+  assert.ok(dotted(sceneOf(tallSlide, underPath)) >= 2 && dotted(sceneOf(raisedWall, crossPath)) >= 2, 'a path under a slide or a wall is traced across the top of it');
+  const keptTunnel = normalizeDocument({ width: 800, height: 600, features: [{ ...tunnelWalk, points: [{ x: 1, y: 1, tunnel: true }, { x: 50, y: 1, tunnel: 'yes' }, { x: 90, y: 1, up: true, tunnel: true }] }] }).features[0].points;
+  assert.deepStrictEqual(keptTunnel.map((q) => [Boolean(q.tunnel), Boolean(q.up)]), [[true, false], [false, false], [false, true]], 'the server keeps a point in a tunnel, or up, never both');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.
