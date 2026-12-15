@@ -392,7 +392,7 @@ const ParkSkin = (() => {
     drawing.features.forEach((f) => {
       if (f.type === 'stamp') {
         dots.push({ x: f.x, y: f.y, r: (draw().STAMP_R[f.kind] || 30) * f.scale });
-      } else if (f.type === 'path' && f.style !== 'ground' && f.style !== 'parking') {
+      } else if (f.type === 'path' && f.style !== 'ground' && f.style !== 'parking' && f.style !== 'mound') {
         const r = f.style === 'wall' ? f.width * 1.3 + 8 : (f.width * s.trailScale) / 2 + 4;
         for (let i = 1; i < f.points.length; i += 1) segs.push({ a: f.points[i - 1], b: f.points[i], r });
       }
@@ -887,7 +887,7 @@ const ParkSkin = (() => {
       }
       if (f.style === 'boardwalk' || f.style === 'bridge') return woodMarkup(f, ctx);
       // Kinds of path the stamps look has no art for stay as the Draw tab shows them.
-      if (f.style === 'tubing' || f.style === 'slide' || f.style === 'parking' || f.style === 'fence' || f.style === 'river' || f.style === 'arch') return draw().plainPath(f);
+      if (f.style === 'tubing' || f.style === 'slide' || f.style === 'parking' || f.style === 'mound' || f.style === 'fence' || f.style === 'river' || f.style === 'arch') return draw().plainPath(f);
       return trailMarkup(f, ctx);
     }).join('');
   }

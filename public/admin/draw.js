@@ -46,7 +46,7 @@ const ParkDraw = (() => {
     ['wagon', 'Snack wagon'],
   ];
   const HUT_LOOK_LABEL = Object.fromEntries(HUT_LOOKS);
-  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', walkway: 'Snow walkway', sleighway: 'Sleigh trail', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', fence: 'Fence', river: 'Ice river', arch: 'Grand arch' };
+  const STYLE_LABEL = { ground: 'Snow ground', snow: 'Snow path', walkway: 'Snow walkway', sleighway: 'Sleigh trail', boardwalk: 'Boardwalk', bridge: 'Bridge', wall: 'Castle wall', tubing: 'Tubing hill', slide: 'Ice slide', parking: 'Parking lot', mound: 'Snow mound', fence: 'Fence', river: 'Ice river', arch: 'Grand arch' };
   // Paths that come in more than one kind. The first of each is what a new one starts as.
   const PATH_LOOKS = {
     slide: [['single', 'Single lane'], ['double', 'Double lane'], ['single-covered', 'Single, covered'], ['double-covered', 'Double, covered']],
@@ -215,6 +215,7 @@ const ParkDraw = (() => {
     tubing: 'Click at the top of the hill, then down the slope to the bottom. The arrows point downhill. Width is the whole hill from side to side. Double-click to finish.',
     slide: 'Click where riders start, then along the slide to where they come out. The arrows point downhill. Width is the whole slide. Double-click to finish.',
     parking: 'Click around the lot. Double-click to close the shape. A sleigh yard is fenced, and its way in is the side between the first two points you click, marked in yellow. The Skin tab never paints it as a car park.',
+    mound: 'Click around the snow mound. Double-click to close the shape. Any path drawn across it runs through it as a snow tunnel, with a mouth where it goes in and comes out.',
     lot: 'Drag a point to move it. Click a point, then Delete to remove it. The yellow mark is the way in to a sleigh yard: Move way in steps it round to the next side.',
     fence: 'Click along the fence line. Double-click to finish. Width sets how big the fence stands.',
     arch: 'Click where each pillar stands. A great arch of ice spans between every two pillars, so three clicks make two arches. Double-click to finish. Width is how thick the pillars are, and thicker ones stand taller.',
@@ -744,6 +745,7 @@ const ParkDraw = (() => {
     const w = feature.width;
     if (feature.style === 'ground') return groundShape(feature);
     if (feature.style === 'parking') return parkingShape(feature);
+    if (feature.style === 'mound') return moundShape(feature);
     if (feature.style === 'slide') return slideShape(feature);
     if (feature.style === 'fence') return fenceShape(feature);
     if (feature.style === 'river') return riverShape(feature);
@@ -813,10 +815,22 @@ const ParkDraw = (() => {
 
   /** A closed shape, drawn as an outline: the snow ground or a parking lot. */
   function isArea(feature) {
-    return feature?.type === 'path' && (feature.style === 'ground' || feature.style === 'parking');
+    return feature?.type === 'path' && (feature.style === 'ground' || feature.style === 'parking' || feature.style === 'mound');
   }
 
-  const areaStyle = (style) => style === 'ground' || style === 'parking';
+  const areaStyle = (style) => style === 'ground' || style === 'parking' || style === 'mound';
+
+  /**
+   * A snow mound in the drawing: a pale heap you can see through, so the paths drawn across it,
+   * which run through it as tunnels, stay easy to see and to pick.
+   */
+  function moundShape(feature) {
+    const d = `${pathD(feature.points)} Z`;
+    return `<g>
+      <path d="${d}" fill="#c9b8ff" fill-opacity="0.3" stroke="#7d6bd6" stroke-width="4" stroke-dasharray="14 8" stroke-linejoin="round"/>
+      <path d="${d}" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" opacity="0.8"/>
+    </g>`;
+  }
 
   /** A parking lot in the drawing: plainly a car park here, so the layout is easy to read. */
   function parkingShape(feature) {
