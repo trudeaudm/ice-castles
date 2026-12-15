@@ -648,6 +648,18 @@ LOOKS.forEach((look) => {
   assert.ok(sleighsOf({ ...sleighTrail, oneway: true }).every((q) => q.one === 1), 'and only along a one-way one');
   const keptWay = normalizeDocument({ width: 800, height: 600, features: [{ ...longWalk, oneway: true }, { ...sleighTrail, oneway: 'yes' }, { id: 'g', type: 'path', style: 'ground', width: 6, oneway: true, points: [{ x: 1, y: 1 }, { x: 50, y: 1 }, { x: 50, y: 50 }] }] }).features;
   assert.deepStrictEqual(keptWay.map((f) => Boolean(f.oneway)), [true, false, false], 'the server keeps one-way on lines only, and only as true');
+  // A path on the ground passing under a slide goes through a tunnel in the bank the slide rides
+  // on: a mouth in its face, and whoever walks the path is out of sight under it.
+  const tallSlide = { id: 'ts', type: 'path', style: 'slide', width: 22, points: [{ x: 120, y: 180 }, { x: 520, y: 300 }] };
+  const underPath = { id: 'up', type: 'path', style: 'snow', width: 10, points: [{ x: 240, y: 100 }, { x: 250, y: 380 }] };
+  const endPath = { id: 'ep', type: 'path', style: 'snow', width: 10, points: [{ x: 500, y: 200 }, { x: 505, y: 400 }] };
+  const mouthsIn = (...features) => (paintFor(sheet(...features), SKIN, kit).scene.match(/fill="url\(#skMouth\d+\)"/g) || []).length;
+  assert.strictEqual(mouthsIn(tallSlide), 0, 'a slide alone has no tunnel');
+  assert.ok(mouthsIn(tallSlide, underPath) >= 1, 'a path under it gets one');
+  assert.strictEqual(mouthsIn(tallSlide, endPath), 0, 'not at its foot, where it is too low to walk under');
+  assert.strictEqual(mouthsIn(tallSlide, { ...underPath, points: underPath.points.map((q) => ({ ...q, up: true })) }), 0, 'and not for a path that is up, going over it');
+  const underWalks = paintFor(sheet(tallSlide, underPath), SKIN, moving).motion.items.filter((q) => q.k === 'walk');
+  assert.ok(underWalks.length && underWalks.every((q) => q.hide && q.hide.length === 1 && Math.abs(q.hide[0][0] - 245) < 8), 'walkers are out of sight under the slide');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.
