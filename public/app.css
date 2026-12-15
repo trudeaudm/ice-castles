@@ -5753,3 +5753,229 @@ button.throneHero__face:focus-visible img { opacity: 0.95; filter: grayscale(0.4
   display: block;
 }
 body.is-gaming { overflow: hidden; }
+
+/* -------------------------------------------------------------------------- */
+/* My Journey: the Guardian ring hub, in the welcome page's night sky         */
+/* -------------------------------------------------------------------------- */
+#journeyPanel {
+  background: linear-gradient(180deg, #0b1a3d 0%, #173a7a 34%, #2f6db3 58%, #9ed3f0 84%, #c8e8f6 100%);
+}
+#journeyPanel .panel__head {
+  background: transparent;
+  border-radius: 0;
+}
+#journeyPanel .panel__scroll { padding-top: 0; }
+.jHub {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  color: #fff;
+}
+.jHub__sky {
+  position: absolute;
+  left: -40px;
+  right: -40px;
+  top: -20px;
+  height: 300px;
+  pointer-events: none;
+  opacity: .7;
+}
+.jHub__sky i {
+  position: absolute;
+  top: 0;
+  width: 60%;
+  height: 100%;
+  border-radius: 50%;
+  filter: blur(26px);
+  animation: journeyAurora 10s ease-in-out infinite alternate;
+}
+.jHub__sky i:nth-child(1) { left: 0; background: radial-gradient(closest-side, rgba(126, 243, 255, .45), transparent); }
+.jHub__sky i:nth-child(2) { left: 22%; background: radial-gradient(closest-side, rgba(176, 140, 255, .4), transparent); animation-duration: 12s; animation-delay: -4s; }
+.jHub__sky i:nth-child(3) { left: 44%; background: radial-gradient(closest-side, rgba(255, 170, 220, .32), transparent); animation-duration: 14s; animation-delay: -7s; }
+.jHub__eyebrow {
+  position: relative;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: #9fe6ff;
+}
+.jHub__title {
+  position: relative;
+  margin: 4px 0 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px rgba(4, 16, 40, .6);
+}
+.jHub.is-complete .jHub__eyebrow { color: #ffe39a; }
+.jHub.is-complete .jHub__title {
+  font-family: var(--wordmark);
+  font-weight: 400;
+  font-size: 36px;
+  text-transform: uppercase;
+  text-shadow: 0 0 18px rgba(255, 227, 154, .7);
+}
+.jRing {
+  --size: min(300px, 78vw);
+  --r: calc(var(--size) * .43);
+  --face: calc(var(--size) * .21);
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  margin-top: 16px;
+  display: grid;
+  place-items: center;
+}
+.jRing__halo {
+  position: absolute;
+  inset: 13%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 231, 160, calc(.2 + var(--awake, 0) * .06)) 0%, rgba(255, 231, 160, 0) 68%);
+  filter: blur(6px);
+  animation: throneHalo 4.5s ease-in-out infinite;
+}
+.jRing__orbit {
+  position: absolute;
+  inset: calc(50% - var(--r));
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 236, 180, .6);
+  animation: throneOrbit 60s linear infinite;
+}
+.jRing__emblem {
+  position: relative;
+  width: 60%;
+  height: auto;
+  filter: drop-shadow(0 10px 22px rgba(6, 14, 40, .5));
+}
+.jHub.is-complete .jRing__orbit { border-style: solid; border-color: rgba(255, 227, 154, .9); }
+.jHub.is-complete .jRing__emblem { filter: drop-shadow(0 0 22px rgba(255, 227, 154, .75)); }
+.jRing .journeyHead__crew { position: absolute; inset: 0; margin: 0; display: block; }
+.jRing .journeyHead__pal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--face);
+  height: var(--face);
+  margin: calc(var(--face) / -2) 0 0 calc(var(--face) / -2);
+  padding: 0;
+  display: block;
+  transform: rotate(calc(var(--i) * 72deg - 90deg)) translate(var(--r)) rotate(calc(90deg - var(--i) * 72deg));
+}
+.jRing .journeyHead__face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  border: 3px solid rgba(255, 255, 255, .55);
+  background: #22346a;
+  box-sizing: border-box;
+  filter: none;
+  box-shadow: 0 4px 12px rgba(6, 14, 40, .4);
+}
+.jRing .journeyHead__face img { filter: grayscale(1) brightness(.72); opacity: .75; }
+.jRing .journeyHead__pal.is-on .journeyHead__face {
+  border-color: #ffe39a;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pal) 70%, transparent), 0 0 22px color-mix(in srgb, var(--pal) 80%, transparent);
+}
+.jRing .journeyHead__pal.is-on .journeyHead__face img,
+.jRing .journeyHead__pal.is-talking .journeyHead__face img { filter: none; opacity: 1; }
+.jRing .journeyHead__pal.is-next .journeyHead__face {
+  border-color: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 154, 60, .9), 0 0 0 10px rgba(255, 154, 60, .25);
+}
+.jRing .journeyHead__pal.is-next:not(.is-talking) .journeyHead__face img { filter: grayscale(.5) brightness(.88); opacity: 1; }
+.jRing .journeyHead__pal[data-realm="water"] { --pal: #5ab8ff; }
+.jRing .journeyHead__pal[data-realm="earth"] { --pal: #7fd36a; }
+.jRing .journeyHead__pal[data-realm="fire"] { --pal: #ff9a3c; }
+.jRing .journeyHead__pal[data-realm="air"] { --pal: #d7f1ff; }
+.jRing .journeyHead__pal[data-realm="spirit"] { --pal: #c99bff; }
+.jRing__next {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ff9a3c;
+  color: #3a1500;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.jHub__count {
+  position: relative;
+  margin: 22px 0 0;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .94);
+  color: #123056;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: .04em;
+  box-shadow: 0 4px 14px rgba(6, 14, 40, .25);
+}
+.jHub.is-complete .jHub__count { background: linear-gradient(180deg, #fff8de, #f6d77e); color: #3a2804; }
+.jHub .journeyHead__talk { width: 100%; margin-top: 14px; text-align: left; }
+.jNext {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .97), rgba(236, 246, 255, .97));
+  box-shadow: 0 10px 26px rgba(6, 20, 48, .28);
+}
+.jNext__face { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 3px #ff9a3c; flex: none; }
+.jNext__open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; text-align: left; }
+.jNext__copy { flex: 1; min-width: 0; }
+.jNext__realm { display: block; font-family: var(--body); font-size: 13px; font-weight: 800; color: #a8420c; }
+.jNext__kicker { display: block; margin: 0; white-space: nowrap; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #a8420c; }
+.jNext__name { display: block; margin: 1px 0 0; font-family: var(--display); font-weight: 600; font-size: 21px; line-height: 1.1; color: #123056; }
+.jNext__map,
+.jNext__go {
+  flex: none;
+  min-height: 44px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 15px;
+}
+.jNext__map {
+  padding: 0 14px;
+  color: #fff;
+  background: linear-gradient(180deg, #8ecff4 0%, #3d97d4 55%, #246eae 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 2px 0 #143e66;
+}
+.jNext__go { width: 44px; border: 2px solid #123056; color: #123056; background: #fff; }
+.jNext svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.jTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.jTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 10px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .95);
+  box-shadow: 0 8px 20px rgba(6, 20, 48, .2);
+  text-align: center;
+}
+.jTile img { width: 54px; height: 54px; }
+.jTile__name { font-family: var(--display); font-weight: 600; font-size: 16px; color: #123056; }
+.jTile__status { font-size: 12px; font-weight: 800; color: #3d6f90; }
+.jTile[data-kind="heart"] .jTile__status { color: #7a4eab; }
+.jTile.is-done { box-shadow: 0 0 0 3px #ffe39a, 0 8px 20px rgba(6, 20, 48, .2); }
+
+/* Throne reveal: the compass comes apart and rebuilds as the Throne crest. */
+.combine__stage--crest { height: auto; width: min(280px, 72vw); aspect-ratio: 1; }
+.combine__crest { display: block; width: 100%; height: 100%; }
