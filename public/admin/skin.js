@@ -833,7 +833,7 @@ const ParkSkin = (() => {
     const g = geo();
     const points = g.roundCorners(feature.points, 18 + s.smooth * 70);
     const d = g.pathD(points);
-    const w = Math.max(3, feature.width * s.trailScale);
+    const w = Math.max(1, feature.width * s.trailScale);
     const o = s.outline;
     let body;
     if (s.trailStyle === 'aurora') {

@@ -1086,7 +1086,7 @@ const ParkSkinArt = (() => {
         // Over a path on the ground the slide stands on a bank of ice, solid but for the tunnel through it.
         L = c.lift ? c.lift + 2 : Math.max(slideHigh(total, s) * Math.pow(clamp(1 - walked / total, 0, 1), 1.25), upperHeight(env) * 0.6);
       } else {
-        half = Math.max(3, other.width * s.trailScale) / 2;
+        half = Math.max(1, other.width * s.trailScale) / 2;
         L = Math.max(upperHeight(env) * levelAlong(other, c.x, c.y), 6);
       }
       out.push({ x: c.x, y: c.y, dx: dir.x, dy: dir.y, half: half + 1, near: (near || half) + 1, L, h0: solid || c.lift ? 0 : Math.max(0, L - 5), top: solid ? wallHeight(Math.max(4, other.width), s) : c.lift || L, wide: half });
@@ -1164,7 +1164,7 @@ const ParkSkinArt = (() => {
     const shade = [];
     drawing.features.forEach((f) => {
       if (f.type !== 'path' || !TRAILS(f.style) || !Array.isArray(f.points) || !f.points.some((q) => q.up)) return;
-      const w = Math.max(3, f.width * s.trailScale);
+      const w = Math.max(1, f.width * s.trailScale);
       const r = clamp(w * 0.3, 3, 7);
       const rand = rng(hashStr(`${f.id}raised`) ^ Math.imul(s.seed, 40503));
       const points = geo.roundCorners(f.points, 18 + s.smooth * 70);
@@ -1173,7 +1173,7 @@ const ParkSkinArt = (() => {
       const under = (env.crossings || []).filter((c) => (c.wall === f && c.mode === 'under') || (c.path === f && c.mode === 'over'))
         .map((c) => {
           const other = c.wall === f ? c.path : c.wall;
-          const reach = other.style === 'wall' ? wallHalf(Math.max(4, other.width)) * 1.3 : Math.max(3, other.width * s.trailScale) / 2;
+          const reach = other.style === 'wall' ? wallHalf(Math.max(4, other.width)) * 1.3 : Math.max(1, other.width * s.trailScale) / 2;
           return { x: c.x, y: c.y, room: reach + r + 4 };
         });
       // The walls' shadow, a stretch at a time, cast as far as they stand tall.
@@ -1231,7 +1231,7 @@ const ParkSkinArt = (() => {
    * like are built round their paths already, and keep every piece.
    */
   function cutThrough(built, feature, env) {
-    const half = Math.max(3, feature.width * env.s.trailScale) / 2 + 2;
+    const half = Math.max(1, feature.width * env.s.trailScale) / 2 + 2;
     const points = env.geo.roundCorners(feature.points, 18 + env.s.smooth * 70);
     const all = resample(points, 4).samples;
     // Where it runs up on a wall, or dips under one through a tunnel, it leaves the wall standing.
@@ -2531,7 +2531,10 @@ const ParkSkinArt = (() => {
     const id = hashStr(feature.id);
     const rand = rng(id ^ Math.imul(s.seed, 40503));
     const points = geo.roundCorners(feature.points, 18 + s.smooth * 70);
-    const w = Math.max(3, feature.width * s.trailScale);
+    const w = Math.max(1, feature.width * s.trailScale);
+    // A path narrower than 4 is a crawl-way: what is cut for it, a tunnel mouth above all, is
+    // smaller in step, lower as well as narrower.
+    const slim = clamp(feature.width / 4, 0.25, 1);
     const { samples, total } = resample(points, 6);
     if (total < 4 || samples.length < 2) return;
     const walkway = kind === 'walkway';
@@ -2565,8 +2568,8 @@ const ParkSkinArt = (() => {
     };
     if (tunnelRuns.length) {
       const BAND = 14;
-      const hw = w / 2 + 4;
-      const H = clamp(w * 0.9, 9, 20);
+      const hw = w / 2 + 4 * slim;
+      const H = clamp(w * 0.9, 9 * slim, 20);
       const ry = hw * 0.6 + H * 0.5;
       const snow = env.capSnow;
       const dusk = mix(snow, mix(s.shade, s.cliffDeep, 0.25), 0.5);
@@ -2615,13 +2618,13 @@ const ParkSkinArt = (() => {
           // A mouth shows only where it faces the viewer. One that faces away, round the back or in
           // the far side of a mound, is drawn as a dotted arch, seen through the snow.
           const faint = oy < (heap ? 0.05 : -0.35);
-          const m = w / 2 + 1.5;
+          const m = w / 2 + 1.5 * slim;
           let bx = q.nx * m;
           const by = q.ny * m * 0.55;
           if (Math.abs(bx) < m * 0.5) bx = m * 0.5 * (bx < 0 ? -1 : 1);
           const cx = q.x + ox * (heap ? 3 : hw * 0.55);
           const cy = q.y + oy * (heap ? 3 : hw * 0.35);
-          const tall = heap ? Math.min(under[i] * 0.85, w * 1.5 + 5) : H * 0.82;
+          const tall = heap ? Math.min(under[i] * 0.85, w * 1.5 + 5 * slim) : H * 0.82;
           const key = heap ? q.y + BAND + 3 : q.y + hw * 0.6 + 0.5 + Math.max(0, oy) * hw;
           const a = { x: cx - bx, y: cy - by };
           const b = { x: cx + bx, y: cy + by };
@@ -2629,13 +2632,13 @@ const ParkSkinArt = (() => {
           if (faint) {
             // Dashes in violet, where the way through is round dots in blue: an opening, not a path.
             const arch = mix('#6a4fd0', s.ink, 0.2);
-            ghosts.push(`<path d="${d}" fill="${arch}" fill-opacity="0.14" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.34, 3, 4.2))}" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="4 2.6" opacity="0.95"/>
-              <path d="${d}" fill="none" stroke="${arch}" stroke-width="${r1(clamp(w * 0.2, 1.8, 2.6))}" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="4 2.6" opacity="0.95"/>`);
+            ghosts.push(`<path d="${d}" fill="${arch}" fill-opacity="0.14" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.34, 3 * slim, 4.2))}" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${r1(4 * slim)} ${r1(2.6 * slim)}" opacity="0.95"/>
+              <path d="${d}" fill="none" stroke="${arch}" stroke-width="${r1(clamp(w * 0.2, 1.8 * slim, 2.6))}" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="${r1(4 * slim)} ${r1(2.6 * slim)}" opacity="0.95"/>`);
             return;
           }
           out.posts.push({
             type: 'prop', x: cx, y: key, w: m * 2, h: tall, lift: 0,
-            body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(m * 0.3, 1.4, 3))}" stroke-linejoin="round" opacity="0.85"/>
+            body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(m * 0.3, 1.4 * slim, 3))}" stroke-linejoin="round" opacity="0.85"/>
               <path d="${d}" fill="url(#skMouth${env.light.index(q.x, q.y)})" stroke="${rim}" stroke-width="0.8" stroke-linejoin="round"/>`,
           });
           front = Math.max(front, key);
@@ -4638,9 +4641,10 @@ const ParkSkinArt = (() => {
         if (Math.hypot(samples[i].x - c.x, samples[i].y - c.y) < Math.hypot(samples[at].x - c.x, samples[at].y - c.y)) at = i;
       }
       const p = samples[at];
-      const half = clamp((Math.max(3, c.wall.width * s.trailScale) / 2) * 1.15, 2.6, 16);
+      const thin = clamp(c.wall.width / 4, 0.25, 1);
+      const half = clamp((Math.max(1, c.wall.width * s.trailScale) / 2) * 1.15, 2.6 * thin, 16);
       const tall = Math.min(lift(at) - 2, half * 2.3);
-      if (tall < 3.2) return;
+      if (tall < 3.2 * thin) return;
       const reach = Math.ceil(half / 5) + 1;
       // A face looks south, or the slide runs so nearly north to south that both of its faces show.
       [1, -1].filter((side) => p.ny * side > 0.12 || Math.abs(p.ny) <= 0.35).forEach((side) => {
@@ -4648,7 +4652,7 @@ const ParkSkinArt = (() => {
         const a = { x: foot.x - p.tx * half, y: foot.y - p.ty * half };
         const b = { x: foot.x + p.tx * half, y: foot.y + p.ty * half };
         const d = `M${P(a.x, a.y)}L${P(a.x, a.y - tall * 0.5)}Q${P(a.x, a.y - tall)} ${P(foot.x, foot.y - tall)}Q${P(b.x, b.y - tall)} ${P(b.x, b.y - tall * 0.5)}L${P(b.x, b.y)}Z`;
-        mouths.push({ from: at - reach, to: at + reach, body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(half * 0.3, 1.4, 3))}" stroke-linejoin="round" opacity="0.8"/>
+        mouths.push({ from: at - reach, to: at + reach, body: `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(half * 0.3, 1.4 * thin, 3))}" stroke-linejoin="round" opacity="0.8"/>
           <path d="${d}" fill="url(#skMouth${tint})" stroke="${env.iceEdge}" stroke-width="0.8" stroke-linejoin="round"/>` });
       });
     });
@@ -4729,7 +4733,7 @@ const ParkSkinArt = (() => {
       // after it if it goes over.
       (env.crossings || []).forEach((c) => {
         if (c.path !== feature) return;
-        const half = c.wall.style === 'walkway' ? Math.max(3, c.wall.width * s.trailScale) / 2 + 2 : wallHalf(Math.max(4, c.wall.width));
+        const half = c.wall.style === 'walkway' ? Math.max(1, c.wall.width * s.trailScale) / 2 + 2 : wallHalf(Math.max(4, c.wall.width));
         let near = false;
         for (let i = from; i <= to; i += 1) if (Math.hypot(samples[i].x - c.x, samples[i].y - c.y) < w / 2 + half * 1.6 + 4) near = true;
         if (!near) return;
