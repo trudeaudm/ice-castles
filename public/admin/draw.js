@@ -1264,7 +1264,7 @@ const ParkDraw = (() => {
       draftMarkup = featureMarkup({
         type: 'path',
         style,
-        width: clamp(Math.round(num($('drawPathWidth').value, style === 'wall' ? WALL_WIDTH : PATH_WIDTH)), 4, 200),
+        width: clamp(Math.round(num($('drawPathWidth').value, style === 'wall' ? WALL_WIDTH : PATH_WIDTH)), 1, 200),
         opacity: style === 'ground' ? clamp(num($('drawGroundOpacity').value, 1), 0, 1) : 1,
         look: PATH_LOOKS[style] ? $('drawPathLook').value : undefined,
         points: draft.length === 1 ? [draft[0], draft[0]] : draft,
@@ -1463,7 +1463,7 @@ const ParkDraw = (() => {
       updateChrome();
       return;
     }
-    const width = clamp(Math.round(num($('drawPathWidth').value, style === 'wall' ? WALL_WIDTH : PATH_WIDTH)), 4, 200);
+    const width = clamp(Math.round(num($('drawPathWidth').value, style === 'wall' ? WALL_WIDTH : PATH_WIDTH)), 1, 200);
     const opacity = clamp(num($('drawGroundOpacity').value, 1), 0, 1);
     draft = [];
     edit(() => {
@@ -2667,7 +2667,7 @@ const ParkDraw = (() => {
     });
     $('drawPathWidth').addEventListener('change', () => {
       if (syncing) return;
-      const width = clamp(Math.round(num($('drawPathWidth').value, PATH_WIDTH)), 4, 200);
+      const width = clamp(Math.round(num($('drawPathWidth').value, PATH_WIDTH)), 1, 200);
       const selected = selectedFeature();
       if (selected?.type === 'path') edit(() => { selected.width = width; });
       else $('drawPathWidth').value = String(width);

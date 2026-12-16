@@ -689,6 +689,17 @@ LOOKS.forEach((look) => {
   assert.ok(heapWalks.some((q) => q.hide && q.hide.some(([, y]) => y > 160 && y < 480)), 'walkers are out of sight under it');
   const keptHeap = normalizeDocument({ width: 800, height: 600, features: [{ ...heap, oneway: true }, { ...heap, id: 'h2', points: heap.points.slice(0, 2) }] }).features;
   assert.ok(keptHeap.length === 1 && keptHeap[0].style === 'mound' && !keptHeap[0].oneway, 'the server keeps a mound as an area of three points or more');
+  // Paths go down to a width of 1, and below 4 a tunnel mouth is lower as well as narrower.
+  const mouthBox = (width) => {
+    const scene = sceneOf(heap, { ...acrossHeap, width });
+    const d = scene.match(/<path d="([^"]+)" fill="url\(#skMouth\d+\)"/)[1];
+    const nums = [...d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(([, x, y]) => [+x, +y]);
+    return { wide: Math.max(...nums.map(([x]) => x)) - Math.min(...nums.map(([x]) => x)), high: Math.max(...nums.map(([, y]) => y)) - Math.min(...nums.map(([, y]) => y)) };
+  };
+  const [m1, m2, m4, m10] = [1, 2, 4, 10].map(mouthBox);
+  assert.ok(m1.wide < m2.wide && m2.wide < m4.wide && m4.wide < m10.wide, 'a narrower path has a narrower mouth');
+  assert.ok(m1.high < m2.high && m2.high < m4.high && m1.high < m4.high * 0.45, 'and below 4 a lower one');
+  assert.strictEqual(normalizeDocument({ width: 800, height: 600, features: [{ ...acrossHeap, width: 1 }, { ...acrossHeap, id: 'z', width: 0 }] }).features.map((f) => f.width).join(), '1,1', 'the server keeps a width of 1');
   const raised = art.crossings({ features: [crossWall, topWalk, crossPath] });
   assert.deepStrictEqual(raised.map((c) => c.wall.id), ['cw'], 'up on a wall, a crossing has only the wall\'s mark');
   // A walkway has no hard outline: it is feathered into the snow.

@@ -96,7 +96,7 @@ function normalizeFeature(raw) {
       id,
       type: 'path',
       style: raw.style,
-      width: clamp(Math.round(num(raw.width, 32)), 4, 200),
+      width: clamp(Math.round(num(raw.width, 32)), 1, 200),
       points,
     };
     if (raw.style === 'ground') feature.opacity = clamp(num(raw.opacity, 1), 0, 1);
