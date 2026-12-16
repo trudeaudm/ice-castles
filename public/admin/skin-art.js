@@ -2627,8 +2627,10 @@ const ParkSkinArt = (() => {
           const b = { x: cx + bx, y: cy + by };
           const d = `M${P(a.x, a.y)}L${P(a.x, a.y - tall * 0.5)}Q${P(a.x, a.y - tall)} ${P(cx, cy - tall)}Q${P(b.x, b.y - tall)} ${P(b.x, b.y - tall * 0.5)}L${P(b.x, b.y)}${faint ? '' : 'Z'}`;
           if (faint) {
-            ghosts.push(`<path d="${d}" fill="${s.glow}" fill-opacity="0.18" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.3, 2.6, 3.8))}" stroke-linecap="round" stroke-dasharray="0.1 4.5" opacity="0.95"/>
-              <path d="${d}" fill="none" stroke="${traceInk}" stroke-width="${r1(clamp(w * 0.18, 1.6, 2.4))}" stroke-linecap="round" stroke-dasharray="0.1 4.5" opacity="0.8"/>`);
+            // Dashes in violet, where the way through is round dots in blue: an opening, not a path.
+            const arch = mix('#6a4fd0', s.ink, 0.2);
+            ghosts.push(`<path d="${d}" fill="${arch}" fill-opacity="0.14" stroke="#ffffff" stroke-width="${r1(clamp(w * 0.34, 3, 4.2))}" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="4 2.6" opacity="0.95"/>
+              <path d="${d}" fill="none" stroke="${arch}" stroke-width="${r1(clamp(w * 0.2, 1.8, 2.6))}" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="4 2.6" opacity="0.95"/>`);
             return;
           }
           out.posts.push({
