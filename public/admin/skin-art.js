@@ -2639,7 +2639,7 @@ const ParkSkinArt = (() => {
           front = Math.max(front, key);
         });
         if (ghosts.length) out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.4, w, h: 1, lift: 0, body: ghosts.join('') });
-        out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.3, w, h: 1, lift: 0, body: trace(samples.slice(from, to + 1).map((q, n) => ({ x: q.x, y: q.y - (under[from + n] > 0 ? under[from + n] : H * 0.5 + ry * 0.55) }))) });
+        out.posts.push({ type: 'prop', x: samples[from].x, y: front + 0.3, w, h: 1, lift: 0, body: trace(samples.slice(from, to + 1).map((q, n) => ({ x: q.x, y: q.y - (under[from + n] > 0 ? Math.max(under[from + n] * 0.8, env.moundTop(q.x, q.y)) : H * 0.5 + ry * 0.55) }))) });
         // Inside, out of sight: a string of circles along the way through.
         const span = samples[to].d - samples[from].d;
         const r = Math.max(7, span / 16);
@@ -5235,32 +5235,52 @@ const ParkSkinArt = (() => {
     const deep = mix(s.shade, s.cliffDeep, 0.3);
     const rim = mix(s.shade, s.cliffDeep, 0.5);
     const BAND = 14;
-    const lifts = [0, 0.25, 0.5, 0.75, 1];
+    // A heap of snow has no corner where its side meets its top: it rounds over. So it is built
+    // in layers that step in as they rise, a little at first and more and more toward the top,
+    // each a shade lighter than the one below.
+    let turn = 0;
+    shape.pts.forEach((q, i) => {
+      const r = shape.pts[(i + 1) % shape.pts.length];
+      turn += q.x * r.y - r.x * q.y;
+    });
+    const inward = turn > 0 ? 1 : -1;
+    const drawnIn = (by) => shape.pts.map((q, i) => {
+      const a = shape.pts[(i - 1 + shape.pts.length) % shape.pts.length];
+      const c = shape.pts[(i + 1) % shape.pts.length];
+      const len = Math.hypot(c.x - a.x, c.y - a.y) || 1;
+      return { x: q.x - ((c.y - a.y) / len) * by * inward, y: q.y + ((c.x - a.x) / len) * by * inward };
+    });
+    const { round } = mound;
+    const lifts = [0, 0.18, 0.36, 0.52, 0.66, 0.78, 0.87, 0.94, 0.985, 1];
+    const layers = lifts.map((k, n) => {
+      const id = `${tag}l${n}`;
+      out.defs.push(`<path id="${id}" d="${blob(drawnIn(round * (1 - Math.sqrt(1 - k * k))))}"/>`);
+      return { id, k, fill: mix(deep, snow, 0.3 + 0.7 * Math.pow(k, 0.8)) };
+    });
+    const crown = layers[layers.length - 1].id;
     for (let y0 = shape.box.y0 - 1, n = 0; y0 < shape.box.y1 + 1; y0 += BAND, n += 1) {
       const y1 = Math.min(shape.box.y1 + 1, y0 + BAND);
       out.defs.push(`<clipPath id="${tag}b${n}"><rect x="${r1(shape.box.x0 - 6)}" y="${r1(y0)}" width="${r1(shape.box.x1 - shape.box.x0 + 12)}" height="${r1(y1 - y0 + 0.8)}"/></clipPath>`);
-      const body = lifts.map((k) => {
-        const top = k === 1;
-        const fill = top ? snow : mix(deep, snow, 0.25 + k * 0.5);
-        const edge = top ? ` stroke="#ffffff" stroke-width="1.2"` : k === 0 ? ` stroke="${rim}" stroke-width="1.6"` : '';
-        return `<g transform="translate(0 ${r1(-tall * k)})"><use href="#${tag}" clip-path="url(#${tag}b${n})" fill="${fill}"${edge} stroke-linejoin="round"/></g>`;
+      const body = layers.map((layer) => {
+        const edge = layer.k === 0 ? ` stroke="${rim}" stroke-width="1.2" stroke-opacity="0.7"` : '';
+        return `<g transform="translate(0 ${r1(-tall * layer.k)})"><use href="#${layer.id}" clip-path="url(#${tag}b${n})" fill="${layer.fill}"${edge} stroke-linejoin="round"/></g>`;
       }).join('');
       out.posts.push({ type: 'prop', x: (shape.box.x0 + shape.box.x1) / 2, y: y1, w: shape.box.x1 - shape.box.x0, h: tall, lift: 0, body });
     }
     if (s.shadows > 0) out.shade.push(`<path d="${shape.d}" opacity="${r2(0.25 + s.shadows * 0.25)}" transform="translate(${r1(3 + tall * 0.35)} ${r1(4 + tall * 0.2)})"/>`);
-    // The top rounds off toward its edge: shaded round the rim, brightest in the middle.
-    out.defs.push(`<clipPath id="${tag}t"><use href="#${tag}" transform="translate(0 ${r1(-tall)})"/></clipPath>`);
+    // Soft light over the whole top: shaded where it falls away, brightest toward the light.
+    out.defs.push(`<clipPath id="${tag}t"><use href="#${layers[4].id}" transform="translate(0 ${r1(-tall * layers[4].k)})"/></clipPath>`);
     out.posts.push({
       type: 'prop', x: (shape.box.x0 + shape.box.x1) / 2, y: shape.box.y1 + 1.05, w: 1, h: 1, lift: 0,
-      body: `<g clip-path="url(#${tag}t)"><use href="#${tag}" transform="translate(0 ${r1(-tall)})" fill="none" stroke="${mix(s.shade, s.cliffDeep, 0.25)}" stroke-width="${r1(clamp(Math.sqrt(shape.area) * 0.16, 14, 44))}" stroke-linejoin="round" opacity="0.4" filter="url(#skArtGlowSoft)"/>
-        <use href="#${tag}" transform="translate(${r1(-tall * 0.2)} ${r1(-tall - tall * 0.25)})" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" opacity="0.55" filter="url(#skArtSoft)"/></g>`,
+      body: `<g clip-path="url(#${tag}t)"><use href="#${crown}" transform="translate(0 ${r1(-tall)})" fill="none" stroke="${mix(s.shade, s.cliffDeep, 0.2)}" stroke-width="${r1(clamp(Math.sqrt(shape.area) * 0.2, 16, 50))}" stroke-linejoin="round" opacity="0.3" filter="url(#skArtGlowSoft)"/>
+        <use href="#${crown}" transform="translate(${r1(-tall * 0.3)} ${r1(-tall - tall * 0.35)})" fill="none" stroke="#ffffff" stroke-width="${r1(clamp(round * 0.8, 6, 16))}" stroke-linejoin="round" opacity="0.6" filter="url(#skArtSoft)"/></g>`,
     });
     // Drifts and hollows across the top, so it reads as heaped snow and not a slab.
     const count = clamp(Math.round(shape.area / 1400), 3, 60);
     for (let i = 0, tries = 0; i < count && tries < count * 8; tries += 1) {
       const x = lerp(shape.box.x0, shape.box.x1, rand());
       const y = lerp(shape.box.y0, shape.box.y1, rand());
-      if (!shape.inside(x, y) || shape.fromEdge(x, y) < 9) continue;
+      if (!shape.inside(x, y) || shape.fromEdge(x, y) < round + 8) continue;
       i += 1;
       const wide = 7 + rand() * 13;
       const sag = 1.5 + rand() * 2.5;
@@ -5582,9 +5602,21 @@ const ParkSkinArt = (() => {
       .filter((f) => f.type === 'path' && f.style === 'mound' && Array.isArray(f.points) && f.points.length >= 3)
       .map((f) => {
         const shape = areaShape(f, env);
-        return { feature: f, shape, tall: clamp(Math.sqrt(shape.area) * 0.11, 16, 28) };
+        const tall = clamp(Math.sqrt(shape.area) * 0.11, 16, 28);
+        // How far its shoulder rounds in: as far as it is tall, but never so far a small one closes up.
+        return { feature: f, shape, tall, round: Math.min(tall * 1.1, Math.sqrt(shape.area) * 0.2) };
       })
       .filter((m) => m.shape.area >= 400);
+    /** How high the snow of a mound lies over a spot: lower over its rounded shoulder than over its middle. */
+    env.moundTop = (x, y) => {
+      let top = 0;
+      env.mounds.forEach((m) => {
+        if (!m.shape.inside(x, y)) return;
+        const d = clamp(m.shape.fromEdge(x, y) / m.round, 0, 1);
+        top = Math.max(top, m.tall * Math.sqrt(1 - (1 - d) * (1 - d)));
+      });
+      return top;
+    };
     env.moundAt = (x, y) => {
       let tall = 0;
       env.mounds.forEach((m) => { if (m.tall > tall && m.shape.inside(x, y)) tall = m.tall; });
