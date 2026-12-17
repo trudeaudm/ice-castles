@@ -6042,9 +6042,9 @@ body.is-gaming { overflow: hidden; }
 }
 .shrine--hub #throneHero { margin: 0; }
 .shrine--hub .jHub__title { font-size: 25px; }
-.shrine--hub .jRing { margin-top: 10px; --size: min(300px, 76vw); }
+.shrine--hub .jRing { --size: min(330px, 82vw); margin-top: calc(var(--size) * .07 + 8px); }
 .shrine--hub .jHub__count { margin-top: 16px; }
-.shrine.shrine--gated > #throneHero { margin-block: auto; }
+.shrine.shrine--gated > #throneHero { margin-block: 0 auto; }
 .jRing .journeyHead__pal.is-picked .journeyHead__face {
   border-color: #fff;
   box-shadow: 0 0 0 4px var(--pal), 0 0 0 10px color-mix(in srgb, var(--pal) 30%, transparent), 0 0 26px var(--pal);
