@@ -23,7 +23,7 @@ const { KINDS, kindColumn, saveRecording, clearRecording } = require('../recordi
 const { frenchFor } = require('../frenchCopy');
 const voiceScripts = require('../voiceScripts');
 const elevenlabs = require('../elevenlabs');
-const { AMENITY_MARKERS, claimStation } = require('../standardPins');
+const { AMENITY_MARKERS, claimStation, standardPinList, addStandardPin } = require('../standardPins');
 
 const router = express.Router();
 
@@ -405,6 +405,22 @@ router.post('/pois', async (req, res) => {
     ]
   );
   res.status(201).json(await db.get('SELECT * FROM pois WHERE id = ?', [id]));
+});
+
+/* The ready-made pins on offer for a park, and adding one of them to its map as a draft. */
+router.get('/standard-pins', async (req, res) => {
+  const adventure = await adventureById(clean(req.query.adventure_id, 80));
+  if (!adventure) return res.status(404).json({ error: 'adventure_not_found' });
+  res.json(await standardPinList(adventure.id));
+});
+
+router.post('/standard-pins', async (req, res) => {
+  const b = req.body || {};
+  const adventure = await adventureById(clean(b.adventure_id, 80));
+  if (!adventure) return res.status(404).json({ error: 'adventure_not_found' });
+  const added = await addStandardPin(adventure.id, clean(b.key, 40), Number(b.x), Number(b.y));
+  if (!added) return res.status(404).json({ error: 'unknown_pin' });
+  res.status(201).json(added);
 });
 
 router.patch('/pois/:id', async (req, res) => {

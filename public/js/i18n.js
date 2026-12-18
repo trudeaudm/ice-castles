@@ -506,6 +506,21 @@ const Lang = (() => {
     'First aid and help from park staff.': 'Premiers soins et aide du personnel du parc.',
     'Exit': 'Sortie',
     'The way out of the park.': 'La sortie du parc.',
+    'Guest Services': 'Service aux visiteurs',
+    'Questions, lost and found, and help from park staff.': 'Questions, objets trouvés et aide du personnel du parc.',
+    'Parking': 'Stationnement',
+    'Guest parking.': 'Stationnement des visiteurs.',
+    'Towers, tunnels, and archways, all built from ice.': 'Des tours, des tunnels et des arches, tous bâtis en glace.',
+    'Photo Spot': 'Point photo',
+    'A favorite place for a photo.': 'Un endroit de choix pour une photo.',
+    'Lantern Walk': 'Sentier des lanternes',
+    'A path lit by lanterns after dark.': 'Un sentier éclairé par des lanternes à la tombée de la nuit.',
+    'Tiny houses tucked in among the trees.': 'De toutes petites maisons nichées parmi les arbres.',
+    'Ice Slide': 'Glissade de glace',
+    'A slide carved from ice. Wait for the attendant’s signal.': 'Une glissade taillée dans la glace. Attendez le signal du préposé.',
+    'Snow tubing. Tubes are provided at the top of the hill.': 'Glissade en chambre à air. Les chambres à air sont fournies en haut de la pente.',
+    'Sleigh Rides': 'Promenades en traîneau',
+    'Horse-drawn sleigh rides leave from here.': 'Les promenades en traîneau tiré par des chevaux partent d’ici.',
   };
 
   const listeners = new Set();

@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600;1,9..144,700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/admin/admin.css?v=13">
+<link rel="stylesheet" href="/admin/admin.css?v=14">
 </head>
 <body>
 
@@ -84,6 +84,13 @@
         <p class="inspector__emptyMark">◇</p>
         <h2>Nothing selected</h2>
         <p class="guestEdit">Click a marker to edit it, or click open ground to place a new one.</p>
+        <div class="stdPin guestEdit">
+          <label class="stdPin__label">Add a ready-made pin
+            <select class="stdPin__select" aria-label="Ready-made pin"></select>
+          </label>
+          <button class="ghostButton stdPin__add" type="button">Add to map</button>
+        </div>
+        <p class="stdPin__note guestEdit">It comes filled in, as a draft in the middle of the map. Drag it into place, then tick Visible to guests.</p>
         <p class="viewerOnly">Click a marker to read it.</p>
       </div>
       <form class="form" id="poiForm" hidden>
@@ -141,6 +148,9 @@
               <option value="sleigh">Sleigh rides</option>
               <option value="tubing">Tubing hill</option>
               <option value="slide">Ice slide</option>
+              <option value="threshold">The Threshold</option>
+              <option value="builders">Builder’s Monument</option>
+              <option value="throne">Winter Keeper Throne</option>
             </select>
           </span>
         </label>
@@ -400,7 +410,15 @@
     <div class="pane">
       <div class="pane__head">
         <h2>Markers</h2>
+        <div class="pane__tools">
+        <div class="stdPin guestEdit stdPin--row">
+          <label class="stdPin__label">Add a ready-made pin
+            <select class="stdPin__select" aria-label="Ready-made pin"></select>
+          </label>
+          <button class="ghostButton stdPin__add" type="button">Add to map</button>
+        </div>
         <button class="primaryButton guestEdit" id="addPoiButton" type="button">Add marker</button>
+        </div>
       </div>
       <p class="pane__note viewerOnly viewOnlyNote">You can look around. Only publishers and owners can change what guests see.</p>
       <div class="tableWrap">
@@ -604,6 +622,6 @@
 <script src="/admin/skin.js?v=18"></script>
 <script src="/admin/history.js?v=2"></script>
 <script src="/admin/users.js?v=3"></script>
-<script src="/admin/admin.js?v=13"></script>
+<script src="/admin/admin.js?v=14"></script>
 </body>
 </html>

@@ -1195,3 +1195,11 @@ body.is-viewOnly .pane .form textarea:disabled { opacity: 0.75; cursor: default;
 .drawLevel { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .drawLevel__label { font-size: 12px; color: var(--frost-300, #a9c4dc); margin-right: 2px; }
 .drawLevel .ghostButton.is-active { border-color: #ffd24a; color: #ffd24a; }
+
+/* Ready-made pins: pick one from the list and it is added to the map, filled in. */
+.stdPin { display: grid; gap: 8px; margin: 22px auto 0; max-width: 280px; text-align: left; }
+.stdPin__label { display: grid; gap: 6px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--frost-500); }
+.stdPin__select { width: 100%; }
+.stdPin__note { margin: 10px auto 0; max-width: 280px; font-size: 12px; line-height: 1.5; }
+.stdPin--row { grid-template-columns: 1fr auto; align-items: end; margin: 0; max-width: 420px; }
+.pane__tools { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }

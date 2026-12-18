@@ -400,7 +400,7 @@ const ParkMap = (() => {
   };
 
   // Facilities, sights and rides: their own pin art, chosen as the pin's marker.
-  const AMENITY_PIN = Object.fromEntries(['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info', 'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide']
+  const AMENITY_PIN = Object.fromEntries(['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info', 'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide', 'threshold', 'builders', 'throne']
     .map((id) => [id, `/assets/art/icon-${id}.svg?v=2`]));
 
   const hashOf = (text) => {
