@@ -147,10 +147,11 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   const newThreshold = await pinNamed('The Threshold');
   const oldEntrance = await pinNamed('Entrance & Ticketing');
   await db.run('UPDATE pois SET name = ?, published = 1 WHERE id = ?', ['Entrance & Ticketing', newThreshold.id]);
-  await db.run('UPDATE pois SET name = ?, published = 1 WHERE id = ?', ['The Threshold', oldEntrance.id]);
+  // (On the live map it is called plain "Threshold".)
+  await db.run('UPDATE pois SET name = ?, published = 1 WHERE id = ?', ['Threshold', oldEntrance.id]);
   const thresholdOn = async () => (await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [park.id, 'threshold'])).poi_id;
   assert.strictEqual(await thresholdOn(), newThreshold.id, 'the station sits on the pin now called the entrance');
-  await db.run('DELETE FROM settings WHERE "key" = ?', [`station_pins_settled:1:${park.id}`]);
+  await db.run('DELETE FROM settings WHERE "key" = ?', [`station_pins_settled:2:${park.id}`]);
   assert.strictEqual(await settleStationPins(park.id), 1);
   assert.strictEqual(await thresholdOn(), oldEntrance.id, 'settled: the Threshold station is on the pin called The Threshold');
   await db.run('UPDATE touchpoints SET poi_id = ? WHERE adventure_id = ? AND slug = ?', [newThreshold.id, park.id, 'threshold']);

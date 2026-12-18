@@ -71,14 +71,14 @@ async function ensurePinArt(adventureId) {
 }
 
 const STATION_PINS = [
-  { key: 'threshold', station: 'threshold', name: 'The Threshold', category: 'landmark', marker: 'park', blurb: 'Castle Quest begins here.' },
+  { key: 'threshold', station: 'threshold', name: 'The Threshold', category: 'landmark', marker: 'park', blurb: 'Castle Quest begins here.', also: ['Threshold'] },
   { key: 'cascade', station: 'cascade', name: 'Cascade · Water', category: 'sculpture', marker: 'water', blurb: 'Meet Cascade, Guardian of Water.' },
   { key: 'granite', station: 'granite', name: 'Granite · Earth', category: 'sculpture', marker: 'earth', blurb: 'Meet Granite, Guardian of Earth.' },
   { key: 'ember', station: 'ember', name: 'Ember · Fire', category: 'sculpture', marker: 'fire', blurb: 'Meet Ember, Guardian of Fire.' },
   { key: 'summit', station: 'summit', name: 'Summit · Air', category: 'sculpture', marker: 'air', blurb: 'Meet Summit, Guardian of Air.' },
   { key: 'aurora', station: 'aurora', name: 'Aurora · Spirit', category: 'sculpture', marker: 'spirit', blurb: 'Meet Aurora, Guardian of Spirit.' },
-  { key: 'builders', station: 'builders', name: 'Builder’s Monument', category: 'landmark', marker: 'park', blurb: 'Optional: discover how an Ice Castle is built.' },
-  { key: 'heart', station: 'heart', name: 'Winter Keeper Throne', category: 'landmark', marker: 'park', blurb: 'The final scan of Castle Quest.' },
+  { key: 'builders', station: 'builders', name: 'Builder’s Monument', category: 'landmark', marker: 'park', blurb: 'Optional: discover how an Ice Castle is built.', also: ['Builders Monument', 'The Builder’s Monument', 'Builder Monument', 'Monument'] },
+  { key: 'heart', station: 'heart', name: 'Winter Keeper Throne', category: 'landmark', marker: 'park', blurb: 'The final scan of Castle Quest.', also: ['Throne', 'The Winter Keeper Throne', 'Winter Keeper’s Throne', 'The Throne'] },
 ];
 
 const AMENITY_PINS = [
@@ -324,7 +324,7 @@ async function claimStation(poi) {
   // Only while it is still the pin it was made as. Renamed to be something else (the entrance,
   // say), it must not carry the station off with it.
   const made = STATION_PINS.find((pin) => pin.station === pending.value);
-  if (!made || same(poi.name) !== same(made.name)) {
+  if (!made || ![made.name, ...(made.also || [])].map(same).includes(same(poi.name))) {
     await db.run('DELETE FROM settings WHERE "key" = ?', [pendingKey(poi.id)]);
     return false;
   }
@@ -346,7 +346,8 @@ async function claimStation(poi) {
  * arch, on the pin called Entrance & Ticketing, and the ticket on the Threshold.
  */
 async function settleStationPins(adventureId) {
-  const flag = `station_pins_settled:1:${adventureId}`;
+  // (2: the first go wanted the name exactly, and missed a pin called plain "Threshold".)
+  const flag = `station_pins_settled:2:${adventureId}`;
   if (await db.get('SELECT value FROM settings WHERE "key" = ?', [flag])) return 0;
   const pois = await db.all('SELECT id, name, published FROM pois WHERE adventure_id = ?', [adventureId]);
   const stations = await db.all('SELECT id, slug, poi_id FROM touchpoints WHERE adventure_id = ?', [adventureId]);
@@ -355,7 +356,8 @@ async function settleStationPins(adventureId) {
   for (const pin of STATION_PINS) {
     const station = stations.find((tp) => tp.slug === pin.station);
     if (!station) continue;
-    const named = pois.filter((p) => same(p.name) === same(pin.name) && (p.published === 1 || p.published === true));
+    const names = [pin.name, ...(pin.also || [])].map(same);
+    const named = pois.filter((p) => names.includes(same(p.name)) && (p.published === 1 || p.published === true));
     if (named.length !== 1 || station.poi_id === named[0].id) continue;
     await db.run('UPDATE touchpoints SET poi_id = ?, updated_at = ? WHERE id = ?', [named[0].id, ts, station.id]);
     moved += 1;
