@@ -225,6 +225,7 @@ async function ensureStandardPinsAll() {
   let total = 0;
   for (const row of rows) {
     total += await ensureStandardPins(row.id);
+    await settleStationPins(row.id);
     await ensurePinArt(row.id);
   }
   return total;
@@ -238,6 +239,13 @@ async function claimStation(poi) {
   if (!poi || !(poi.published === 1 || poi.published === true)) return false;
   const pending = await db.get('SELECT value FROM settings WHERE "key" = ?', [pendingKey(poi.id)]);
   if (!pending) return false;
+  // Only while it is still the pin it was made as. Renamed to be something else (the entrance,
+  // say), it must not carry the station off with it.
+  const made = STATION_PINS.find((pin) => pin.station === pending.value);
+  if (!made || same(poi.name) !== same(made.name)) {
+    await db.run('DELETE FROM settings WHERE "key" = ?', [pendingKey(poi.id)]);
+    return false;
+  }
   await db.run(
     'UPDATE touchpoints SET poi_id = ?, updated_at = ? WHERE adventure_id = ? AND slug = ?',
     [poi.id, now(), poi.adventure_id, pending.value]
@@ -246,7 +254,38 @@ async function claimStation(poi) {
   return true;
 }
 
+/**
+ * Once: each quest station sits on the visible pin that carries its name, where
+ * there is one, and no pin is left waiting to take a station over later.
+ *
+ * The take-over on first being made visible went by the pin, not by its name.
+ * Pins renamed in the meantime (the new Threshold pin made into the entrance,
+ * the old entrance into the Threshold) left the Threshold station, and its
+ * arch, on the pin called Entrance & Ticketing, and the ticket on the Threshold.
+ */
+async function settleStationPins(adventureId) {
+  const flag = `station_pins_settled:1:${adventureId}`;
+  if (await db.get('SELECT value FROM settings WHERE "key" = ?', [flag])) return 0;
+  const pois = await db.all('SELECT id, name, published FROM pois WHERE adventure_id = ?', [adventureId]);
+  const stations = await db.all('SELECT id, slug, poi_id FROM touchpoints WHERE adventure_id = ?', [adventureId]);
+  const ts = now();
+  let moved = 0;
+  for (const pin of STATION_PINS) {
+    const station = stations.find((tp) => tp.slug === pin.station);
+    if (!station) continue;
+    const named = pois.filter((p) => same(p.name) === same(pin.name) && (p.published === 1 || p.published === true));
+    if (named.length !== 1 || station.poi_id === named[0].id) continue;
+    await db.run('UPDATE touchpoints SET poi_id = ?, updated_at = ? WHERE id = ?', [named[0].id, ts, station.id]);
+    moved += 1;
+  }
+  for (const poi of pois) await db.run('DELETE FROM settings WHERE "key" = ?', [pendingKey(poi.id)]);
+  await db.run('INSERT INTO settings ("key", "value") VALUES (?, ?) ON CONFLICT ("key") DO NOTHING', [flag, ts]);
+  if (moved) console.log(`Map pins: put ${moved} quest station${moved === 1 ? '' : 's'} back on the pin of its name in adventure ${adventureId}`);
+  return moved;
+}
+
 module.exports = {
+  settleStationPins,
   AMENITY_MARKERS,
   STANDARD_PINS,
   ensureStandardPins,

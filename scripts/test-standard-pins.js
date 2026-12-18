@@ -129,6 +129,31 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   await ensurePinArt(adventure.id);
   assert.strictEqual(await markerOf(horse), 'park', 'the park pin, chosen again, stays');
 
+  /* ---------------- stations go by the pin's name, not by which pin it was ---------------- */
+
+  const { settleStationPins } = require('../server/standardPins');
+  // The live mix-up: the new Threshold pin was renamed the entrance, the old entrance the
+  // Threshold, and the station was carried off to the pin now called the entrance.
+  const park = await createAdventure(location.id, { name: 'Mixed', year: 2027, is_active: true, map_width: 1400, map_height: 2000 });
+  await ensureStandardPins(park.id);
+  const pinNamed = async (name) => db.get('SELECT * FROM pois WHERE adventure_id = ? AND name = ?', [park.id, name]);
+  const newThreshold = await pinNamed('The Threshold');
+  const oldEntrance = await pinNamed('Entrance & Ticketing');
+  await db.run('UPDATE pois SET name = ?, published = 1 WHERE id = ?', ['Entrance & Ticketing', newThreshold.id]);
+  await db.run('UPDATE pois SET name = ?, published = 1 WHERE id = ?', ['The Threshold', oldEntrance.id]);
+  const thresholdOn = async () => (await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [park.id, 'threshold'])).poi_id;
+  assert.strictEqual(await thresholdOn(), newThreshold.id, 'the station sits on the pin now called the entrance');
+  await db.run('DELETE FROM settings WHERE "key" = ?', [`station_pins_settled:1:${park.id}`]);
+  assert.strictEqual(await settleStationPins(park.id), 1);
+  assert.strictEqual(await thresholdOn(), oldEntrance.id, 'settled: the Threshold station is on the pin called The Threshold');
+  await db.run('UPDATE touchpoints SET poi_id = ? WHERE adventure_id = ? AND slug = ?', [newThreshold.id, park.id, 'threshold']);
+  assert.strictEqual(await settleStationPins(park.id), 0, 'once only: a link chosen by hand afterwards stays');
+  // A pin waiting to take a station over does not, once it is renamed to be something else.
+  await db.run('INSERT INTO settings ("key", "value") VALUES (?, ?)', [`pin_station:${newThreshold.id}`, 'builders']);
+  const buildersBefore = (await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [park.id, 'builders'])).poi_id;
+  assert.strictEqual(await claimStation({ ...newThreshold, name: 'Entrance & Ticketing', published: 1 }), false, 'a renamed pin takes no station');
+  assert.strictEqual((await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [park.id, 'builders'])).poi_id, buildersBefore);
+
   console.log('standard pin checks passed');
   process.exit(0);
 })().catch((err) => {
