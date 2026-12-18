@@ -1,18 +1,13 @@
 /**
- * The pins every park map should have: the Castle Quest stations (the
- * Threshold, the five Guardians, the Builder's Monument and the Winter Keeper
- * Throne) and the usual park facilities (tickets, restrooms, food, a bar…).
+ * The pins a park map usually has: the Castle Quest stations (the Threshold,
+ * the five Guardians, the Builder's Monument and the Winter Keeper Throne), the
+ * usual park facilities (tickets, restrooms, food, a bar…) and a few sights
+ * and rides. Each comes filled in: name, kind, pin art and a line for its card.
  *
- * On boot, each active adventure gets any of these it is missing, once, as a
- * draft in a row along the top of its map, for an admin to drag into place
- * and then make visible. A pin is only ever added once: delete it and it
- * stays deleted. A pin the park already has (matched by name) is left where
- * it is.
- *
- * A quest station with no pin yet is linked to its new pin straight away. One
- * whose station already points at another pin (the NH Threshold sat on
- * Entrance & Ticketing) moves over to its own pin when that pin is first made
- * visible to guests, so guests never lose a station pin in between.
+ * An admin picks the ones a park wants from a list and each is added as a
+ * draft, to drag into place and then make visible. Nothing is added to a map
+ * unasked. (ensureStandardPins, which adds the whole standard set at once, is
+ * kept for seeding a sample park.)
  */
 const db = require('./db');
 const { uuid, now, slugify, shortCode } = require('./helpers');
@@ -21,7 +16,8 @@ const { uuid, now, slugify, shortCode } = require('./helpers');
 const AMENITY_MARKERS = [
   'tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info',
   // Sights and rides.
-  'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide',
+  'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide',  // The Castle Quest station art, for a pin that should wear it without being linked to its station.
+  'threshold', 'builders', 'throne',
 ];
 
 /**
@@ -97,6 +93,89 @@ const AMENITY_PINS = [
 ].map((pin) => ({ ...pin, category: 'amenity' }));
 
 const STANDARD_PINS = [...STATION_PINS, ...AMENITY_PINS];
+
+/** More pins a park may want, offered in the admin's list beside the standard ones. */
+const EXTRA_PINS = [
+  { key: 'info', name: 'Guest Services', category: 'amenity', marker: 'info', blurb: 'Questions, lost and found, and help from park staff.' },
+  { key: 'parking', name: 'Parking', category: 'amenity', marker: 'parking', blurb: 'Guest parking.' },
+  { key: 'castle', name: 'The Ice Castle', category: 'landmark', marker: 'castle', blurb: 'Towers, tunnels, and archways, all built from ice.' },
+  { key: 'photo', name: 'Photo Spot', category: 'photo-op', marker: 'photo', blurb: 'A favorite place for a photo.' },
+  { key: 'lantern', name: 'Lantern Walk', category: 'lantern', marker: 'lantern', blurb: 'A path lit by lanterns after dark.' },
+  { key: 'fairy', name: 'Fairy Village', category: 'landmark', marker: 'fairy', blurb: 'Tiny houses tucked in among the trees.' },
+  { key: 'slide', name: 'Ice Slide', category: 'ride', marker: 'slide', blurb: 'A slide carved from ice. Wait for the attendant’s signal.' },
+  { key: 'tubing', name: 'Tubing Hill', category: 'ride', marker: 'tubing', blurb: 'Snow tubing. Tubes are provided at the top of the hill.' },
+  { key: 'sleigh', name: 'Sleigh Rides', category: 'ride', marker: 'sleigh', blurb: 'Horse-drawn sleigh rides leave from here.' },
+];
+
+const GROUPS = { station: 'Castle Quest', amenity: 'Facilities', sight: 'Sights and rides' };
+// A station's pin wears its station's own art even before it is linked.
+const STATION_ART = { threshold: 'threshold', builders: 'builders', heart: 'throne' };
+
+/** Every pin on offer, in the order the admin lists them. */
+const PIN_CATALOG = [
+  ...STATION_PINS.map((pin) => ({ ...pin, marker: STATION_ART[pin.key] || pin.marker, group: GROUPS.station })),
+  ...AMENITY_PINS.map((pin) => ({ ...pin, group: GROUPS.amenity })),
+  ...EXTRA_PINS.map((pin) => ({ ...pin, group: pin.category === 'amenity' ? GROUPS.amenity : GROUPS.sight })),
+];
+
+/** The list for one park, each marked with whether a pin of that name is on its map already. */
+async function standardPinList(adventureId) {
+  const have = new Set((await db.all('SELECT name FROM pois WHERE adventure_id = ?', [adventureId])).map((p) => same(p.name)));
+  return PIN_CATALOG.map((pin) => ({
+    key: pin.key,
+    name: pin.name,
+    group: pin.group,
+    category: pin.category,
+    marker: pin.marker,
+    blurb: pin.blurb,
+    quest: Boolean(pin.station),
+    on_map: [pin.name, ...(pin.also || [])].some((name) => have.has(same(name))),
+  }));
+}
+
+/**
+ * Add one pin from the list to a park, filled in, as a draft at the given spot.
+ * A Castle Quest pin takes its station if that station has no pin yet; a station
+ * already on another pin stays where it is.
+ */
+async function addStandardPin(adventureId, key, x, y) {
+  const pin = PIN_CATALOG.find((entry) => entry.key === key);
+  const adventure = await db.get('SELECT id, map_width, map_height FROM adventures WHERE id = ?', [adventureId]);
+  if (!pin || !adventure) return null;
+  const width = Number(adventure.map_width) > 0 ? Number(adventure.map_width) : 2000;
+  const height = Number(adventure.map_height) > 0 ? Number(adventure.map_height) : 1400;
+  const at = {
+    x: Number.isFinite(x) ? Math.min(width, Math.max(0, Math.round(x))) : Math.round(width / 2),
+    y: Number.isFinite(y) ? Math.min(height, Math.max(0, Math.round(y))) : Math.round(height / 2),
+  };
+  const top = await db.get('SELECT MAX(sort_order) AS n FROM pois WHERE adventure_id = ?', [adventureId]);
+  const ts = now();
+  const id = uuid();
+  await db.run(
+    `INSERT INTO pois
+       (id, adventure_id, name, slug, category, zone, blurb, description, fun_fact, image_url,
+        x, y, scan_code, published, sort_order, marker, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [
+      id, adventureId, pin.name, await uniqueSlug(adventureId, pin.name), pin.category, null,
+      pin.blurb, null, null, null, at.x, at.y, await uniqueScanCode(),
+      0, (Number(top?.n) || 0) + 1, pin.marker, ts, ts,
+    ]
+  );
+  let station = null;
+  if (pin.station) {
+    const tp = await db.get('SELECT id, slug, poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [adventureId, pin.station]);
+    if (tp && !tp.poi_id) {
+      await db.run('UPDATE touchpoints SET poi_id = ?, updated_at = ? WHERE id = ?', [id, ts, tp.id]);
+      station = { id: tp.id, slug: tp.slug, linked: true };
+    } else if (tp) {
+      station = { id: tp.id, slug: tp.slug, linked: false };
+    }
+  }
+  // The plain-pin art step has nothing to decide for a pin made with its art.
+  await db.run('INSERT INTO settings ("key", "value") VALUES (?, ?) ON CONFLICT ("key") DO NOTHING', [`pin_art:${id}`, pin.marker]);
+  return { poi: await db.get('SELECT * FROM pois WHERE id = ?', [id]), station };
+}
 
 /** Names compare without case, spacing, or which dash or apostrophe was typed. */
 const same = (name) => String(name || '')
@@ -220,15 +299,18 @@ async function ensureStandardPins(adventureId) {
   return added;
 }
 
+/**
+ * On boot. Pins are no longer added to a park's map here: an admin adds the
+ * ones wanted from the list (see addStandardPin). This only keeps what is
+ * there in order.
+ */
 async function ensureStandardPinsAll() {
   const rows = await db.all('SELECT id FROM adventures WHERE is_active = 1');
-  let total = 0;
   for (const row of rows) {
-    total += await ensureStandardPins(row.id);
     await settleStationPins(row.id);
     await ensurePinArt(row.id);
   }
-  return total;
+  return 0;
 }
 
 /**
@@ -286,6 +368,9 @@ async function settleStationPins(adventureId) {
 
 module.exports = {
   settleStationPins,
+  PIN_CATALOG,
+  standardPinList,
+  addStandardPin,
   AMENITY_MARKERS,
   STANDARD_PINS,
   ensureStandardPins,

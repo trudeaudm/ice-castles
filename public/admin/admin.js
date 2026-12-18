@@ -5,7 +5,7 @@ const el = (id) => document.getElementById(id);
 
 const CATEGORIES = ['landmark', 'sculpture', 'lantern', 'photo-op', 'ride', 'amenity'];
 const REALM_MARKERS = ['water', 'earth', 'fire', 'air', 'spirit'];
-const AMENITY_MARKERS = ['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info', 'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide'];
+const AMENITY_MARKERS = ['tickets', 'restrooms', 'food', 'bar', 'gift', 'warming', 'firstaid', 'exit', 'parking', 'info', 'castle', 'photo', 'lantern', 'aviary', 'butterfly', 'deer', 'dragon', 'yeti', 'fairy', 'tundra', 'sleigh', 'tubing', 'slide', 'threshold', 'builders', 'throne'];
 const MARKER_LABELS = {
   park: 'Park pin', water: 'Water', earth: 'Earth', fire: 'Fire', air: 'Air', spirit: 'Spirit',
   tickets: 'Entrance & tickets', restrooms: 'Restrooms', food: 'Food', bar: 'Bar', gift: 'Gift shop',
@@ -13,6 +13,7 @@ const MARKER_LABELS = {
   parking: 'Parking', info: 'Information', castle: 'Ice castle', photo: 'Photo spot', lantern: 'Lanterns',
   aviary: 'Bird aviary', butterfly: 'Butterflies', deer: 'Deer', dragon: 'Dragon', yeti: 'Yeti', fairy: 'Fairy village',
   tundra: 'Polar bear', sleigh: 'Sleigh rides', tubing: 'Tubing hill', slide: 'Ice slide',
+  threshold: 'The Threshold', builders: 'Builder’s Monument', throne: 'Winter Keeper Throne',
 };
 /** Quest stations show their own pin to guests, whatever marker is chosen. */
 const STATION_ART = {
@@ -568,6 +569,79 @@ el('poiTable').addEventListener('click', async (event) => {
       toast('Couldn’t roll that code.', true);
     }
   }
+});
+
+/* Ready-made pins: the list a park can add from, and adding one. */
+let standardPins = [];
+
+function fillStandardPins() {
+  document.querySelectorAll('.stdPin__select').forEach((select) => {
+    select.textContent = '';
+    const first = document.createElement('option');
+    first.value = '';
+    first.textContent = 'Choose a pin…';
+    select.appendChild(first);
+    const groups = new Map();
+    standardPins.forEach((pin) => {
+      if (!groups.has(pin.group)) {
+        const group = document.createElement('optgroup');
+        group.label = pin.group;
+        groups.set(pin.group, group);
+        select.appendChild(group);
+      }
+      const option = document.createElement('option');
+      option.value = pin.key;
+      option.textContent = pin.on_map ? `${pin.name} (on the map)` : pin.name;
+      groups.get(pin.group).appendChild(option);
+    });
+  });
+}
+
+async function loadStandardPins() {
+  if (!adventureId()) return;
+  try {
+    standardPins = await api(`/standard-pins?adventure_id=${encodeURIComponent(adventureId())}`);
+  } catch {
+    standardPins = [];
+  }
+  fillStandardPins();
+}
+
+document.querySelectorAll('.stdPin').forEach((box) => {
+  box.querySelector('.stdPin__add').addEventListener('click', async () => {
+    const key = box.querySelector('.stdPin__select').value;
+    if (!key) return toast('Choose a pin from the list first.', true);
+    if (!adventureId()) return toast('Pick an adventure first.', true);
+    const pin = standardPins.find((entry) => entry.key === key);
+    if (pin?.on_map && !window.confirm(`${pin.name} is on this map already. Add another?`)) return;
+    // Where the map is looking, so it lands in view; the middle of the map if the map is not up yet.
+    const { width, height } = mapDims();
+    const seen = map && document.querySelector('.tab.is-active')?.dataset.tab === 'map' ? fromLatLng(map.getCenter()) : null;
+    const at = seen && seen.x >= 0 && seen.x <= width && seen.y >= 0 && seen.y <= height ? seen : { x: width / 2, y: height / 2 };
+    try {
+      const added = await api('/standard-pins', {
+        method: 'POST',
+        body: JSON.stringify({ adventure_id: adventureId(), key, x: Math.round(at.x), y: Math.round(at.y) }),
+      });
+      state.pois.push(added.poi);
+      if (added.station?.linked) {
+        const tp = (state.touchpoints || []).find((entry) => entry.id === added.station.id);
+        if (tp) tp.poi_id = added.poi.id;
+      }
+      renderMarkers();
+      renderTable();
+      document.querySelector('.tab[data-tab="map"]').click();
+      select(added.poi.id);
+      map.setView(toLatLng(added.poi.x, added.poi.y), Math.max(map.getZoom(), -1));
+      const quest = added.station && !added.station.linked
+        ? ' Its quest station is on another pin for now: choose this pin in that station’s settings to move it.'
+        : '';
+      toast(`${added.poi.name} added as a draft. Drag it into place, then tick Visible to guests.${quest}`);
+      loadStandardPins();
+    } catch {
+      toast('Couldn’t add that pin.', true);
+    }
+  });
 });
 
 el('addPoiButton').addEventListener('click', async () => {
@@ -1347,6 +1421,7 @@ async function loadAdventure(id) {
   renderTable();
   renderTouchpoints();
   renderSigns();
+  loadStandardPins();
   if (map) {
     map.eachLayer((layer) => {
       if (layer instanceof L.ImageOverlay) map.removeLayer(layer);
@@ -1445,6 +1520,7 @@ async function start() {
   fillSettings();
   loadStats();
   loadTts();
+  loadStandardPins();
   setTimeout(() => map && map.invalidateSize(), 80);
 }
 

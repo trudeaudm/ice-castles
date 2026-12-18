@@ -27,6 +27,12 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
 
   /* ----------------------------- an empty park ----------------------------- */
 
+  // Nothing is put on a park's map unasked. (The whole standard set at once is kept for seeding.)
+  for (const adventure of active) {
+    const unasked = await db.get('SELECT COUNT(*) AS n FROM pois WHERE adventure_id = ?', [adventure.id]);
+    assert.strictEqual(Number(unasked.n), 0, `${adventure.name} starts with no pins added for it`);
+    await ensureStandardPins(adventure.id);
+  }
   for (const adventure of active) {
     const pins = await db.all('SELECT * FROM pois WHERE adventure_id = ?', [adventure.id]);
     const byName = new Map(pins.map((p) => [p.name, p]));
@@ -53,9 +59,10 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   const first = active[0];
   const count = async () => (await db.get('SELECT COUNT(*) AS n FROM pois WHERE adventure_id = ?', [first.id])).n;
   await migrate();
-  assert.strictEqual(Number(await count()), STANDARD_PINS.length, 'a second boot adds nothing');
+  await ensureStandardPins(first.id);
+  assert.strictEqual(Number(await count()), STANDARD_PINS.length, 'a second go adds nothing');
   await db.run('DELETE FROM pois WHERE adventure_id = ? AND name = ?', [first.id, 'Exit']);
-  await migrate();
+  await ensureStandardPins(first.id);
   assert.strictEqual(Number(await count()), STANDARD_PINS.length - 1, 'a deleted pin stays deleted');
 
   /* ---------------------- a park with its own pins already ---------------------- */
@@ -153,6 +160,26 @@ process.env.ADMIN_PASSWORD = 'the-server-password';
   const buildersBefore = (await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [park.id, 'builders'])).poi_id;
   assert.strictEqual(await claimStation({ ...newThreshold, name: 'Entrance & Ticketing', published: 1 }), false, 'a renamed pin takes no station');
   assert.strictEqual((await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [park.id, 'builders'])).poi_id, buildersBefore);
+
+  /* --------------------------- pins added from the list --------------------------- */
+
+  const { PIN_CATALOG, standardPinList, addStandardPin, AMENITY_MARKERS: ART } = require('../server/standardPins');
+  assert.ok(PIN_CATALOG.every((pin) => pin.name && pin.blurb && pin.category && pin.group && (ART.includes(pin.marker) || ['water', 'earth', 'fire', 'air', 'spirit'].includes(pin.marker))), 'every pin on offer comes filled in, with art of its own');
+  assert.strictEqual(new Set(PIN_CATALOG.map((pin) => pin.key)).size, PIN_CATALOG.length, 'and a key of its own');
+  const fresh = await createAdventure(location.id, { name: 'Fresh', year: 2028, is_active: true, map_width: 1400, map_height: 2000 });
+  let list = await standardPinList(fresh.id);
+  assert.ok(list.length === PIN_CATALOG.length && list.every((pin) => !pin.on_map), 'a new park is offered them all, none on its map');
+  const rest = await addStandardPin(fresh.id, 'restrooms', 300.4, 9999);
+  assert.ok(rest.poi.name === 'Restrooms' && rest.poi.marker === 'restrooms' && rest.poi.blurb && Number(rest.poi.published) === 0, 'one is added filled in, as a draft');
+  assert.ok(rest.poi.x === 300 && rest.poi.y === 2000 && rest.station === null, 'at the spot given, kept on the map');
+  const gate = await addStandardPin(fresh.id, 'threshold', 700, 900);
+  assert.ok(gate.poi.marker === 'threshold' && gate.station.linked, 'a quest pin wears its station art and takes its station, which had no pin');
+  const again = await addStandardPin(fresh.id, 'threshold', 710, 900);
+  assert.strictEqual(again.station.linked, false, 'a second one leaves the station where it is');
+  assert.strictEqual((await db.get('SELECT poi_id FROM touchpoints WHERE adventure_id = ? AND slug = ?', [fresh.id, 'threshold'])).poi_id, gate.poi.id);
+  list = await standardPinList(fresh.id);
+  assert.deepStrictEqual(list.filter((pin) => pin.on_map).map((pin) => pin.key).sort(), ['restrooms', 'threshold'], 'the list marks what is on the map');
+  assert.strictEqual(await addStandardPin(fresh.id, 'nonsense', 1, 1), null, 'only what is on the list');
 
   console.log('standard pin checks passed');
   process.exit(0);
