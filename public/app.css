@@ -3617,6 +3617,18 @@ button.realmPip:focus-visible {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+/* The Guardian telling the story, beside its Listen button. */
+.listenFace.landing__face {
+  display: inline-block;
+  vertical-align: middle;
+  width: 84px;
+  height: 84px;
+  margin: 0 12px 14px 0;
+  --face-ring: color-mix(in srgb, var(--realm) 45%, white);
+  animation: none;
+}
+.listenFace.landing__face::after { opacity: 1; }
+.listenFace + .listenButton { vertical-align: middle; }
 .listenButton__icon { width: 18px; height: 18px; display: block; }
 .listenButton.is-on {
   background: #d7f1fb;
