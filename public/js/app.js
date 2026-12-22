@@ -26,7 +26,7 @@ const CATEGORY_LABELS = {
 };
 const SHRINE_VIEW_KEY = 'ic.shrineView.v1';
 const REALM_META = {
-  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1601`, asleep: `${ART}/char-cascade-asleep.png?v=1`, pfp: `${ART}/pfp-cascade.png?v=2`, wave: `${ART}/wave-cascade.mp4?v=3`, idle: `${ART}/idle-cascade.mp4?v=1`, power: `${ART}/power-cascade.mp4?v=1`, celebrate: `${ART}/celebrate-cascade.mp4?v=1`, sleep: `${ART}/sleep-cascade.mp4?v=1`, wake: `${ART}/wake-cascade.mp4?v=1`, masked: true },
+  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1601`, asleep: `${ART}/char-cascade-asleep.png?v=1`, pfp: `${ART}/pfp-cascade.png?v=2`, wave: `${ART}/wave-cascade.mp4?v=3`, idle: `${ART}/idle-cascade.mp4?v=1`, power: `${ART}/power-cascade.mp4?v=1`, celebrate: `${ART}/celebrate-cascade.mp4?v=1`, talk: `${ART}/talk-cascade.mp4?v=1`, sleep: `${ART}/sleep-cascade.mp4?v=1`, wake: `${ART}/wake-cascade.mp4?v=1`, masked: true },
   earth: { label: 'Earth', glyph: '🌲', character: `${ART}/char-granite.png?v=1600`, pfp: `${ART}/pfp-granite.png`, wave: `${ART}/wave-granite.mp4?v=2` },
   fire: { label: 'Fire', glyph: '🔥', character: `${ART}/char-ember.png?v=1600`, pfp: `${ART}/pfp-ember.png`, wave: `${ART}/wave-ember.mp4?v=2` },
   air: { label: 'Air', glyph: '🌬️', character: `${ART}/char-summit.png?v=1600`, pfp: `${ART}/pfp-summit.png`, wave: `${ART}/wave-summit.mp4?v=2` },
@@ -1926,9 +1926,15 @@ function storyAudioUrl(station, kind) {
   return (kind === 'meet' ? station.audioUrlFr : station.discoverAudioUrlFr) || english;
 }
 
-function listenButtonHtml(src) {
+/* Beside Listen, a Guardian with a talk clip gets a portrait that speaks along with the story. */
+function listenFaceHtml(station) {
+  if (station.type !== 'guardian' || !REALM_META[station.element]?.talk) return '';
+  return `<span class="landing__face listenFace" data-realm="${escapeHtml(station.element)}" aria-hidden="true"><img src="${realmPfp(station.element)}" alt=""></span>`;
+}
+
+function listenButtonHtml(src, station) {
   const audio = src ? `<audio preload="none" src="${escapeHtml(src)}"></audio>` : '';
-  return `<button class="listenButton" type="button" data-listen aria-pressed="false" aria-label="${escapeHtml(t('Play this story'))}">
+  return `${listenFaceHtml(station)}<button class="listenButton" type="button" data-listen aria-pressed="false" aria-label="${escapeHtml(t('Play this story'))}">
     ${LISTEN_ICON}<span class="listenButton__label">${escapeHtml(t('Listen'))}</span>
   </button>
   ${audio}`;
@@ -1949,6 +1955,7 @@ function stopStoryAudio() {
     storyAudio.pause();
     try { storyAudio.currentTime = 0; } catch { /* not loaded yet */ }
     storyAudio = null;
+    hushStoryFace();
   }
   document.querySelectorAll('[data-listen].is-on').forEach((button) => setListenButton(button, false));
 }
@@ -1967,12 +1974,45 @@ function playStory(button) {
     if (storyAudio !== audio) return;
     storyAudio = null;
     setListenButton(button, false);
+    hushStoryFace();
   };
+  // Speak only while there is sound: not while it loads or stalls.
+  audio.onplaying = () => { if (storyAudio === audio) speakStoryFace(button); };
+  audio.onwaiting = () => { if (storyAudio === audio) hushStoryFace(); };
   audio.play().catch(() => {
     if (storyAudio === audio) storyAudio = null;
     setListenButton(button, false);
+    hushStoryFace();
     toast(t('Couldn’t play that recording.'));
   });
+}
+
+async function speakStoryFace(button) {
+  const face = button.previousElementSibling;
+  const realm = face?.classList.contains('listenFace') ? face.dataset.realm : '';
+  if (!realm || face.classList.contains('is-speaking')) return;
+  // The big picture above may still be asleep; whoever is telling the story is awake.
+  if (foundAsleep(realm)) {
+    openedAwake = true;
+    const art = document.querySelector('.shrine__hero .shrine__art');
+    if (art) art.src = realmCharacter(realm);
+  }
+  haltWaves();
+  const gen = waveGen;
+  face.classList.add('is-speaking');
+  let played = true;
+  while (played && gen === waveGen && face.isConnected) {
+    try { played = await runWave(realm, 'face', face, face, gen, 'talk'); } catch { played = false; }
+  }
+}
+
+function hushStoryFace() {
+  const face = document.querySelector('.listenFace.is-speaking');
+  if (!face) return;
+  face.classList.remove('is-speaking');
+  haltWaves();
+  const realm = document.body.dataset.realm;
+  if (document.querySelector('.shrine__hero') && REALM_META[realm]?.wave) armShrineWaves(realm);
 }
 
 let hearthGen = 0;
@@ -2338,12 +2378,12 @@ function renderStation(slug) {
       </div>
       <section class="shrinePanel" data-panel="meet">
         <h3>${escapeHtml(shrineMeetTitle(station))}</h3>
-        ${hasListen(station) ? listenButtonHtml(storyAudioUrl(station, 'meet')) : ''}
+        ${hasListen(station) ? listenButtonHtml(storyAudioUrl(station, 'meet'), station) : ''}
         ${storyHtml(station.body)}
       </section>
       <section class="shrinePanel" data-panel="discover">
         <h3>${escapeHtml(shrineDiscoverTitle(station))}</h3>
-        ${hasListen(station) ? listenButtonHtml(storyAudioUrl(station, 'discover')) : ''}
+        ${hasListen(station) ? listenButtonHtml(storyAudioUrl(station, 'discover'), station) : ''}
         ${storyHtml(station.discoverBody || t('Look around this shrine. The castle keeps its own clues.'))}
       </section>
       <section class="shrinePanel" data-panel="play" id="challenge">
@@ -3775,6 +3815,7 @@ function landingCanWave() {
     && Boolean(dom.threshold?.classList.contains('is-open'));
 }
 
+const greeted = new Set();
 function armLandWaves(realm) {
   const gen = waveGen;
   const again = async () => {
@@ -3783,7 +3824,10 @@ function armLandWaves(realm) {
     const face = btn?.querySelector('.landing__face');
     if (!btn || !face) return;
     let played = false;
-    try { played = await runWave(realm, 'face', face, btn, gen); } catch { /* skip */ }
+    // Says hello with a wave the first time, then talks along with its facts.
+    const clip = greeted.has(realm) && REALM_META[realm]?.talk ? 'talk' : 'wave';
+    greeted.add(realm);
+    try { played = await runWave(realm, 'face', face, btn, gen, clip); } catch { /* skip */ }
     if (!played || gen !== waveGen) return;
     if (!document.querySelector(`.landing__realm.is-talking[data-realm="${realm}"]`)) return;
     again();
@@ -3938,7 +3982,7 @@ function armJourneyWaves(realm) {
     const face = btn?.querySelector('.journeyHead__face');
     if (!btn || !face) return;
     let played = false;
-    try { played = await runWave(realm, 'face', face, btn, gen); } catch { /* skip */ }
+    try { played = await runWave(realm, 'face', face, btn, gen, REALM_META[realm]?.talk ? 'talk' : 'wave'); } catch { /* skip */ }
     if (!played || gen !== waveGen || !btn.classList.contains('is-talking')) return;
     again();
   };
