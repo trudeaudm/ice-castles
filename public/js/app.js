@@ -26,7 +26,7 @@ const CATEGORY_LABELS = {
 };
 const SHRINE_VIEW_KEY = 'ic.shrineView.v1';
 const REALM_META = {
-  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1600`, pfp: `${ART}/pfp-cascade.png`, wave: `${ART}/wave-cascade.mp4?v=2` },
+  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1601`, pfp: `${ART}/pfp-cascade.png?v=2`, wave: `${ART}/wave-cascade.mp4?v=3`, idle: `${ART}/idle-cascade.mp4?v=1`, power: `${ART}/power-cascade.mp4?v=1`, celebrate: `${ART}/celebrate-cascade.mp4?v=1`, sleep: `${ART}/sleep-cascade.mp4?v=1`, wake: `${ART}/wake-cascade.mp4?v=1`, masked: true },
   earth: { label: 'Earth', glyph: '🌲', character: `${ART}/char-granite.png?v=1600`, pfp: `${ART}/pfp-granite.png`, wave: `${ART}/wave-granite.mp4?v=2` },
   fire: { label: 'Fire', glyph: '🔥', character: `${ART}/char-ember.png?v=1600`, pfp: `${ART}/pfp-ember.png`, wave: `${ART}/wave-ember.mp4?v=2` },
   air: { label: 'Air', glyph: '🌬️', character: `${ART}/char-summit.png?v=1600`, pfp: `${ART}/pfp-summit.png`, wave: `${ART}/wave-summit.mp4?v=2` },
@@ -35,7 +35,7 @@ const REALM_META = {
 /* Landing circles use the same bust crop as the profile portraits.
    zoom is the source square as a fraction of frame width; top is a fraction of frame height. */
 const WAVE_FACE = {
-  water: { zoom: 0.72, top: 0.04 },
+  water: { zoom: 0.56, top: 0.08 },
   earth: { zoom: 0.78, top: 0 },
   fire: { zoom: 0.7, top: 0.05 },
   air: { zoom: 0.76, top: 0.01 },
@@ -3095,6 +3095,7 @@ let waveRvcf = 0;
 const WAVE_STILL_S = 0.25;
 
 function waveStillEl(paintHost, mode) {
+  if (mode === 'award') return paintHost.querySelector('.award__hero');
   return mode === 'face'
     ? paintHost.querySelector('img')
     : paintHost.querySelector('.shrine__art');
@@ -3347,39 +3348,100 @@ function keyBackdrop(image, mode = 'hero') {
   return image;
 }
 
-function waveCanvasCtx(canvas) {
+function waveCanvasCtx(canvas, masked = false) {
   if (canvas._cqWaveCtx) return canvas._cqWaveCtx;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true });
+  const ctx = canvas.getContext('2d', { willReadFrequently: !masked, alpha: true });
   canvas._cqWaveCtx = ctx;
   return ctx;
 }
 
+/* Masked clips (REALM_META.masked) are twice as tall as they look: the color picture on
+   top, its transparency mask underneath. The graphics chip joins them, so there is no
+   per-pixel background removal and the canvas can be full size. One shared context,
+   because browsers only allow a few. */
+function maskPainter() {
+  if (maskPainter.it && !maskPainter.it.gl.isContextLost()) return maskPainter.it;
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return null;
+  const shader = (type, src) => {
+    const made = gl.createShader(type);
+    gl.shaderSource(made, src);
+    gl.compileShader(made);
+    return made;
+  };
+  const program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER,
+    'attribute vec2 a; varying vec2 v; void main() { v = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }'));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER,
+    'precision mediump float; varying vec2 v; uniform sampler2D t; void main() {'
+    + ' float y = clamp(v.y, .001, .999) * .5;'
+    + ' vec3 c = texture2D(t, vec2(v.x, y)).rgb;'
+    + ' float m = clamp((texture2D(t, vec2(v.x, y + .5)).r - .02) / .96, 0., 1.);'
+    + ' gl_FragColor = vec4(c * m, m); }'));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(program, 'a');
+  gl.enableVertexAttribArray(at);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  maskPainter.it = {
+    gl,
+    paint(video) {
+      const w = video.videoWidth;
+      const h = video.videoHeight / 2;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        gl.viewport(0, 0, w, h);
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return canvas;
+    },
+  };
+  return maskPainter.it;
+}
+
 function paintWaveFrame(canvas, video, mode, realm) {
-  const ctx = waveCanvasCtx(canvas);
+  const ctx = waveCanvasCtx(canvas, Boolean(REALM_META[realm]?.masked));
   if (!ctx) return;
   const w = canvas.width;
   const h = canvas.height;
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
-  if (!vw || !vh) return;
+  if (!video.videoWidth || !video.videoHeight) return;
+  const masked = Boolean(REALM_META[realm]?.masked);
+  const source = masked ? maskPainter()?.paint(video) : video;
+  if (!source) return;
+  const vw = masked ? source.width : video.videoWidth;
+  const vh = masked ? source.height : video.videoHeight;
   ctx.clearRect(0, 0, w, h);
+  if (masked) ctx.imageSmoothingQuality = 'high';
   if (mode === 'face') {
     const crop = WAVE_FACE[realm] || { zoom: 0.74, top: 0.02 };
     const side = vw * crop.zoom;
-    ctx.drawImage(video, (vw - side) / 2, vh * crop.top, side, side, 0, 0, w, h);
+    ctx.drawImage(source, (vw - side) / 2, vh * crop.top, side, side, 0, 0, w, h);
   } else {
     const scale = Math.min(w / vw, h / vh);
     const dw = vw * scale;
     const dh = vh * scale;
-    ctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    ctx.drawImage(source, (w - dw) / 2, (h - dh) / 2, dw, dh);
   }
+  if (masked) return;
   ctx.putImageData(keyBackdrop(ctx.getImageData(0, 0, w, h), mode), 0, 0);
 }
 
-function sizeWaveCanvas(canvas, cssW, cssH) {
+function sizeWaveCanvas(canvas, cssW, cssH, masked = false) {
   // Chroma-key cost scales with pixels; keep display sharp enough, not retina-max.
-  const maxEdge = cssH > 140 ? 288 : 160;
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  // Masked clips have no such cost, so they get the screen's full sharpness.
+  const maxEdge = masked ? 1080 : (cssH > 140 ? 288 : 160);
+  const dpr = Math.min(window.devicePixelRatio || 1, masked ? 3 : 1.5);
   let w = Math.max(2, Math.round(cssW * dpr));
   let h = Math.max(2, Math.round(cssH * dpr));
   const edge = Math.max(w, h);
@@ -3416,8 +3478,8 @@ function scheduleWavePaint(video, draw) {
   waveRaf = window.requestAnimationFrame(draw);
 }
 
-function loadWave(video, realm) {
-  const src = REALM_META[realm]?.wave;
+function loadWave(video, realm, clip = 'wave') {
+  const src = REALM_META[realm]?.[clip];
   if (!src) return Promise.reject(new Error('wave'));
   silenceWave(video);
   if (video.getAttribute('data-src') === src && video.readyState >= 2) return Promise.resolve();
@@ -3447,14 +3509,130 @@ function haltWaves() {
     silenceWave(video);
   }
   document.querySelectorAll('.is-waving').forEach((node) => node.classList.remove('is-waving'));
-  document.querySelectorAll('.landing__wave, .shrine__wave').forEach((node) => node.remove());
-  document.querySelectorAll('.landing__face img, .journeyHead__face img, .shrine__hero .shrine__art').forEach((el) => clearWaveStill(el));
+  document.querySelectorAll('.landing__wave, .shrine__wave, .shrine__water, .award__wave').forEach((node) => node.remove());
+  document.querySelectorAll('.landing__face img, .journeyHead__face img, .shrine__hero .shrine__art, .award__hero').forEach((el) => clearWaveStill(el));
 }
 
-async function runWave(realm, mode, paintHost, wavingHost, gen) {
+/* Cascade's water, one layer behind the picture and one ahead of it. */
+function waterLayers(host, canvas) {
+  if (!window.CascadeWater) return null;
+  const [back, front] = ['back', 'front'].map((side) => {
+    const layer = document.createElement('canvas');
+    layer.className = `shrine__water shrine__water--${side}`;
+    layer.setAttribute('aria-hidden', 'true');
+    layer.width = Math.round(canvas.width * 1.16);
+    layer.height = Math.round(canvas.height * 1.16);
+    return layer;
+  });
+  host.insertBefore(back, canvas);
+  host.appendChild(front);
+  return {
+    paint: (seconds) => window.CascadeWater.paint(back, front, seconds),
+    remove: () => { back.remove(); front.remove(); },
+  };
+}
+
+/* Left alone on a Guardian's page, the Guardian nods off until somebody touches the screen. */
+const NAP_AFTER_MS = 45000;
+let lastTouchAt = performance.now();
+['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach((type) => {
+  window.addEventListener(type, () => { lastTouchAt = performance.now(); }, { passive: true, capture: true });
+});
+function napDue(realm) {
+  return Boolean(REALM_META[realm]?.sleep) && !shrineFocus && !currentPanel
+    && performance.now() - lastTouchAt > NAP_AFTER_MS;
+}
+
+/* The win screen: once the Guardian has made its entrance it jumps for joy, then breathes
+   until the screen closes. `is-live` holds the picture still under the clips. */
+let awardTimer = 0;
+function celebrateAward(realm) {
+  const spot = dom.awardHeroSpot;
+  window.clearTimeout(awardTimer);
+  if (!spot || !REALM_META[realm]?.celebrate) return;
+  awardTimer = window.setTimeout(async () => {
+    if (dom.award.hidden || dom.award.dataset.realm !== realm) return;
+    haltWaves();
+    const gen = waveGen;
+    spot.classList.add('is-live');
+    for (let turn = 0; gen === waveGen && !dom.award.hidden; turn += 1) {
+      let played = false;
+      try { played = await runWave(realm, 'award', spot, spot, gen, turn % 3 ? 'idle' : 'celebrate'); } catch { /* keep the picture */ }
+      if (!played) break;
+    }
+  }, 1200);
+}
+function endAwardCelebration() {
+  window.clearTimeout(awardTimer);
+  if (!dom.awardHeroSpot?.classList.contains('is-live')) return;
+  haltWaves();
+  const realm = document.body.dataset.realm;
+  if (document.querySelector('.shrine__hero') && REALM_META[realm]?.wave) armShrineWaves(realm);
+}
+
+async function runNap(realm, hero, gen) {
+  if (!maskPainter()) return false;
+  const video = waveVideoEl();
+  const live = () => gen === waveGen && hero.isConnected;
+  const until = (ready) => new Promise((resolve) => {
+    const look = () => { if (!live() || ready()) resolve(); else window.setTimeout(look, 60); };
+    look();
+  });
+  await loadWave(video, realm, 'sleep');
+  if (!live()) return false;
+  const art = hero.querySelector('.shrine__art');
+  const canvas = document.createElement('canvas');
+  canvas.className = 'shrine__wave';
+  canvas.setAttribute('aria-hidden', 'true');
+  hero.appendChild(canvas);
+  sizeWaveCanvas(canvas, art?.offsetWidth || hero.offsetWidth, art?.offsetHeight || hero.offsetHeight, true);
+  if (canvas.width < 2) { canvas.remove(); return false; }
+  primeWaveStill(art);
+  if (art) void art.offsetWidth;
+  let on = true;
+  const draw = () => {
+    if (!on || !live()) return;
+    if (video.readyState >= 2 && !video.seeking) paintWaveFrame(canvas, video, 'hero', realm);
+    scheduleWavePaint(video, draw);
+  };
+  const stop = () => {
+    on = false;
+    if (!live()) return false;
+    cancelWavePaint(video);
+    canvas.remove();
+    clearWaveStill(art);
+    hero.classList.remove('is-waving');
+    return true;
+  };
+  try {
+    paintWaveFrame(canvas, video, 'hero', realm);
+    hero.classList.add('is-waving');
+    await video.play();
+    scheduleWavePaint(video, draw);
+    fadeWaveStill(art, 0, 0.7);
+    const since = performance.now();
+    while (live() && lastTouchAt < since) {
+      await until(() => lastTouchAt >= since || video.ended);
+      if (live() && lastTouchAt < since) { video.currentTime = 0; await video.play(); }
+    }
+    if (!live()) return stop();
+    await loadWave(video, realm, 'wake');
+    if (!live()) return stop();
+    await video.play();
+    scheduleWavePaint(video, draw);
+    await until(() => video.ended || video.duration - video.currentTime <= WAVE_STILL_S);
+    if (live()) fadeWaveStill(art, 1, WAVE_STILL_S);
+    await until(() => video.ended);
+  } catch { /* back to the still picture */ }
+  return stop();
+}
+
+async function runWave(realm, mode, paintHost, wavingHost, gen, clip = 'wave') {
+  const masked = Boolean(REALM_META[realm]?.masked);
+  if (masked && !maskPainter()) return false;
   const video = waveVideoEl();
   silenceWave(video);
-  await loadWave(video, realm);
+  await loadWave(video, realm, clip);
   if (gen !== waveGen || !paintHost.isConnected) return false;
   silenceWave(video);
   if (video.currentTime > 0.04) {
@@ -3465,18 +3643,19 @@ async function runWave(realm, mode, paintHost, wavingHost, gen) {
   }
   if (gen !== waveGen || !paintHost.isConnected) return false;
   const canvas = document.createElement('canvas');
-  canvas.className = mode === 'face' ? 'landing__wave' : 'shrine__wave';
+  canvas.className = { face: 'landing__wave', award: 'award__wave' }[mode] || 'shrine__wave';
   canvas.setAttribute('aria-hidden', 'true');
   paintHost.appendChild(canvas);
-  if (mode === 'face') sizeWaveCanvas(canvas, paintHost.offsetWidth, paintHost.offsetHeight);
+  if (mode === 'face') sizeWaveCanvas(canvas, paintHost.offsetWidth, paintHost.offsetHeight, masked);
   else {
-    const img = paintHost.querySelector('.shrine__art');
-    sizeWaveCanvas(canvas, img?.offsetWidth || paintHost.offsetWidth, img?.offsetHeight || paintHost.offsetHeight);
+    const img = waveStillEl(paintHost, mode);
+    sizeWaveCanvas(canvas, img?.offsetWidth || paintHost.offsetWidth, img?.offsetHeight || paintHost.offsetHeight, masked);
   }
   if (canvas.width < 2 || canvas.height < 2) {
     canvas.remove();
     return false;
   }
+  const water = clip === 'power' ? waterLayers(paintHost, canvas) : null;
   const still = waveStillEl(paintHost, mode);
   primeWaveStill(still);
   if (still) void still.offsetWidth;
@@ -3488,6 +3667,7 @@ async function runWave(realm, mode, paintHost, wavingHost, gen) {
     wavingHost.classList.remove('is-waving');
     clearWaveStill(still);
     canvas.remove();
+    water?.remove();
     return false;
   }
   silenceWave(video);
@@ -3551,6 +3731,7 @@ async function runWave(realm, mode, paintHost, wavingHost, gen) {
       if (t !== lastPaintT) {
         lastPaintT = t;
         paintWaveFrame(canvas, video, mode, realm);
+        water?.paint(t);
       }
       scheduleWavePaint(video, draw);
     };
@@ -3563,6 +3744,7 @@ async function runWave(realm, mode, paintHost, wavingHost, gen) {
   }
   window.clearTimeout(outroTimer);
   if (gen === waveGen && canvas.isConnected) canvas.remove();
+  water?.remove();
   clearWaveStill(still);
   wavingHost.classList.remove('is-waving');
   return natural;
@@ -3589,9 +3771,13 @@ function armLandWaves(realm) {
   again();
 }
 
-function armShrineWaves(realm) {
+function armShrineWaves(realm, first = '') {
   const gen = waveGen;
-  const nextGap = () => 3000 + Math.random() * 2000;
+  // With an idle clip the Guardian breathes between moves instead of standing still.
+  const meta = REALM_META[realm] || {};
+  const moves = meta.idle ? ['wave', 'idle', ...(meta.power ? ['power'] : []), 'idle', 'idle'] : ['wave'];
+  let turn = 0;
+  const nextGap = () => (meta.idle ? 0 : 3000 + Math.random() * 2000);
   const tick = (delay) => {
     window.clearTimeout(waveTimer);
     waveTimer = window.setTimeout(async () => {
@@ -3605,12 +3791,31 @@ function armShrineWaves(realm) {
         tick(280);
         return;
       }
-      try { await runWave(realm, 'hero', hero, hero, gen); } catch { /* try later */ }
+      if (meta.power && !hero.dataset.tapPower) {
+        hero.dataset.tapPower = '1';
+        hero.addEventListener('click', () => {
+          if (hero.dataset.move === 'power' || hero.dataset.move === 'nap') return;
+          haltWaves();
+          armShrineWaves(realm, 'power');
+        });
+      }
+      const clip = first || (napDue(realm) ? 'nap' : moves[turn % moves.length]);
+      hero.dataset.move = clip;
+      let played = false;
+      try {
+        played = clip === 'nap'
+          ? await runNap(realm, hero, gen)
+          : await runWave(realm, 'hero', hero, hero, gen, clip);
+      } catch { /* try later */ }
       if (gen !== waveGen) return;
-      tick(nextGap());
+      // A tapped move is extra; the usual round carries on from the idle that follows it.
+      if (first) turn = moves.indexOf(first) + 1;
+      else if (played && clip !== 'nap') turn += 1;
+      first = '';
+      tick(played ? nextGap() : 3000);
     }, delay);
   };
-  tick(1500);
+  tick(first ? 0 : 1500);
 }
 
 function hideLandTalk() {
@@ -4451,6 +4656,7 @@ function showNextAward() {
     const calm = document.documentElement.classList.contains('cq-motion-flag')
       && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     if (realm && !calm) window.AwardFx?.play(dom.awardFx, realm, { hero: dom.awardHeroSpot, medal: dom.awardMedallion });
+    if (realm && !calm) celebrateAward(realm);
   });
   // Each element hits differently: a crash, a quake, a roar, a gust, a shimmer.
   const BUZZ = { water: [30, 60, 120], earth: [80, 40, 80, 40, 160], fire: [40, 30, 200], air: [20, 20, 20, 20, 90], spirit: [25, 90, 25, 90, 25] };
@@ -4459,6 +4665,7 @@ function showNextAward() {
 
 function dismissAward() {
   window.AwardFx?.stop();
+  endAwardCelebration();
   dom.award.classList.remove('is-open');
   document.body.classList.remove('award-open');
   if (!currentPanel
@@ -4468,7 +4675,7 @@ function dismissAward() {
     setChromeInert(false);
   }
   restoreModalTrigger();
-  setTimeout(() => { dom.award.hidden = true; showNextAward(); }, 340);
+  setTimeout(() => { dom.award.hidden = true; dom.awardHeroSpot?.classList.remove('is-live'); showNextAward(); }, 340);
 }
 
 function announceRune(root, message) {

@@ -3071,6 +3071,9 @@ body.sheet-open .sheet { transform: none; }
   100% { transform: none; }
 }
 @keyframes heroFloat { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-9px) rotate(2deg); } }
+/* Guardians with a celebrate clip play it here once they have landed. */
+.award .award__heroSpot.is-live .award__hero { animation: none !important; }
+.award__wave { position: absolute; top: 0; left: 50%; height: 100%; width: auto; transform: translateX(-50%); pointer-events: none; }
 
 /* Earth: the ground shakes, and the moose is heaved up on a pillar of rock, landing with a stomp. */
 .award.is-open[data-realm="earth"] .award__stage { animation: quake 900ms linear 150ms both; }
@@ -3460,6 +3463,16 @@ button.realmPip:focus-visible {
   z-index: 0;
   pointer-events: none;
 }
+/* Cascade's water: 8% bigger than the picture on every side, behind it and ahead of it. */
+.shrine__water {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  z-index: 0;
+  pointer-events: none;
+}
+.shrine__water--front { z-index: 2; }
 
 .summon {
   position: relative;
