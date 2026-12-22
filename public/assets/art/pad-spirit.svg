@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Spirit</title>
+  <defs>
+    <linearGradient id="rim" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset="0.5" stop-color="#f0a93a"/><stop offset="1" stop-color="#b8691c"/></linearGradient>
+    <linearGradient id="lip" x1="0.85" y1="1" x2="0.15" y2="0"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#b8691c"/></linearGradient>
+    <radialGradient id="face"><stop offset="0" stop-color="#5a2bd0"/><stop offset="1" stop-color="#140a4a"/></radialGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="84"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="106" fill="url(#rim)" stroke="#6e3a0e" stroke-width="4"/>
+  <path d="M40 104 A92 92 0 0 1 96 42 M216 152 A92 92 0 0 1 160 214" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.65"/>
+  <circle cx="128" cy="128" r="87" fill="url(#face)" stroke="url(#lip)" stroke-width="6"/>
+  <g clip-path="url(#in)">
+    <g transform="translate(128 128) scale(0.1772) translate(-403 -387)" fill="none" stroke="#d07bff" stroke-linejoin="round"><path d="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z" stroke-width="174" opacity="0.1"/><path d="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z" stroke-width="128" opacity="0.14"/><path d="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z" stroke-width="81" opacity="0.22"/></g>
+  </g>
+  <g fill="#ffffff" opacity="0.8"><path d="M74 87L75.5 90.5L79 92L75.5 93.5L74 97L72.5 93.5L69 92L72.5 90.5Z"/><path d="M186 80L187.2 82.8L190 84L187.2 85.2L186 88L184.8 85.2L182 84L184.8 82.8Z"/><path d="M192 168L193.2 170.8L196 172L193.2 173.2L192 176L190.8 173.2L188 172L190.8 170.8Z"/><path d="M66 163L66.9 165.1L69 166L66.9 166.9L66 169L65.1 166.9L63 166L65.1 165.1Z"/></g>
+  <g transform="rotate(0 128 128)"><path d="M128 3 L147 29 L128 55 L109 29 Z" fill="#3f9bf0" stroke="#6e3a0e" stroke-width="4" stroke-linejoin="round"/><path d="M128 7 L128 29 L112 29 Z" fill="#e6f8ff"/><path d="M128 7 L144 29 L128 29 Z" fill="#8fd6ff"/><path d="M112 29 L128 29 L128 51 Z" fill="#5fb6f8"/></g><g transform="rotate(90 128 128)"><path d="M128 3 L147 29 L128 55 L109 29 Z" fill="#3f9bf0" stroke="#6e3a0e" stroke-width="4" stroke-linejoin="round"/><path d="M128 7 L128 29 L112 29 Z" fill="#e6f8ff"/><path d="M128 7 L144 29 L128 29 Z" fill="#8fd6ff"/><path d="M112 29 L128 29 L128 51 Z" fill="#5fb6f8"/></g><g transform="rotate(180 128 128)"><path d="M128 3 L147 29 L128 55 L109 29 Z" fill="#3f9bf0" stroke="#6e3a0e" stroke-width="4" stroke-linejoin="round"/><path d="M128 7 L128 29 L112 29 Z" fill="#e6f8ff"/><path d="M128 7 L144 29 L128 29 Z" fill="#8fd6ff"/><path d="M112 29 L128 29 L128 51 Z" fill="#5fb6f8"/></g><g transform="rotate(270 128 128)"><path d="M128 3 L147 29 L128 55 L109 29 Z" fill="#3f9bf0" stroke="#6e3a0e" stroke-width="4" stroke-linejoin="round"/><path d="M128 7 L128 29 L112 29 Z" fill="#e6f8ff"/><path d="M128 7 L144 29 L128 29 Z" fill="#8fd6ff"/><path d="M112 29 L128 29 L128 51 Z" fill="#5fb6f8"/></g>
+  <g transform="translate(128 128) scale(1.03) translate(-128 -128)">
+  <g transform="translate(128 128) scale(0.172) translate(-403 -387)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z" fill="#f4fcff" stroke="#f4fcff" stroke-width="70"/>
+    <path d="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z" fill="#c78bff"/>
+    <path d="M403 150 C424 276 520 364 645 387 C520 410 424 498 403 624 C382 498 286 410 161 387 C286 364 382 276 403 150 Z" fill="#7a2be0"/>
+    <path d="M403 387 L330 314 M403 387 L476 314 M403 387 L330 460 M403 387 L476 460" stroke="#c78bff" stroke-width="16"/>
+    <path d="M403 190 C412 340 450 378 600 387 C450 396 412 434 403 584 C394 434 356 396 206 387 C356 378 394 340 403 190 Z" fill="#ffffff"/>
+  </g>
+  </g>
+</svg>

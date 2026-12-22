@@ -27,7 +27,7 @@ const CATEGORY_LABELS = {
 const SHRINE_VIEW_KEY = 'ic.shrineView.v1';
 const REALM_META = {
   water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1600`, pfp: `${ART}/pfp-cascade.png`, wave: `${ART}/wave-cascade.mp4?v=2` },
-  earth: { label: 'Earth', glyph: '🪨', character: `${ART}/char-granite.png?v=1600`, pfp: `${ART}/pfp-granite.png`, wave: `${ART}/wave-granite.mp4?v=2` },
+  earth: { label: 'Earth', glyph: '🌲', character: `${ART}/char-granite.png?v=1600`, pfp: `${ART}/pfp-granite.png`, wave: `${ART}/wave-granite.mp4?v=2` },
   fire: { label: 'Fire', glyph: '🔥', character: `${ART}/char-ember.png?v=1600`, pfp: `${ART}/pfp-ember.png`, wave: `${ART}/wave-ember.mp4?v=2` },
   air: { label: 'Air', glyph: '🌬️', character: `${ART}/char-summit.png?v=1600`, pfp: `${ART}/pfp-summit.png`, wave: `${ART}/wave-summit.mp4?v=2` },
   spirit: { label: 'Spirit', glyph: '✦', character: `${ART}/char-aurora.png?v=1600`, pfp: `${ART}/pfp-aurora.png`, wave: `${ART}/wave-aurora.mp4?v=2` },
@@ -106,17 +106,17 @@ const LANTERN_ART = {
   violet: `${ART}/lantern-violet.png`,
 };
 
-function realmIcon(realm, on = true) {
-  return `${ART}/realm-${realm}-${on ? 'on' : 'off'}.png`;
+function realmIcon(realm) {
+  return `${ART}/realm-${realm}-on.svg?v=1`;
 }
 function realmPfp(realm) {
-  return REALM_META[realm]?.pfp || realmIcon(realm, true);
+  return REALM_META[realm]?.pfp || realmIcon(realm);
 }
 function realmCharacter(realm) {
   return REALM_META[realm]?.character || realmPfp(realm);
 }
 function realmPad(realm) {
-  return `${ART}/pad-${realm}.png`;
+  return `${ART}/pad-${realm}.svg?v=1`;
 }
 const STATION_ICON = {
   threshold: `${ART}/icon-threshold.svg?v=2`,
@@ -4553,7 +4553,7 @@ async function applyChallengeSuccess(slug, result) {
     enqueueAward({
       realm: result.realmAwakened,
       glyph: meta.glyph,
-      glyphUrl: realmIcon(result.realmAwakened, true),
+      glyphUrl: realmIcon(result.realmAwakened),
       kicker: 'Element Awakened',
       title: meta.label,
       meta: raw?.challenge?.success || `${Store.realmsAwakened()} / 5`,

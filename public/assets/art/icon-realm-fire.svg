@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
   <title>Fire</title>
-  <desc>A bright flame: the Guardian of Fire.</desc>
+  <desc>A flame with a golden heart: the Guardian of Fire.</desc>
   <defs>
     <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f1fbff"/>
@@ -29,9 +29,13 @@
   <circle cx="128" cy="128" r="74" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
   <g clip-path="url(#in)"><ellipse cx="128" cy="202" rx="74" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
 <path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(0 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(0 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(90 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(90 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(180 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#8f2416" stroke-width="5" stroke-linejoin="round" transform="rotate(270 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(270 128 128)"/>
-  <g transform="translate(128 128) scale(0.88) translate(-128 -128)">
-  <path d="M128 52 Q176 96 164 146 Q158 188 128 192 Q94 190 90 150 Q86 120 112 98 Q112 122 126 124 Q110 86 128 52 Z" fill="#ff7a2f" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M130 108 Q154 136 142 166 Q134 180 122 172 Q110 160 122 142 Q124 156 132 154 Q124 132 130 108 Z" fill="#ffd95a"/>
-  <path d="M130 150 Q138 162 131 172 Q124 172 124 164 Q124 156 130 150 Z" fill="#fff6d0"/>
+  <g>
+  <g transform="translate(128 128) scale(0.168) translate(-431 -404)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M300 58 C304 130 296 176 250 236 C176 312 122 384 122 494 C122 620 236 734 428 734 C620 734 740 620 740 484 C740 366 690 272 600 192 C634 250 630 310 590 350 C584 240 536 140 446 62 C466 130 470 200 428 268 C388 220 372 120 300 58 Z" fill="#123056" stroke="#123056" stroke-width="65"/>
+    <path d="M300 58 C304 130 296 176 250 236 C176 312 122 384 122 494 C122 620 236 734 428 734 C620 734 740 620 740 484 C740 366 690 272 600 192 C634 250 630 310 590 350 C584 240 536 140 446 62 C466 130 470 200 428 268 C388 220 372 120 300 58 Z" fill="#f0402a"/>
+    <path d="M300 58 C304 130 296 176 250 236 C176 312 122 384 122 494 C122 560 154 620 208 664 C160 520 220 400 300 316 C346 256 346 140 300 58 Z" fill="#ff8a3a"/>
+    <path d="M430 256 C470 320 520 396 510 498 C544 482 566 452 574 416 C600 446 612 482 608 526 C600 620 520 676 428 676 C330 676 246 610 246 510 C246 456 268 414 304 390 C300 428 308 460 332 484 C344 396 420 350 430 256 Z" fill="#ffd23f"/>
+    <path d="M428 440 C444 494 486 512 490 566 C506 560 514 550 520 536 C528 606 486 676 428 676 C366 676 322 624 322 566 C340 566 354 574 366 588 C370 534 414 510 428 440 Z" fill="#fffdf0"/>
+  </g>
   </g>
 </svg>

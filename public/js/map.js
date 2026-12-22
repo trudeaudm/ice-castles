@@ -422,7 +422,7 @@ const ParkMap = (() => {
     const stationArt = STATION_PIN[mark] || AMENITY_PIN[poi.marker];
     if (shown || stationArt) el.classList.add('is-realm');
     const art = shown
-      ? `/assets/art/icon-realm-${shown}.svg?v=2`
+      ? `/assets/art/icon-realm-${shown}.svg?v=3`
       : stationArt || '/assets/art/pin-park.svg?v=2';
     if (shown) el.classList.add('is-seal');
     el.innerHTML = `
