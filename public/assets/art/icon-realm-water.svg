@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
   <title>Water</title>
-  <desc>A cresting wave: the Guardian of Water.</desc>
+  <desc>A cut-crystal water drop: the Guardian of Water.</desc>
   <defs>
     <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f1fbff"/>
@@ -29,10 +29,21 @@
   <circle cx="128" cy="128" r="74" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
   <g clip-path="url(#in)"><ellipse cx="128" cy="202" rx="74" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
 <path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(0 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(0 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(90 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(90 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(180 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#0f3f8f" stroke-width="5" stroke-linejoin="round" transform="rotate(270 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(270 128 128)"/>
-  <g transform="translate(128 128) scale(0.88) translate(-128 -128)">
-  <path d="M62 150 Q62 92 118 84 Q160 80 178 108 Q150 100 138 118 Q130 134 150 142 Q172 148 194 138 Q186 186 128 190 Q76 188 62 150 Z" fill="#2f9be8" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M82 152 Q88 116 124 104" fill="none" stroke="#bfe9ff" stroke-width="8" stroke-linecap="round"/>
-  <path d="M118 84 Q160 80 178 108 Q150 100 138 118" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="186" cy="84" r="7" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="166" cy="66" r="5" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <g>
+  <g transform="translate(128 128) scale(0.152) translate(-359 -408)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M362 24 C430 150 670 340 670 510 C670 680 530 780 362 780 C190 780 46 680 46 510 C46 340 290 150 362 24 Z" fill="#123056" stroke="#123056" stroke-width="79"/>
+    <path d="M362 24 C430 150 670 340 670 510 C670 680 530 780 362 780 C190 780 46 680 46 510 C46 340 290 150 362 24 Z" fill="#8fdcff"/>
+    <clipPath id="drop"><path d="M362 132 C420 236 596 390 596 512 C596 636 490 712 362 712 C230 712 120 636 120 512 C120 390 300 236 362 132 Z"/></clipPath>
+    <g clip-path="url(#drop)">
+      <path d="M100 100 H620 V740 H100 Z" fill="#2f9be8"/>
+      <path d="M362 100 L480 400 L420 500 L620 420 V100 Z" fill="#1766d4"/>
+      <path d="M362 120 L300 400 L420 500 L480 400 Z" fill="#59b9f7"/>
+      <path d="M300 400 L420 500 L560 450 L520 620 L362 720 L200 640 L140 520 L240 540 Z" fill="#5fe0fb"/>
+      <path d="M420 500 L560 450 L520 610 Z" fill="#35bdf2"/>
+      <path d="M100 600 L200 640 L362 740 L100 740 Z" fill="#1c78dc"/>
+      <path d="M350 170 L180 430 L172 500 L246 540 L300 420 Z" fill="#ffffff"/>
+      <path d="M320 700 L360 660 L440 650 L500 590 L520 640 L450 712 Z" fill="#ffffff"/>
+    </g>
+  </g>
   </g>
 </svg>

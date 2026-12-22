@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
   <title>Spirit</title>
-  <desc>A shining star: the Guardian of Spirit.</desc>
+  <desc>A four-pointed gem star: the Guardian of Spirit.</desc>
   <defs>
     <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f1fbff"/>
@@ -29,10 +29,13 @@
   <circle cx="128" cy="128" r="74" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
   <g clip-path="url(#in)"><ellipse cx="128" cy="202" rx="74" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
 <path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#40238a" stroke-width="5" stroke-linejoin="round" transform="rotate(0 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(0 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#40238a" stroke-width="5" stroke-linejoin="round" transform="rotate(90 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(90 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#40238a" stroke-width="5" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(180 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#40238a" stroke-width="5" stroke-linejoin="round" transform="rotate(270 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(270 128 128)"/>
-  <g transform="translate(128 128) scale(0.88) translate(-128 -128)">
-  <path d="M128 50 Q136 112 206 128 Q136 144 128 206 Q120 144 50 128 Q120 112 128 50 Z" fill="#b987ff" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M128 84 Q132 120 172 128 Q132 136 128 172 Q124 136 84 128 Q124 120 128 84 Z" fill="#ffffff"/>
-  <path d="M176 70 L181 82 L193 87 L181 92 L176 104 L171 92 L159 87 L171 82 Z" fill="#ffe08a" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="84" cy="176" r="7" fill="#ffe08a" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <g>
+  <g transform="translate(128 128) scale(0.172) translate(-403 -387)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z" fill="#123056" stroke="#123056" stroke-width="70"/>
+    <path d="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z" fill="#c78bff"/>
+    <path d="M403 150 C424 276 520 364 645 387 C520 410 424 498 403 624 C382 498 286 410 161 387 C286 364 382 276 403 150 Z" fill="#7a2be0"/>
+    <path d="M403 387 L330 314 M403 387 L476 314 M403 387 L330 460 M403 387 L476 460" stroke="#c78bff" stroke-width="16"/>
+    <path d="M403 190 C412 340 450 378 600 387 C450 396 412 434 403 584 C394 434 356 396 206 387 C356 378 394 340 403 190 Z" fill="#ffffff"/>
+  </g>
   </g>
 </svg>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
   <title>Earth</title>
-  <desc>A mountain crystal with a leaf: the Guardian of Earth.</desc>
+  <desc>A crystal pine tree: the Guardian of Earth.</desc>
   <defs>
     <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f1fbff"/>
@@ -29,11 +29,16 @@
   <circle cx="128" cy="128" r="74" fill="url(#ice)" stroke="#062b5d" stroke-width="7"/>
   <g clip-path="url(#in)"><ellipse cx="128" cy="202" rx="74" ry="26" fill="#0a3a6a" opacity="0.10"/></g>
 <path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#1c5334" stroke-width="5" stroke-linejoin="round" transform="rotate(0 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(0 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#1c5334" stroke-width="5" stroke-linejoin="round" transform="rotate(90 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(90 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#1c5334" stroke-width="5" stroke-linejoin="round" transform="rotate(180 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(180 128 128)"/><path d="M128 2 L146 26 L128 50 L110 26 Z" fill="url(#gem)" stroke="#1c5334" stroke-width="5" stroke-linejoin="round" transform="rotate(270 128 128)"/><path d="M128 10 L128 42 M118 26 L138 26" stroke="#ffffff" stroke-width="3" opacity="0.7" stroke-linecap="round" transform="rotate(270 128 128)"/>
-  <g transform="translate(128 128) scale(0.88) translate(-128 -128)">
-  <path d="M60 184 L104 96 L130 140 L150 112 L196 184 Z" fill="#5fae5a" stroke="#123056" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M104 96 L118 120 L104 132 L92 120 Z" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M150 112 L160 128 L150 136 L141 127 Z" fill="#ffffff" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M60 184 L104 96 L112 184 Z" fill="#3d8a48" opacity="0.55"/>
-  <path d="M128 62 Q152 62 152 84 Q130 86 128 62 Z" fill="#a6e37a" stroke="#123056" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <g>
+  <g transform="translate(128 128) scale(0.155) translate(-397 -400)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M397 22 L520 188 L566 222 L540 248 L645 332 L596 356 L712 446 L632 484 L750 574 L590 640 L540 640 L560 752 L234 752 L254 640 L204 640 L46 574 L164 484 L82 446 L200 356 L150 332 L256 248 L230 222 L276 188 Z" fill="#123056" stroke="#123056" stroke-width="77"/>
+    <path d="M397 22 L520 188 L566 222 L540 248 L645 332 L596 356 L712 446 L632 484 L750 574 L590 640 L540 640 L560 752 L234 752 L254 640 L204 640 L46 574 L164 484 L82 446 L200 356 L150 332 L256 248 L230 222 L276 188 Z" fill="#1f7a3d"/>
+    <path d="M314 414 L397 378 L480 414 L640 572 L520 548 L530 582 L434 530 L434 640 L505 722 L290 722 L360 640 L360 530 L264 582 L274 548 L152 572 Z" fill="#4fd45a"/>
+    <path d="M354 296 L397 270 L440 296 L596 436 L480 420 L397 384 L314 420 L198 436 Z" fill="#8dec86"/>
+    <path d="M397 130 L450 226 L535 316 L440 300 L397 276 L354 300 L262 316 L346 226 Z" fill="#ffffff"/>
+    <path d="M397 378 L314 414 L152 572 L274 548 L360 510 L360 640 L290 722 H397 Z" fill="#ffffff" opacity="0.38"/>
+    <path d="M397 270 L354 296 L198 436 L314 420 L397 384 Z" fill="#ffffff" opacity="0.5"/>
+    <path d="M397 130 L450 226 L535 316 L440 300 L397 276 Z" fill="#c9f7c4"/>
+  </g>
   </g>
 </svg>

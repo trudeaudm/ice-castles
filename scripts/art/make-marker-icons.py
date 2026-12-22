@@ -79,33 +79,104 @@ def icon(key, title, desc, family, body, crystals=False): ICONS[key] = (title, d
 FITS = set()  # glyphs drawn before this set already sit inside the face
 
 # ---- Guardians: the five elements ----
-icon('realm-water', 'Water', 'A cresting wave: the Guardian of Water.', 'water', f'''
-  <path d="M62 150 Q62 92 118 84 Q160 80 178 108 Q150 100 138 118 Q130 134 150 142 Q172 148 194 138 Q186 186 128 190 Q76 188 62 150 Z" fill="#2f9be8" {S}/>
-  <path d="M82 152 Q88 116 124 104" fill="none" stroke="#bfe9ff" stroke-width="8" stroke-linecap="round"/>
-  <path d="M118 84 Q160 80 178 108 Q150 100 138 118" fill="#ffffff" {S6}/>
-  <circle cx="186" cy="84" r="7" fill="#ffffff" {S6}/><circle cx="166" cy="66" r="5" fill="#ffffff" {S6}/>''', True)
-icon('realm-earth', 'Earth', 'A mountain crystal with a leaf: the Guardian of Earth.', 'earth', f'''
-  <path d="M60 184 L104 96 L130 140 L150 112 L196 184 Z" fill="#5fae5a" {S}/>
-  <path d="M104 96 L118 120 L104 132 L92 120 Z" fill="#ffffff" {S6}/>
-  <path d="M150 112 L160 128 L150 136 L141 127 Z" fill="#ffffff" {S6}/>
-  <path d="M60 184 L104 96 L112 184 Z" fill="#3d8a48" opacity="0.55"/>
-  <path d="M128 62 Q152 62 152 84 Q130 86 128 62 Z" fill="#a6e37a" {S6}/>''', True)
-icon('realm-fire', 'Fire', 'A bright flame: the Guardian of Fire.', 'fire', f'''
-  <path d="M128 52 Q176 96 164 146 Q158 188 128 192 Q94 190 90 150 Q86 120 112 98 Q112 122 126 124 Q110 86 128 52 Z" fill="#ff7a2f" {S}/>
-  <path d="M130 108 Q154 136 142 166 Q134 180 122 172 Q110 160 122 142 Q124 156 132 154 Q124 132 130 108 Z" fill="#ffd95a"/>
-  <path d="M130 150 Q138 162 131 172 Q124 172 124 164 Q124 156 130 150 Z" fill="#fff6d0"/>''', True)
-icon('realm-air', 'Air', 'A curling gust of wind: the Guardian of Air.', 'air', f'''
-  <path d="M64 112 H150 Q176 112 176 90 Q176 70 156 70 Q140 70 138 86" fill="none" stroke="{INK}" stroke-width="22" stroke-linecap="round"/>
-  <path d="M64 112 H150 Q176 112 176 90 Q176 70 156 70 Q140 70 138 86" fill="none" stroke="#7fc4f0" stroke-width="10" stroke-linecap="round"/>
-  <path d="M76 146 H170 Q194 146 194 168 Q194 188 174 188 Q158 188 156 172" fill="none" stroke="{INK}" stroke-width="22" stroke-linecap="round"/>
-  <path d="M76 146 H170 Q194 146 194 168 Q194 188 174 188 Q158 188 156 172" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
-  <path d="M60 180 H120" fill="none" stroke="{INK}" stroke-width="18" stroke-linecap="round"/>
-  <path d="M60 180 H120" fill="none" stroke="#bfe6fb" stroke-width="7" stroke-linecap="round"/>''', True)
-icon('realm-spirit', 'Spirit', 'A shining star: the Guardian of Spirit.', 'spirit', f'''
-  <path d="M128 50 Q136 112 206 128 Q136 144 128 206 Q120 144 50 128 Q120 112 128 50 Z" fill="#b987ff" {S}/>
-  <path d="M128 84 Q132 120 172 128 Q132 136 128 172 Q124 136 84 128 Q124 120 128 84 Z" fill="#ffffff"/>
-  <path d="M176 70 L181 82 L193 87 L181 92 L176 104 L171 92 L159 87 L171 82 Z" fill="#ffe08a" {S6}/>
-  <circle cx="84" cy="176" r="7" fill="#ffe08a" {S6}/>''', True)
+# Redrawn Dec 2026 from David's element art (its central symbol only). Each is drawn in its own
+# 800-unit space, then placed on the face. The same shapes make the map seals, the glowing
+# medallions (realm-*-on.svg, pad-*.svg) and the game's one-colour icons (ICONS in public/play/index.html).
+def place(cx,cy,s,body): return f'\n  <g transform="translate(128 128) scale({s}) translate({-cx} {-cy})" stroke-linejoin="round" stroke-linecap="round">{body}\n  </g>'
+def shape(d,fill,s,w=8):  # ink outline sits outside, so thin art keeps its body
+    return f'\n    <path d="{d}" fill="{INK}" stroke="{INK}" stroke-width="{2*w/s:.0f}"/>\n    <path d="{d}" fill="{fill}"/>'
+G, OUTLINE = {}, {}
+# AIR: three tapering gusts
+s=.163
+a1="M18 340 Q90 236 190 240 C280 244 330 272 400 262 C470 250 512 205 512 160 C512 112 470 82 420 84 C372 86 340 112 344 146 C348 180 390 188 432 160 C404 198 356 204 324 186 C292 168 276 130 292 94 C314 50 366 28 424 32 C520 36 590 92 590 166 C586 252 510 306 410 312 C330 316 270 290 190 288 Q100 288 18 340 Z"
+a2="M18 462 Q104 352 236 352 C360 352 450 420 580 422 C660 422 706 384 702 332 C698 290 664 274 634 282 C590 294 570 356 484 358 C560 330 566 236 668 224 C736 220 784 264 784 330 C780 424 690 488 590 490 C460 490 360 402 236 398 Q120 396 18 462 Z"
+a3="M150 520 Q200 448 290 448 C410 450 494 500 494 572 C494 636 440 668 384 664 C322 660 280 624 284 584 C290 540 340 520 378 548 C346 550 330 570 336 592 C346 622 388 630 414 610 C446 584 434 540 400 518 C340 484 220 480 150 520 Z"
+OUTLINE['air']=(401,349,s,[a1,a2,a3])
+G['air']=place(401,349,s,''.join(f'\n    <path d="{d}" fill="{INK}" stroke="{INK}" stroke-width="{11.5/s:.0f}"/>' for d in(a1,a2,a3))+f'\n    <path d="{a1}" fill="#8fd4fb" stroke="#8fd4fb" stroke-width="14"/>\n    <path d="{a2}" fill="#ffffff" stroke="#ffffff" stroke-width="14"/>\n    <path d="{a3}" fill="#8fd4fb" stroke="#8fd4fb" stroke-width="14"/>'
+ +'\n    <path d="M300 130 C306 80 360 54 424 56 C500 60 560 106 562 160" fill="none" stroke="#ffffff" stroke-width="22"/>\n    <path d="M600 456 C690 446 750 400 756 332" fill="none" stroke="#8fd4fb" stroke-width="24"/>\n    <path d="M320 616 C350 648 430 650 462 594" fill="none" stroke="#ffffff" stroke-width="20"/>')
+# EARTH: a crystal pine inside a dark pine
+s=.155
+o="M397 22 L520 188 L566 222 L540 248 L645 332 L596 356 L712 446 L632 484 L750 574 L590 640 L540 640 L560 752 L234 752 L254 640 L204 640 L46 574 L164 484 L82 446 L200 356 L150 332 L256 248 L230 222 L276 188 Z"
+t1="M397 130 L450 226 L535 316 L440 300 L397 276 L354 300 L262 316 L346 226 Z"
+t2="M354 296 L397 270 L440 296 L596 436 L480 420 L397 384 L314 420 L198 436 Z"
+t3="M314 414 L397 378 L480 414 L640 572 L520 548 L530 582 L434 530 L434 640 L505 722 L290 722 L360 640 L360 530 L264 582 L274 548 L152 572 Z"
+OUTLINE['earth']=(397,400,s,[o])
+G['earth']=place(397,400,s,shape(o,'#1f7a3d',s,6)+f'\n    <path d="{t3}" fill="#4fd45a"/>\n    <path d="{t2}" fill="#8dec86"/>\n    <path d="{t1}" fill="#ffffff"/>'
+ +'\n    <path d="M397 378 L314 414 L152 572 L274 548 L360 510 L360 640 L290 722 H397 Z" fill="#ffffff" opacity="0.38"/>\n    <path d="M397 270 L354 296 L198 436 L314 420 L397 384 Z" fill="#ffffff" opacity="0.5"/>\n    <path d="M397 130 L450 226 L535 316 L440 300 L397 276 Z" fill="#c9f7c4"/>')
+# FIRE: three tongues, gold heart, white core
+s=.168
+o="M300 58 C304 130 296 176 250 236 C176 312 122 384 122 494 C122 620 236 734 428 734 C620 734 740 620 740 484 C740 366 690 272 600 192 C634 250 630 310 590 350 C584 240 536 140 446 62 C466 130 470 200 428 268 C388 220 372 120 300 58 Z"
+i="M430 256 C470 320 520 396 510 498 C544 482 566 452 574 416 C600 446 612 482 608 526 C600 620 520 676 428 676 C330 676 246 610 246 510 C246 456 268 414 304 390 C300 428 308 460 332 484 C344 396 420 350 430 256 Z"
+c="M428 440 C444 494 486 512 490 566 C506 560 514 550 520 536 C528 606 486 676 428 676 C366 676 322 624 322 566 C340 566 354 574 366 588 C370 534 414 510 428 440 Z"
+OUTLINE['fire']=(431,404,s,[o])
+G['fire']=place(431,404,s,shape(o,'#f0402a',s,5.5)+f'\n    <path d="M300 58 C304 130 296 176 250 236 C176 312 122 384 122 494 C122 560 154 620 208 664 C160 520 220 400 300 316 C346 256 346 140 300 58 Z" fill="#ff8a3a"/>\n    <path d="{i}" fill="#ffd23f"/>\n    <path d="{c}" fill="#fffdf0"/>')
+# WATER: a faceted drop in a clear rim
+s=.152
+o="M362 24 C430 150 670 340 670 510 C670 680 530 780 362 780 C190 780 46 680 46 510 C46 340 290 150 362 24 Z"
+i="M362 132 C420 236 596 390 596 512 C596 636 490 712 362 712 C230 712 120 636 120 512 C120 390 300 236 362 132 Z"
+OUTLINE['water']=(359,408,s,[o])
+G['water']=place(359,408,s,shape(o,'#8fdcff',s,6)+f'''
+    <clipPath id="drop"><path d="{i}"/></clipPath>
+    <g clip-path="url(#drop)">
+      <path d="M100 100 H620 V740 H100 Z" fill="#2f9be8"/>
+      <path d="M362 100 L480 400 L420 500 L620 420 V100 Z" fill="#1766d4"/>
+      <path d="M362 120 L300 400 L420 500 L480 400 Z" fill="#59b9f7"/>
+      <path d="M300 400 L420 500 L560 450 L520 620 L362 720 L200 640 L140 520 L240 540 Z" fill="#5fe0fb"/>
+      <path d="M420 500 L560 450 L520 610 Z" fill="#35bdf2"/>
+      <path d="M100 600 L200 640 L362 740 L100 740 Z" fill="#1c78dc"/>
+      <path d="M350 170 L180 430 L172 500 L246 540 L300 420 Z" fill="#ffffff"/>
+      <path d="M320 700 L360 660 L440 650 L500 590 L520 640 L450 712 Z" fill="#ffffff"/>
+    </g>''')
+# SPIRIT: a four-point star, cut like a gem
+s=.172
+o="M403 22 C440 250 540 340 770 387 C540 434 440 524 403 752 C366 524 266 434 36 387 C266 340 366 250 403 22 Z"
+i="M403 150 C424 276 520 364 645 387 C520 410 424 498 403 624 C382 498 286 410 161 387 C286 364 382 276 403 150 Z"
+c="M403 190 C412 340 450 378 600 387 C450 396 412 434 403 584 C394 434 356 396 206 387 C356 378 394 340 403 190 Z"
+OUTLINE['spirit']=(403,387,s,[o])
+G['spirit']=place(403,387,s,shape(o,'#c78bff',s,6)+f'\n    <path d="{i}" fill="#7a2be0"/>\n    <path d="M403 387 L330 314 M403 387 L476 314 M403 387 L330 460 M403 387 L476 460" stroke="#c78bff" stroke-width="16"/>\n    <path d="{c}" fill="#ffffff"/>')
+
+for key, desc in [('water', 'A cut-crystal water drop: the Guardian of Water.'), ('earth', 'A crystal pine tree: the Guardian of Earth.'),
+                  ('fire', 'A flame with a golden heart: the Guardian of Fire.'), ('air', 'Three curling gusts of wind: the Guardian of Air.'),
+                  ('spirit', 'A four-pointed gem star: the Guardian of Spirit.')]:
+    icon(f'realm-{key}', key.capitalize(), desc, key, G[key], True)
+    FITS.add(f'realm-{key}')
+
+# The glowing medallions: the win screen's (an ice rim) and the symbol pads' (a gold rim).
+GLOW = {  # [face centre, face edge, glow]
+    'water': ['#1673e6', '#04205e', '#4fd8ff'], 'earth': ['#1a8a45', '#042a1a', '#7dff8a'], 'fire': ['#b3301a', '#33060f', '#ff9a2e'],
+    'air': ['#2a9bff', '#0a3f9e', '#a8f0ff'], 'spirit': ['#5a2bd0', '#140a4a', '#d07bff'],
+}
+RIMS = {'ice': ['#f4fcff', '#8cc8f2', '#4f8fd6', '#1d4f9a'], 'gold': ['#ffe9a8', '#f0a93a', '#b8691c', '#6e3a0e']}
+def medal(key, rim):
+    core, edge, glow = GLOW[key]; r0, r1, r2, line = RIMS[rim]
+    cx, cy, s, paths = OUTLINE[key]
+    halo = ''.join(f'<path d="{d}" stroke-width="{w / s:.0f}" opacity="{o}"/>' for w, o in ((30, .10), (22, .14), (14, .22)) for d in paths)
+    # Light edges instead of ink; the gusts are pale already and need none.
+    body = re.sub(r'\n    <path d="[^"]*" fill="#123056"[^>]*/>', '', G[key]).replace('#8fd4fb', '#bdeaff') if key == 'air' else G[key].replace(INK, '#f4fcff')
+    gems = ''.join(f'<g transform="rotate({a} 128 128)"><path d="M128 3 L147 29 L128 55 L109 29 Z" fill="#3f9bf0" stroke="{line}" stroke-width="4" stroke-linejoin="round"/>'
+                   '<path d="M128 7 L128 29 L112 29 Z" fill="#e6f8ff"/><path d="M128 7 L144 29 L128 29 Z" fill="#8fd6ff"/><path d="M112 29 L128 29 L128 51 Z" fill="#5fb6f8"/></g>' for a in (0, 90, 180, 270))
+    stars = ''.join(f'<path d="M{x} {y - r}L{x + r * .3:.1f} {y - r * .3:.1f}L{x + r} {y}L{x + r * .3:.1f} {y + r * .3:.1f}L{x} {y + r}L{x - r * .3:.1f} {y + r * .3:.1f}L{x - r} {y}L{x - r * .3:.1f} {y - r * .3:.1f}Z"/>' for x, y, r in ((74, 92, 5), (186, 84, 4), (192, 172, 4), (66, 166, 3)))
+    return f'''<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>{key.capitalize()}</title>
+  <defs>
+    <linearGradient id="rim" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="{r0}"/><stop offset="0.5" stop-color="{r1}"/><stop offset="1" stop-color="{r2}"/></linearGradient>
+    <linearGradient id="lip" x1="0.85" y1="1" x2="0.15" y2="0"><stop offset="0" stop-color="{r0}"/><stop offset="1" stop-color="{r2}"/></linearGradient>
+    <radialGradient id="face"><stop offset="0" stop-color="{core}"/><stop offset="1" stop-color="{edge}"/></radialGradient>
+    <clipPath id="in"><circle cx="128" cy="128" r="84"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="106" fill="url(#rim)" stroke="{line}" stroke-width="4"/>
+  <path d="M40 104 A92 92 0 0 1 96 42 M216 152 A92 92 0 0 1 160 214" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.65"/>
+  <circle cx="128" cy="128" r="87" fill="url(#face)" stroke="url(#lip)" stroke-width="6"/>
+  <g clip-path="url(#in)">
+    <g transform="translate(128 128) scale({s * 1.03:.4f}) translate({-cx} {-cy})" fill="none" stroke="{glow}" stroke-linejoin="round">{halo}</g>
+  </g>
+  <g fill="#ffffff" opacity="0.8">{stars}</g>
+  {gems}
+  <g transform="translate(128 128) scale(1.03) translate(-128 -128)">{body}
+  </g>
+</svg>
+'''
 
 # ---- Castle Quest stations ----
 icon('threshold', 'The Threshold', 'An ice gate, where Castle Quest begins.', 'station', old_body('threshold'))
@@ -221,8 +292,11 @@ icon('slide', 'Ice slide', 'A slide of ice.', 'ride', f'''
 if __name__ == '__main__':
     # Read the old glyphs before anything is written over.
     for key, (title, desc, family, body, crystals) in ICONS.items():
-        shrink = 0.88 if crystals else 1 if key in FITS else 0.86
+        shrink = 1 if key in FITS else 0.86
         open(os.path.join(OUT, f'icon-{key}.svg'), 'w').write(frame(title, desc, family, body, crystals, shrink, key == 'tubing'))
+    for key in GLOW:
+        open(os.path.join(OUT, f'realm-{key}-on.svg'), 'w').write(medal(key, 'ice'))
+        open(os.path.join(OUT, f'pad-{key}.svg'), 'w').write(medal(key, 'gold'))
     # The park pin: a real pin, its tip on the spot.
     open(os.path.join(OUT, 'pin-park.svg'), 'w').write(f'''<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">

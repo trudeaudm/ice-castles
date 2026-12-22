@@ -345,7 +345,7 @@ function initMap() {
 }
 
 function markerSrc(id) {
-  if (REALM_MARKERS.includes(id)) return `/assets/art/icon-realm-${id}.svg?v=2`;
+  if (REALM_MARKERS.includes(id)) return `/assets/art/icon-realm-${id}.svg?v=3`;
   if (AMENITY_MARKERS.includes(id)) return `/assets/art/icon-${id}.svg?v=2`;
   if (String(id).startsWith('station:')) return STATION_ART[id.slice(8)] || '/assets/art/pin-park.svg?v=2';
   return '/assets/art/pin-park.svg?v=2';
