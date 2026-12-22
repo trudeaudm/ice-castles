@@ -26,7 +26,7 @@ const CATEGORY_LABELS = {
 };
 const SHRINE_VIEW_KEY = 'ic.shrineView.v1';
 const REALM_META = {
-  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1601`, pfp: `${ART}/pfp-cascade.png?v=2`, wave: `${ART}/wave-cascade.mp4?v=3`, idle: `${ART}/idle-cascade.mp4?v=1`, power: `${ART}/power-cascade.mp4?v=1`, celebrate: `${ART}/celebrate-cascade.mp4?v=1`, sleep: `${ART}/sleep-cascade.mp4?v=1`, wake: `${ART}/wake-cascade.mp4?v=1`, masked: true },
+  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1601`, asleep: `${ART}/char-cascade-asleep.png?v=1`, pfp: `${ART}/pfp-cascade.png?v=2`, wave: `${ART}/wave-cascade.mp4?v=3`, idle: `${ART}/idle-cascade.mp4?v=1`, power: `${ART}/power-cascade.mp4?v=1`, celebrate: `${ART}/celebrate-cascade.mp4?v=1`, sleep: `${ART}/sleep-cascade.mp4?v=1`, wake: `${ART}/wake-cascade.mp4?v=1`, masked: true },
   earth: { label: 'Earth', glyph: '🌲', character: `${ART}/char-granite.png?v=1600`, pfp: `${ART}/pfp-granite.png`, wave: `${ART}/wave-granite.mp4?v=2` },
   fire: { label: 'Fire', glyph: '🔥', character: `${ART}/char-ember.png?v=1600`, pfp: `${ART}/pfp-ember.png`, wave: `${ART}/wave-ember.mp4?v=2` },
   air: { label: 'Air', glyph: '🌬️', character: `${ART}/char-summit.png?v=1600`, pfp: `${ART}/pfp-summit.png`, wave: `${ART}/wave-summit.mp4?v=2` },
@@ -2231,6 +2231,7 @@ function renderStation(slug) {
     } else {
       shrineFocus = null;
     }
+    openedAwake = Boolean(shrineFocus) || realmIsAwake(station.element);
   }
 
   const gated = station.type === 'guardian' || station.type === 'monument';
@@ -2239,7 +2240,8 @@ function renderStation(slug) {
   const extra = monumentSession?.builderQuizAt
     ? `<p class="fineprint">${escapeHtml(t('You finished the builder quiz. This stop is optional.'))}</p>`
     : station.type === 'guardian' ? gameRealmHtml(station.element) : '';
-  const art = stationArt(station);
+  const art = station.type === 'guardian' && foundAsleep(station.element)
+    ? REALM_META[station.element].asleep : stationArt(station);
   const sky = station.type === 'guardian' ? realmSkyHtml(station.element) : '';
   const waveRealm = station.type === 'guardian' && REALM_META[station.element]?.wave ? station.element : '';
   const artHtml = art ? summonHtml(art, 'shrine__art', station.element, { hero: Boolean(waveRealm) }) : '';
@@ -3546,15 +3548,14 @@ function waterLayers(host, canvas) {
   };
 }
 
-/* Left alone on a Guardian's page, the Guardian nods off until somebody touches the screen. */
-const NAP_AFTER_MS = 45000;
-let lastTouchAt = performance.now();
-['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach((type) => {
-  window.addEventListener(type, () => { lastTouchAt = performance.now(); }, { passive: true, capture: true });
-});
-function napDue(realm) {
-  return Boolean(REALM_META[realm]?.sleep) && !shrineFocus && !currentPanel
-    && performance.now() - lastTouchAt > NAP_AFTER_MS;
+/* Until its element is awake, a Guardian with a wake clip is found asleep each time its page
+   opens. It sleeps for one slow breath, or until it is tapped, then wakes up. */
+let openedAwake = true;
+function foundAsleep(realm) {
+  return Boolean(REALM_META[realm]?.asleep) && !openedAwake;
+}
+function realmIsAwake(realm) {
+  return (Store.state.session?.realms || []).some((r) => (r.realm || r.element) === realm && r.complete);
 }
 
 /* The win screen: once the Guardian has made its entrance it jumps for joy, then breathes
@@ -3584,61 +3585,66 @@ function endAwardCelebration() {
   if (document.querySelector('.shrine__hero') && REALM_META[realm]?.wave) armShrineWaves(realm);
 }
 
-async function runNap(realm, hero, gen) {
-  if (!maskPainter()) return false;
-  const video = waveVideoEl();
+async function runWakeUp(realm, hero, gen) {
+  const art = hero.querySelector('.shrine__art');
   const live = () => gen === waveGen && hero.isConnected;
   const until = (ready) => new Promise((resolve) => {
     const look = () => { if (!live() || ready()) resolve(); else window.setTimeout(look, 60); };
     look();
   });
-  await loadWave(video, realm, 'sleep');
-  if (!live()) return false;
-  const art = hero.querySelector('.shrine__art');
-  const canvas = document.createElement('canvas');
-  canvas.className = 'shrine__wave';
-  canvas.setAttribute('aria-hidden', 'true');
-  hero.appendChild(canvas);
-  sizeWaveCanvas(canvas, art?.offsetWidth || hero.offsetWidth, art?.offsetHeight || hero.offsetHeight, true);
-  if (canvas.width < 2) { canvas.remove(); return false; }
-  primeWaveStill(art);
-  if (art) void art.offsetWidth;
+  // Have the awake picture and the wake clip ready before they are needed.
+  const awake = new Image();
+  awake.src = realmCharacter(realm);
+  fetch(REALM_META[realm].wake).catch(() => {});
+  let canvas = null;
   let on = true;
+  let woke = false;
+  const video = waveVideoEl();
   const draw = () => {
     if (!on || !live()) return;
     if (video.readyState >= 2 && !video.seeking) paintWaveFrame(canvas, video, 'hero', realm);
     scheduleWavePaint(video, draw);
   };
-  const stop = () => {
-    on = false;
-    if (!live()) return false;
-    cancelWavePaint(video);
-    canvas.remove();
-    clearWaveStill(art);
-    hero.classList.remove('is-waving');
-    return true;
-  };
   try {
+    if (!maskPainter()) throw new Error('mask');
+    await loadWave(video, realm, 'sleep');
+    if (!live()) return false;
+    canvas = document.createElement('canvas');
+    canvas.className = 'shrine__wave';
+    canvas.setAttribute('aria-hidden', 'true');
+    hero.appendChild(canvas);
+    sizeWaveCanvas(canvas, art.offsetWidth, art.offsetHeight, true);
+    primeWaveStill(art);
+    void art.offsetWidth;
     paintWaveFrame(canvas, video, 'hero', realm);
     hero.classList.add('is-waving');
     await video.play();
     scheduleWavePaint(video, draw);
-    fadeWaveStill(art, 0, 0.7);
-    const since = performance.now();
-    while (live() && lastTouchAt < since) {
-      await until(() => lastTouchAt >= since || video.ended);
-      if (live() && lastTouchAt < since) { video.currentTime = 0; await video.play(); }
-    }
-    if (!live()) return stop();
+    fadeWaveStill(art, 0, WAVE_STILL_S);
+    await until(() => video.ended || hero.dataset.wakeNow);
+    if (!live()) return false;
     await loadWave(video, realm, 'wake');
-    if (!live()) return stop();
+    if (!live()) return false;
+    openedAwake = true;
     await video.play();
     scheduleWavePaint(video, draw);
+    await until(() => awake.complete);
+    if (live()) art.src = awake.src;
     await until(() => video.ended || video.duration - video.currentTime <= WAVE_STILL_S);
     if (live()) fadeWaveStill(art, 1, WAVE_STILL_S);
     await until(() => video.ended);
-  } catch { /* back to the still picture */ }
-  return stop();
+    woke = live();
+  } catch { /* fall through to the awake picture */ }
+  on = false;
+  if (live()) {
+    openedAwake = true;
+    cancelWavePaint(video);
+    art.src = awake.src;
+    canvas?.remove();
+    clearWaveStill(art);
+    hero.classList.remove('is-waving');
+  }
+  return woke;
 }
 
 async function runWave(realm, mode, paintHost, wavingHost, gen, clip = 'wave') {
@@ -3808,28 +3814,31 @@ function armShrineWaves(realm, first = '') {
       if (meta.power && !hero.dataset.tapPower) {
         hero.dataset.tapPower = '1';
         hero.addEventListener('click', () => {
-          if (hero.dataset.move === 'power' || hero.dataset.move === 'nap') return;
+          if (hero.dataset.move === 'wake') { hero.dataset.wakeNow = '1'; return; }
+          if (hero.dataset.move === 'power') return;
           haltWaves();
           armShrineWaves(realm, 'power');
         });
       }
-      const clip = first || (napDue(realm) ? 'nap' : moves[turn % moves.length]);
+      const clip = foundAsleep(realm) ? 'wake' : (first || moves[turn % moves.length]);
       hero.dataset.move = clip;
       let played = false;
       try {
-        played = clip === 'nap'
-          ? await runNap(realm, hero, gen)
+        played = clip === 'wake'
+          ? await runWakeUp(realm, hero, gen)
           : await runWave(realm, 'hero', hero, hero, gen, clip);
       } catch { /* try later */ }
       if (gen !== waveGen) return;
+      // Awake now, or its clips can't play here: either way carry on with the usual round.
+      if (clip === 'wake') { tick(played ? 0 : 3000); return; }
       // A tapped move is extra; the usual round carries on from the idle that follows it.
       if (first) turn = moves.indexOf(first) + 1;
-      else if (played && clip !== 'nap') turn += 1;
+      else if (played) turn += 1;
       first = '';
       tick(played ? nextGap() : 3000);
     }, delay);
   };
-  tick(first ? 0 : 1500);
+  tick(first || foundAsleep(realm) ? 0 : 1500);
 }
 
 function hideLandTalk() {
