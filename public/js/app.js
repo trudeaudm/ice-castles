@@ -26,7 +26,7 @@ const CATEGORY_LABELS = {
 };
 const SHRINE_VIEW_KEY = 'ic.shrineView.v1';
 const REALM_META = {
-  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1601`, asleep: `${ART}/char-cascade-asleep.png?v=1`, pfp: `${ART}/pfp-cascade.png?v=2`, wave: `${ART}/wave-cascade.mp4?v=3`, idle: `${ART}/idle-cascade.mp4?v=1`, power: `${ART}/power-cascade.mp4?v=1`, celebrate: `${ART}/celebrate-cascade.mp4?v=1`, talk: `${ART}/talk-cascade.mp4?v=1`, sleep: `${ART}/sleep-cascade.mp4?v=1`, wake: `${ART}/wake-cascade.mp4?v=1`, masked: true },
+  water: { label: 'Water', glyph: '💧', character: `${ART}/char-cascade.png?v=1601`, asleep: `${ART}/char-cascade-asleep.png?v=1`, pfp: `${ART}/pfp-cascade.png?v=3`, wave: `${ART}/wave-cascade.mp4?v=3`, idle: `${ART}/idle-cascade.mp4?v=1`, power: `${ART}/power-cascade.mp4?v=1`, celebrate: `${ART}/celebrate-cascade.mp4?v=1`, talk: `${ART}/talk-cascade.mp4?v=1`, sleep: `${ART}/sleep-cascade.mp4?v=1`, wake: `${ART}/wake-cascade.mp4?v=1`, masked: true },
   earth: { label: 'Earth', glyph: '🌲', character: `${ART}/char-granite.png?v=1600`, pfp: `${ART}/pfp-granite.png`, wave: `${ART}/wave-granite.mp4?v=2` },
   fire: { label: 'Fire', glyph: '🔥', character: `${ART}/char-ember.png?v=1600`, pfp: `${ART}/pfp-ember.png`, wave: `${ART}/wave-ember.mp4?v=2` },
   air: { label: 'Air', glyph: '🌬️', character: `${ART}/char-summit.png?v=1600`, pfp: `${ART}/pfp-summit.png`, wave: `${ART}/wave-summit.mp4?v=2` },
