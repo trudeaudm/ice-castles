@@ -1612,17 +1612,7 @@ function hearthHtml() {
 }
 
 function waterSkyHtml() {
-  const bands = Array.from({ length: 5 }, (_, i) =>
-    `<span class="waterBand waterBand--${i + 1}" aria-hidden="true"></span>`
-  ).join('');
-  const ripples = Array.from({ length: 7 }, (_, i) =>
-    `<span class="waterRipple waterRipple--${i + 1}" aria-hidden="true"></span>`
-  ).join('');
-  const bubbles = '<i></i>'.repeat(7);
-  return `<div class="realmSky realmSky--water" aria-hidden="true">
-    <div class="waterField">${bands}${ripples}</div>
-    ${bubbles}
-  </div>`;
+  return `<div class="realmSky" aria-hidden="true"><canvas class="water" aria-hidden="true"></canvas></div>`;
 }
 
 function realmSkyHtml(element) {
@@ -1660,6 +1650,7 @@ function spiritSkyHtml() {
 }
 
 let windField = null;
+let waterField = null;
 
 function airSkyHtml() {
   return `<div class="realmSky" aria-hidden="true"><canvas class="wind" aria-hidden="true"></canvas></div>`;
@@ -1903,6 +1894,26 @@ function startWind() {
     },
   });
   windField.start();
+}
+
+function stopWater() {
+  if (!waterField) return;
+  waterField.stop();
+  waterField = null;
+}
+
+function startWater() {
+  stopWater();
+  const canvas = document.querySelector('.realmSky .water');
+  if (!canvas || typeof createWaterSurface !== 'function') return;
+  waterField = createWaterSurface(canvas, {
+    still: document.documentElement.classList.contains('cq-motion-flag')
+      && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
+    paused: () => document.body.classList.contains('map-moving')
+      || document.body.classList.contains('guide-open')
+      || document.body.classList.contains('landing-open'),
+  });
+  waterField?.start();
 }
 
 /** Guardians and the Builder’s Monument have Listen buttons on Meet and Discover. */
@@ -2171,6 +2182,7 @@ function clearStationView() {
   stopStoryAudio();
   stopHearth();
   stopWind();
+  stopWater();
   stopLeaves();
   if (!document.body.classList.contains('landing-open')) haltWaves();
   setShrineScrollLock(false);
@@ -2187,6 +2199,7 @@ function renderStation(slug) {
   stopStoryAudio();
   stopHearth();
   stopWind();
+  stopWater();
   stopLeaves();
   if (!document.body.classList.contains('landing-open')) haltWaves();
   // Never fall back to the Threshold station page — that slug is welcome-only.
@@ -2348,6 +2361,7 @@ function renderStation(slug) {
   armChallengeScrollGuard(dom.stationView);
   if (waveRealm && !document.body.classList.contains('landing-open')) armShrineWaves(waveRealm);
   if (station.element === 'fire') startHearth();
+  if (station.element === 'water') startWater();
   if (station.element === 'air') startWind();
   if (station.element === 'earth') startLeaves();
   if (
